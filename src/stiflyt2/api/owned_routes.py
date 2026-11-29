@@ -283,6 +283,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return search.routes(conn, q, limit, season=season)
 
+    @app.get("/api/v1/search/ours")
+    def search_ours(q: Annotated[str, Query(min_length=1, max_length=100)],
+                    limit: Annotated[int, Query(ge=1, le=30)] = 10) -> list[dict]:
+        """Every route of ours by code or by name, in use or not (discontinued, not published) and of either
+        season: for the search in the route editor."""
+        with read.connection() as conn:
+            return search.ours(conn, q, limit)
+
     @app.get("/api/v1/owned/route-names")
     def route_names(ids: Annotated[str, Query(max_length=1000)]) -> dict[str, str | None]:
         """What some of your routes are called, by id (at most 20, with commas between): a code alone says little."""

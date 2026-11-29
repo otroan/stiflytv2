@@ -295,3 +295,18 @@ def test_the_winters_routes_are_told_against_turrutebasens_ski_trails(conn):
     file = corrections.as_geojson(winters, layer="skiloype")
     assert file["name"].endswith("skiloype") and {f["properties"]["layer"] for f in file["features"]} == {"skiloype"}
     assert corrections.as_text(winters, layer="skiloype").startswith(f"{len(winters)} corrections to Turrutebasen (skiloype)")
+
+
+def test_a_discontinued_route_turrutebasen_never_had_asks_nothing_of_kartverket(conn):
+    # A route that was given up before Turrutebasen was made, laid out here to be kept for its history: Turrutebasen
+    # has no way of saying that a route is discontinued, so it is not to be told of it at all.
+    kept = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    told = lambda: [(c["change"], c["lokalid"], c["rutenummer"], c["text"]) for c in corrections.corrections(conn, "bre")]
+    before = told()
+    ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, kept)["ends"]][:2]
+    old = routes.lay_out(conn, AUTHOR, ends, "bre97", "The old way round")
+    routes.discontinue(conn, old, routes.detail(conn, old)["version"], AUTHOR, "given up for the reindeer", "2009-01-01")
+    # Nothing new is asked: no segment for it, and its number on none of the segments it runs over.
+    assert told() == before
+    assert not [c for c in corrections.corrections(conn) if "bre97" in c["rutenummer"] or "bre97" in c["text"]]
+    assert "bre97" not in str(corrections.as_geojson(corrections.corrections(conn, "bre")))

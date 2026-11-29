@@ -9,6 +9,12 @@ search for places and routes, routes per area, and for a selected route how
 much of it lies within 20 m of a mapped path, the heritage sites within 50 m
 and the parcels it crosses. Click the map to see what is there.
 
+The search at the top finds your own routes first, by their code or part
+of their name, whatever their state (in use, discontinued, not published) and
+their season: a route laid out here is in no list of Turrutebasen's. A hit of
+the other season is opened in its season. After them come Turrutebasen's
+routes and the place names.
+
 It also shows where routes start and end. Every route end belongs to an
 anchor: a hut or parking place nearby, or the junction where it meets other
 routes. An anchor is green when all routes arrive at one spot and orange when

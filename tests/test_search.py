@@ -1,4 +1,5 @@
-"""The search on the front page: a route of ours by its code, its name, or a place it passes."""
+"""The search on the front page: a route of ours by its code, its name, or a place it passes. And the route editor's:
+every route of ours, in use or not."""
 import psycopg
 import pytest
 from conftest import role_dsn
@@ -41,8 +42,34 @@ def test_a_route_is_found_by_its_code_its_name_or_a_place_it_passes(conn):
     assert search.routes(conn, "nowhere at all") == [] and search.routes(conn, "b") == []     # one letter says too little
 
 
+def test_the_route_editor_finds_every_route_of_ours_in_use_or_not(conn):
+    kept = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    routes.make(conn, candidate(conn, "bre19"), AUTHOR)
+    winter = routes.make(conn, conn.execute("SELECT id FROM source_index.winter_route WHERE label = 'bre8v'").fetchone()[0], AUTHOR)
+    # A route laid out here, which Turrutebasen has no candidate for, and which is given up since.
+    ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, kept)["ends"]][:2]
+    old = routes.lay_out(conn, AUTHOR, ends, "bre97", "The old way round")
+    routes.discontinue(conn, old, routes.detail(conn, old)["version"], AUTHOR, "given up for the reindeer", "2009-01-01")
+    assert search.routes(conn, "bre97") == []                           # the front page: the routes in use only
+    found = search.ours(conn, "bre97")
+    assert [(r["code"], r["discontinued"], r["season"], r["name"]) for r in found] == [("bre97", True, "summer", "The old way round")]
+    assert search.ours(conn, "old way")[0]["id"] == old                 # by part of its name
+    # The code itself first, then the codes that begin so; a winter route among them, said to be of the winter.
+    assert [r["code"] for r in search.ours(conn, "bre8v")] == ["bre8v"] and search.ours(conn, "bre8v")[0]["season"] == "winter"
+    assert search.ours(conn, "bre8v")[0]["id"] == winter
+    begun = [r["code"] for r in search.ours(conn, "BRE1")]
+    assert begun[:2] == ["bre18", "bre19"] and "bre97" not in begun
+    # Not published is found too, and says so; withdrawn is no route of ours.
+    routes.unpublish(conn, kept, routes.detail(conn, kept)["version"], AUTHOR, "not ready")
+    assert search.ours(conn, "bre18")[0]["unpublished"] is True
+    routes.retire(conn, old, AUTHOR)
+    assert search.ours(conn, "bre97") == [] and search.ours(conn, "b") == []
+
+
 def test_the_search_is_asked_over_http(loaded, monkeypatch):
     monkeypatch.setattr(settings, "editor", AUTHOR)
     with TestClient(create_app()) as client:
         assert client.get("/api/v1/search/routes", params={"q": "nowhere at all"}).json() == []
         assert client.get("/api/v1/search/routes", params={"q": ""}).status_code == 422
+        assert client.get("/api/v1/search/ours", params={"q": "nowhere at all"}).json() == []
+        assert client.get("/api/v1/search/ours", params={"q": ""}).status_code == 422

@@ -458,6 +458,16 @@ function routeRow(r) {
     el("span", { class: "grow", title: `${r.name || ""}, ${r.maintainer}` }, r.name || el("span", { class: "sub" }, r.maintainer || "no name")),
     shapeTag(r), el("span", { class: "num" }, km(r.length_km)));
 }
+// A route of ours in the search: opened in its own season. It says where it is of the winter, discontinued or not
+// published: such a route is in no list of the routes in use, and is found here.
+function ownRow(r) {
+  const open = async () => { if (r.season !== season) await chooseSeason(r.season); openOwnedRoute(r.id, true); };
+  return el("li", { class: "hit", tabindex: 0, "data-route": r.id, onclick: open, onkeydown: e => { if (e.key === "Enter") open(); } },
+    el("span", { class: "code" }, r.code), el("span", { class: "grow" }, r.name || el("span", { class: "sub" }, "no name")),
+    r.season === "winter" ? el("span", { class: "tag none" }, "Winter") : "",
+    r.discontinued ? el("span", { class: "tag none" }, "Discontinued") : "",
+    r.unpublished ? el("span", { class: "tag none" }, "Not published") : "");
+}
 // Responsibility belongs to the stretch, so a route can have several maintainers.
 function whoMaintains(list) {
   if (!list || !list.length) return ["not stated"];
@@ -527,20 +537,23 @@ document.getElementById("q").addEventListener("input", e => {
 async function search(text) {
   const seq = ++searchSeq, c = map.getCenter();
   try {
-    const [places, routes] = await Promise.all([
+    // Your own routes first, whatever their state and season: one laid out here is not in Turrutebasen at all.
+    const [places, routes, ours] = await Promise.all([
       get("placenames", { q: text, lon: c.lng.toFixed(5), lat: c.lat.toFixed(5), limit: 8 }),
       get("routes", { q: text, limit: 8 }),
+      get("search/ours", { q: text, limit: 8 }),
     ]);
     if (seq !== searchSeq) return;  // a newer search has been started
     results.replaceChildren();
     results.hidden = false;
-    if (routes.length) results.append(el("h2", {}, "Routes"), el("ul", {}, ...routes.map(routeRow)));
-    if (places.length) results.append(el("h2", { class: routes.length ? "next" : null }, "Place names"),
+    if (ours.length) results.append(el("h2", {}, "Your routes"), el("ul", { id: "found-ours" }, ...ours.map(ownRow)));
+    if (routes.length) results.append(el("h2", { class: ours.length ? "next" : null }, "Routes in Turrutebasen"), el("ul", {}, ...routes.map(routeRow)));
+    if (places.length) results.append(el("h2", { class: routes.length || ours.length ? "next" : null }, "Place names"),
       el("ul", {}, ...places.map(p => el("li", { class: "hit", tabindex: 0, onclick: () => showPlace(p),
           onkeydown: e => { if (e.key === "Enter") showPlace(p); } },
         el("span", { class: "grow" }, p.name, " ", el("span", { class: "sub" }, p.type || "")),
         el("span", { class: "num" }, p.municipality || "")))));
-    if (!routes.length && !places.length) results.append(el("div", { class: "empty" }, `Nothing found for “${text}”.`));
+    if (!routes.length && !places.length && !ours.length) results.append(el("div", { class: "empty" }, `Nothing found for “${text}”.`));
   } catch (err) {
     results.hidden = false;
     results.replaceChildren(el("div", { class: "error" }, `Search failed: ${err.message}`));

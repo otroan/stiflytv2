@@ -8,8 +8,12 @@ A route given up in the terrain (rockfall, a bridge gone) can be wanted here
 all the same, for its history. Withdrawing it would say it never was a route
 of yours. "It is discontinued" at the bottom of a route's panel says since
 when and why; "In use after all" takes it back. A discontinued route stays a
-route of yours with its line, stretches and history. It is drawn grey and
-dotted and stands as "Discontinued" in the list, and it is left out of:
+route of yours with its line, stretches and history. In the route editor it
+is drawn grey and dotted, stands as "Discontinued" in the area's list (with a
+maintainer chosen above the list, only where that maintainer is said to look
+after it: the others are a click away), and is found by the search at the
+top. The front page shows the routes in use: there it is in no list and is
+not found by the search. It is left out of:
 
 - the network checks and the to-do list;
 - the planner: a stretch that only discontinued routes run over is not used

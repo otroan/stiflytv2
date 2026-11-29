@@ -693,6 +693,15 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
 const yours = await js(`over.routes[0].id`);
 await open("ruter");
 check("the editor opens with its map", await until(`typeof map !== "undefined" && map.loaded() && document.getElementById("editing").textContent.length > 0`), await text("#editing"));
+// Its search finds your own routes, whatever Turrutebasen has: typed at the top, and opened from what is found.
+{
+  const code = await js(`get("owned/routes/${yours}").then(r => r.code)`);
+  await js(`(() => { const q = document.getElementById("q"); q.value = ${JSON.stringify(code)}; q.dispatchEvent(new Event("input")); })()`);
+  check("the editor's search finds a route of yours by its code, first", await until(`!results.hidden && document.querySelector("#results h2").textContent === "Your routes"
+    && document.querySelector("#found-ours li.hit .code").textContent === ${JSON.stringify(code)}`, 15), await text("#results"));
+  await clickOn(`document.querySelector("#found-ours li.hit")`);
+  check("and opens it", await until(`[...document.querySelectorAll("#selected dt")].some(d => d.textContent === "On foot")`, 20), (await text("#selected")).slice(0, 80));
+}
 await open(`ruter?yours=${yours}`);
 check("the editor opens one of your routes from its address", await until(`[...document.querySelectorAll("#selected dt")].some(d => d.textContent === "On foot")`), (await text("#selected")).slice(0, 80));
 if (await js(`get("auth/me").then(m => (m.features || []).includes("presence"))`))
