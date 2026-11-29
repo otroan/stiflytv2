@@ -42,14 +42,14 @@ step is still started on their word; the details of each are further down.
    a route), a state, who and when. First: issues marked on the map, with
    replacing a sign tied to the sign order. Then reports as entries that
    close issues. The diary is the timeline of a route.
-   *Begun 2026-11-20* as the feature `issues` (README, "Issues and notices
+   *Begun 2026-11-20* as the feature `issues` ([reference](reference/issues.md), "Issues and notices
    on the routes"): `ops.entry`, issues and notices at a spot, along a
    stretch or of a whole route, on the map, in the route and in the editor,
    with undo and history. Left: replacing a sign tied to the sign order;
    reports and inspections as entries that close issues; notices handed to
    UT.no; trips planned round the open issues; the parts of an issue on the
    route's height profile.
-   *Reports begun 2026-11-23* as the feature `reports` (README, "Reports"):
+   *Reports begun 2026-11-23* as the feature `reports` ([reference](reference/reports.md), "Reports"):
    inspections, work parties and diary notes; how long since, as a list and
    a map. Decided: inspection every 3 years, a work party every 10, else as
    the issues say; documents stay in SharePoint (a link). Left: the fields
@@ -61,14 +61,14 @@ step is still started on their word; the details of each are further down.
    hang on an entry or a sign site. A GPX track is a layer and something to
    compare a route with. Whether a route may be laid on tracks is not
    decided.
-   *Photos begun 2026-11-22* as the feature `photos` (README, "Photos"):
+   *Photos begun 2026-11-22* as the feature `photos` ([reference](reference/photos.md), "Photos"):
    kept on the server's disk, for signed-in people only; v1's photos with a
    position taken in. **Left, and to be reminded of: object storage** (an
    account, preferably in DNT's name, and a key on the server) as the copy
    of the photo files off the server: until then they are in no backup.
    Also left: photos in the route editor; v1's photos without a position
    (placed by hand in v1, which only its database says).
-   *GPX tracks begun 2026-11-25* as the feature `tracks` (README, "GPX
+   *GPX tracks begun 2026-11-25* as the feature `tracks` ([reference](reference/tracks.md), "GPX
    tracks"): kept as they came, cleaned (jumps, stops, gaps; parts cut out
    by hand), a lens on the front page, v1's tracks taken in from an export
    of its table. Decided the same day: a route may be laid on a track, a
@@ -82,7 +82,7 @@ step is still started on their word; the details of each are further down.
 4. **The route card**: a page to print with what a work party needs, from
    all of the above: map cut-outs, profile, open work, signs, heritage
    sites.
-   *Built 2026-11-23* (README, "The route card"): one page per route, the
+   *Built 2026-11-23* ([reference](reference/route-card.md), "The route card"): one page per route, the
    parts chosen when it is made. Left: several routes in one card (a work
    party's day), map cut-outs closer in for long routes, the parts of an
    issue drawn on the map.
@@ -91,7 +91,7 @@ step is still started on their word; the details of each are further down.
    2026-11-19): owners' names are personal data. v2 needs its own access to
    the cadastre set up by whoever has the agreement; v1's settings are not
    read.
-   *Built 2026-11-23* as the feature `landowners` (README, "Who owns the
+   *Built 2026-11-23* as the feature `landowners` ([reference](reference/landowners.md), "Who owns the
    ground"), with DNT's Matrikkel account put in v2's `.env` by the route
    responsible: properties at a spot and along a route from the property map,
    owners asked of the register when asked for and not kept, each lookup
@@ -106,7 +106,7 @@ step is still started on their word; the details of each are further down.
      (Turrutebasen's segments with the mapped paths and roads, ours where we
      have them), and which huts are open and which bridges are out, which
      UT.no has and we do not (the API client asked for below).
-   - *For work* (built 2026-11-19 as the feature `trips`: README, "Trips
+   - *For work* (built 2026-11-19 as the feature `trips`: [reference](reference/planning.md), "Trips
      for work"; with walking instructions and paths and roads between
      routes since the same evening. Left: planning round what is known of
      a route, such as when it was last inspected and what is to be mended,
@@ -136,7 +136,7 @@ copy is. Not in any copy: the photo files (object storage, step 3).
 
 ## What one may change, limited to one's areas (asked 2026-11-23, not built)
 
-The profile (README, "Your areas") says what a person works with; it does not
+The profile ([reference](reference/front-page.md), "Your areas") says what a person works with; it does not
 limit what they may change. Wanted: an area contact for Breheimen changes
 only there; a route inspector for DNT Oslo og omegn all its mountain routes.
 Proposed: a scope on a grant (areas, or a maintainer), checked in one place
@@ -338,7 +338,7 @@ collection for commercial use, so that is the last resort and to be asked
 about, not assumed. Ours has one description per route, UT.no one per
 direction, and ours has no time or height yet.
 
-**Height.** Built on 2026-11-16 (README, "How high a route goes"): per
+**Height.** Built on 2026-11-16 ([reference](reference/route-facts.md), "How high a route goes"): per
 line from Kartverket's point service, every 10 m, with the kind of ground;
 what a route climbs and its profile in the panel and in the export. Left:
 
@@ -365,7 +365,7 @@ what a route climbs and its profile in the panel and in the export. Left:
   way) belongs with the odd things to look at.
 - The profiles of lines no longer in use are never removed. They are small.
 
-**The description from UT.no.** Built the same day (README, "The
+**The description from UT.no.** Built the same day ([reference](reference/route-facts.md), "The
 description UT.no has"): a button that reads the route's public page and
 lets a person take the description. Left:
 
@@ -423,7 +423,7 @@ people from whoever keeps the registry, and from, to and via as the name.
 
 ### Two places that are one
 
-Built 2026-11-19 (README, "Round a place"): the panel of a place lists the
+Built 2026-11-19 ([reference](reference/route-editor.md), "Round a place"): the panel of a place lists the
 other places near it or of its name, and takes one in; and the route ends
 near it that are not its arrival points, to be made arrival points or ended
 where the routes arrive. Asked for on 2026-11-17 (feedback entry 23), after
@@ -530,8 +530,8 @@ from the map.
 The answers that day: the front door `/` is operations and the route
 editor is at `/ruter`; the factor 1.05 stands; the arrow is worked out from
 where the post stands, the post can be moved to the other side, and a place
-can have several posts (Nørdstedalseter). Built as described in the README,
-"Operations: signs". On the real data Breheimen comes out as 63 sites and
+can have several posts (Nørdstedalseter). Built as described in the
+[reference](reference/signs.md), "Operations: signs". On the real data Breheimen comes out as 63 sites and
 178 signs; nothing is accepted yet.
 
 Left, of what v1 has and of what was said:
@@ -589,7 +589,7 @@ Left, of what v1 has and of what was said:
   150 m only for route ends).
 - The factor is one number, not one per area measured from GPX.
 - The front page is a file per part and the two pages share their helpers,
-  the base map and the height profile (README, "The pages"). The route
+  the base map and the height profile ([reference](reference/development.md), "The pages"). The route
   editor is still one file of 2,000 lines. A database role of its own for
   operations is not made: the API role writes `ops`.
 - The walk through the pages in a browser (`tests/browser`) is run by hand
@@ -614,7 +614,7 @@ Left, of what v1 has and of what was said:
   mapped paths" for a whole area, which takes 19 s for jot and is only run
   when its fold is opened.
 - The front door (areas, routes, one route; signs as a part to choose) was
-  built on 2026-11-17, see the README. Left there: the areas have no names
+  built on 2026-11-17, see the [reference](reference/front-page.md). Left there: the areas have no names
   beyond their three letters; an area's numbers and list are worked out on
   each request (0.4 s for bre, 0.8 s for jot); the list is not brought up
   to date while the page is open when somebody changes a route.
@@ -694,7 +694,7 @@ Nørdstedalseter):
 ### Notices on a route: closed, diverted, warning
 
 Asked for by the route responsible 2026-11-15. **Built 2026-11-20** as part of
-the feature `issues` (README, "Issues and notices on the routes"): a notice
+the feature `issues` ([reference](reference/issues.md), "Issues and notices on the routes"): a notice
 on the whole route, or a spot or a stretch of it, closed or a warning, from
 a date until a date or further notice, lapsing by itself; kept with its
 history. Not yet: in the export for UT.no, and how a closed stretch counts

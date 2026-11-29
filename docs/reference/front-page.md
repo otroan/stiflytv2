@@ -1,0 +1,90 @@
+# The front page
+
+Where everybody comes in: the areas, the routes, the parts and the lenses. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
+
+## The front door: areas and routes
+
+`/` is where everybody comes in, whatever their role (`static/drift.html`).
+It shows what there is and changes nothing about a route; the
+[route editor](route-editor.md) is at `/ruter`. They are one service with one sign-in.
+
+- **The areas** that have routes of yours in use, each with how many routes
+  and how far they go. In use means not discontinued and not kept back from
+  publishing. A click on a route on the map opens its area.
+- **One area**: what its routes add up to, then the routes. Kilometres of
+  route (each walked for itself) and of ground (a stretch that routes share
+  counted once), how much of the ground is marked, over glacier and over
+  water, the highest and the lowest the routes go and on which route, how
+  many routes there are of each grading (and how many of those gradings
+  are worked out from length and climb because nobody has set one), the
+  places the routes pass by kind, and the sign sites and signs. The list
+  has code, name, length and grading, and a field to find a route in.
+  Pointing at a row shows the route on the map; a click on a route on the
+  map opens it, and asks which where several run together.
+- **One route**: length, what it climbs and the time each way, grading, the
+  height profile (pointing at it shows the spot on the map), the
+  description, its page on UT.no where that is known, and "Open in the
+  route editor" (`/ruter?yours=<id>`).
+- **Signs** are a part to choose: the tab "Signs", the line about signs in
+  the area's numbers, or a click on one of the small points on the map,
+  which are the sign sites. The order's basket is there only among the
+  signs.
+
+The address says where one is, so a view can be linked to and the browser's
+back goes back: `/?area=bre`, `&route=bre8`, `&view=signs`, `&site=…`. With
+no area in the address, the page opens at the area last looked at.
+
+Behind it: `GET /api/v1/owned/areas` and `GET /api/v1/owned/areas/{area}`
+(`domain/overview.py`), and for a route the same as the editor uses. The
+height profile is one piece of code for both pages (`static/profile.js`,
+`profile.css`), as the base map is (`static/basemap.js`).
+
+Somebody who is only to look is listed as a reader
+(`stiflyt2 access add <e-mail> "<name>"`; reader is the role when none is
+given). A reader sees all of the above, the signs and the route editor, and
+every button that changes something is refused by the server (403). An
+assistant gets in only with a token made for the person
+(`stiflyt2 access token`); with a reader's token it can look things up, and
+every tool that changes something is refused, so is telling what is missing.
+
+## The front page's parts
+
+At the top, three parts: **Routes**, **Signs** and **Plan**. Under Routes, the
+lenses the routes are looked at through, each a feature of its own and there
+only for one who has it: **Overview**, **Issues**, **Reports**, **Photos**,
+**Owners**. A lens chosen with a route open keeps it open, seen through that
+lens (its reports, its issues, the properties it crosses first). Under Plan,
+**A walk** (anywhere in Norway, of no area) and **A work trip** (covering the
+routes of an area). Each part goes back to the lens last used in it; a row with
+only one choice in it is not shown.
+
+Beside the parts, a **search** ("/" goes to it): a route of ours in use by its
+code, its name or a place it passes (in any area: `GET /api/v1/search/routes?q=`),
+an area by its letters, and a place anywhere in Norway by its name (Stedsnavn).
+A route opens in its area, in the lens one is in; an area opens; the map goes to
+a place and says what it is, and in the planner offers to begin or end the walk
+there. Enter takes the first, the arrows choose, Escape leaves it.
+
+## Your areas, and what an area is
+
+An area is the routes whose codes begin with its three letters, and routes
+added to it from another area: Breheimen is the bre routes and sun27, which
+the same people look after. In an area's list of routes such a route is
+marked "from sun"; at the foot of the list, "Routes from other areas" lists
+them, and the route responsible adds one by its code or takes it out (Undo
+puts it back). The area's issues, reports, photos and a trip of all its
+routes have them too; their codes stay what they are. Kept in
+`ops.area_route` by the route's id, followed as ADR-004 says (import
+migration `0022`).
+
+Each person has a profile: the areas they work with, the first of them the
+one the front page and the route editor open with, and whose routes are
+theirs (none said: the home maintainer, DNT Oslo og omegn). "Your areas…"
+on the list of areas chooses them; they are listed first. Reports lists the
+routes of that maintainer, and others' apart. Kept in `access.profile`, by
+e-mail address. `GET|PUT /api/v1/profile`, `GET /api/v1/areas/added`,
+`POST /api/v1/areas/{area}/added`, `DELETE /api/v1/areas/{area}/added/{route}`.
+
+Not yet: what one may change limited to one's areas or routes (a scope on a
+grant, `docs/TODO.md`); the signs of a route added from another area are
+still among its own area's.

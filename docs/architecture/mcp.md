@@ -3,7 +3,7 @@
 Status: proposed 2026-11-16, and built the same day except `picture`: the
 collecting of feedback, the look-ups that were missing, a person per author
 with undo per person, and the MCP server itself (`POST /mcp`,
-`src/stiflyt2/api/mcp.py`; see the README, "An assistant: the MCP server",
+`src/stiflyt2/api/mcp.py`; see the [reference](../reference/assistant.md), "An assistant: the MCP server",
 and "Connecting a client" below). What follows is the reasoning it was built
 from. Written from one long
 evening (2026-11-15) of mending Jotunheimen and Breheimen with the route responsible, in which
@@ -28,13 +28,13 @@ Added since, and tried through the tests only: `on_utno` (what UT.no's page
 says about a route; `describe_route` takes the description and the page's
 number), `route` says what the route climbs, how long it takes each way and
 what grading its numbers give, and `route_facts` gives a route as it is
-walked, to write a description from (README, "A route in facts"). And signs:
+walked, to write a description from ([reference](../reference/route-facts.md), "A route in facts"). And signs:
 `signs`, `sign_site`, `sign_post`, `sign`, `new_sign_site`,
-`add_sign_destination`, `order_signs` (README, "Operations: signs"), for
+`add_sign_destination`, `order_signs` ([reference](../reference/signs.md), "Operations: signs"), for
 which the operations role is enough; and `signs_adrift`, `settle_adrift` and
 `undo_signs` (ADR-004). And `redo_last`, which brings back what
 `undo_last` took back. 42 tools, and one more for whoever has the feature
-`trips`: `plan_trip` (README, "Trips for work").
+`trips`: `plan_trip` ([reference](../reference/planning.md), "Trips for work").
 
 For a second person, on Windows:
 
@@ -253,7 +253,7 @@ Built 2026-11-16, at the route responsible's word: sign-in with Google
 behind the proxy, people with a role, tokens that act as a person and mark
 what they do as come through an assistant, undo per person and per way in,
 the page noticing others' changes, a nightly copy, and a guide. See the
-README, "More than one person". Switching sign-in on waits for the route responsible (a Google
+[reference](../reference/working-together.md), "More than one person". Switching sign-in on waits for the route responsible (a Google
 client and the Caddy block; `deployment.md`). What stood here before:
 
 - **Each person is their own author.** Today the editor is one name in the

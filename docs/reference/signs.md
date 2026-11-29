@@ -1,0 +1,185 @@
+# Signs
+
+Sign sites, posts and what each sign says, worked out from the routes; decisions and orders. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
+
+## Operations: signs
+
+Operations is what happens to the routes, as opposed to what the routes
+are, and never changes a route. The first part of it is signs: the "Signs"
+part of the front page (`src/stiflyt2/ops/signs.py`, `api/signs.py`,
+`static/drift.html`).
+
+**Worked out from the routes, each time:**
+
+- A **post** stands where a route ends, where three ways or more meet, and
+  at a hut or parking place a route passes. Junctions of one place within
+  30 m of each other share a post; a place with junctions further apart has
+  a post at each (Nørdstedalseter: one at the hut, one at the junction by
+  the road). A person can put a further post at a junction ("Another post
+  here") and move signs onto it.
+- A site at a junction that is no place has no name. It is told by its
+  routes and by what it lies near: the nearest name in Stedsnavn within
+  500 m ("Junction of bre19, bre22, bre49, by Åsete"). "Call it Åsete" gives
+  it that name, which then goes on the back of its signs.
+- A **sign site at another spot** ("A sign site at another spot", then a
+  click on a route) is for signs that stand where no routes meet: where a
+  path leaves a road, at a bridge. It lies on a stretch of a route, at
+  least 15 m from its ends, and has a sign each way along every route that
+  runs there. It has its code from the start, and can be taken away again.
+- A **sign** points along one stretch out of the junction, to the next hut
+  or parking place on a route that leaves that way, or to where that route
+  ends if it ends first. Never past a hut, never to a junction on the way.
+  Routes that go the same way to the same place share a sign. Two routes
+  that set out along one stretch and reach the place by different ways have
+  a sign each, with its own distance (from Sota sæter to Nørdstedalseter:
+  bre8 over the glacier, bre9 round it), unless the two would say the same
+  on the wood (from Arentzbu to Hyrnavollen, bre21 and bre62 are both
+  15 km: one sign).
+- **On past a hut that is near**, at an end point only: a post at a place
+  where a route ends, never a junction on the way, and never the edge of a
+  glacier (which is not walked on from, nor pointed on to, either). Where the place a sign
+  there points to is under 5 km off (as the sign says it), people walk the
+  next stage too, so the post also points on to where the signs at that
+  place point: the same way,
+  the whole distance, as long as that is under 25 km, is not back the way
+  one came, and is not somewhere the post points to already (decided 2026-11-17, from the post at Viva: Sprongdalshytta 2,5 km, and on to
+  Arentzbu 19 km and Sota sæter 22 km; Slæom would be 26 and is left out).
+  Such a sign says past which place it leads. `NEAR_KM` and `ONWARD_KM` in
+  `ops/signs.py`. In Breheimen that is 6 signs at 3 of 62 sites, in
+  Jotunheimen 25 at 10 of 113; one that is not wanted is taken out.
+- A **name sign on top** ("A name sign on top" on a post): a sign with the
+  name of the place and no arrow, for where nothing else says where one is.
+  The exception, so a person says which posts have one. It is ordered with
+  the post's other signs.
+- A **destination by hand** ("Another destination" on a post, then a click
+  on the map) is for what the routes do not give a post: a place nearer
+  than the next hut, like a farm on the way, or one further on. A click
+  within 150 m of a place of ours means that place; elsewhere it means the
+  spot on the route there, and the sign is told what to say. The sign
+  points the shortest way there over the routes, worked out each time, and
+  says which routes that is by.
+- The **distance** is the metres along the route times 1.05 (what v1
+  measured that one walks more than the line), under 10 km cut down to the
+  half kilometre, from 10 km rounded to the whole; under half a kilometre it
+  is cut down to the hundred metres and never less ("0,2 km"; v1 said 0.0).
+  Written as the sign manual has it, with a comma, in the page and in the
+  list for the maker.
+  Where the way leads over
+  a glacier or by boat it is the distance to the ice or the boat, and the
+  sign says "… via Fortundalsbreen (til brekanten)".
+- The **arrow** is read by someone standing at the junction and looking at
+  the post: the stretch leaves to the left, to the right, or within 25
+  degrees of straight ahead. A post is assumed to stand 4 m from the
+  junction in the widest opening between the paths. Drag it on the map to
+  where it stands and the arrows follow; on the other side of the path they
+  turn.
+
+On a post the signs are listed as the sign manual says they hang: the name
+sign on top, the signs that point right together and those that point left
+together, and of signs that point the same way the longest distance on top,
+the shortest at the bottom. The list for the maker and the field sheet have
+them in that order too. The posts of a site are numbered, in the panel and
+on the map; pointing at a sign lights up the way it points on the map, and
+pointing at that line lights up its signs. Where a place has several posts,
+"Take out the N that hang elsewhere too" takes out of one post what hangs
+on another post of the place as well.
+
+The **field sheet** ("Field sheet" on a site, "Field sheets" on an order)
+is a page to print or to save as PDF, one sheet per site, in Norwegian: a
+map with the routes and the numbered posts, the text for the back, and for
+each post a table of what hangs there, with a box to tick. Of one site, or
+of the sites an order has signs at (`GET /api/v1/signs/sheet?area=&site=`
+or `&order=`; `ops/sheet.py`).
+
+The list of sites has a field to find a site by name, code, route or what
+it lies by, and an open site has buttons for the one before and the next in
+the list as it is shown.
+
+In the page a sign is drawn as it hangs. A wood sign (trehvit), as in the
+mountains: a plank of weathered wood with the red T in its ring at the end
+the arrow is at, a small black arrow, the distance and the name in italics.
+A green sign as the sign manual has it: arrow, distance, name, and the
+walker at the far end. A sign that points right is the same turned round.
+
+**Decided by a person, and kept** (`ops.*`): that a site is to have no signs
+("No signs here": nothing of it is ordered); its name, the
+text on the back (the name and the UTM position to 10 m unless said
+otherwise) and who the signs are sent to; where a post stands, or that it is
+taken out; for a sign another arrow, text, distance or colour (trehvit,
+grønn), which post it hangs on, or that it is taken out. What is said by
+hand stands when the routes change, and is found again by the junction, the
+stretch and the destination, by the routes' own ids. Every decision is in
+`ops.event` with who made it.
+
+**An order** is the signs a person has chosen to have made. Most signs hang
+where they are to hang already, so an order is seldom a whole site: it is
+the worn sign here and the two there that say something that is no longer
+so. In the page: click the signs, at one site and the next (a click chooses
+a sign, "Change" under it is for saying something else of it), then "Add
+to the order". The order is the basket at the top right of the map, with
+how many signs are in it: a click opens it, where a sign can be taken off
+it again, and "Take out the order" gives the list
+for whoever makes the signs, with v1's columns: Antall, Tekst på skiltet,
+Km, Pilretning, Baksidetekst, Skiltfarge, Ruter, Sendes til. "Choose all
+its signs" is for a site that is new. An order is kept as it was taken
+out: what a sign said then stays, and a sign that says something else now
+is marked. A sign that has been ordered is waiting until a person says "it
+is up" (under the sign, or "They are up" for the signs chosen); "Ordered,
+not up" in the list shows what is waiting. A sign site has no state of its own: it is its signs that hang, are
+ordered and are put up. It gets its code, like BRE-SS-0001, the first time
+a sign of it is ordered. On the map a site is orange with something on the
+order, green with signs ordered and not up, and grey with no signs.
+
+The base map is the same in both pages and chosen with the layers button at
+the top right of the map: Kartverket's grey or colour map, or OpenStreetMap
+(to look at; nothing is traced from it). What is chosen is remembered, and
+is what the other page opens with (`static/basemap.js`, shared by the two
+pages).
+
+Roles: a `reader` looks; `operations` decides about signs and cannot change
+routes; an `editor`, the route responsible, does both
+(`stiflyt2 access add … --role operations`).
+
+**What is decided stays with its sign while the routes are mended**
+([ADR-004](../architecture/ADR-004-how-operations-hangs-on-the-routes.md)).
+A decision is kept under the junction, the stretch and the place it was made
+about, and read through what stands for those now: the junction it was joined
+to, the part of a divided stretch that leaves the sign's junction, the place
+a route end has become, the route that had the code. What still finds no
+sign is **adrift**: the routes no longer give a sign from there to there. The
+signs list says how many there are; each says what it said, where it was and
+why, and a person says which sign it is about now or that it can be forgotten
+(`GET /api/v1/signs/adrift`, `POST …/adrift/{id}/move` and `/forget`). If the
+routes change back, it finds its sign again by itself.
+
+**Others at work.** The signs are asked for as they are now when one goes in
+among them and when a sign site is opened, as a route is when it is opened:
+what somebody else has decided since the area was chosen shows then. Two who
+decide about the same sign at once are not stopped: the later stands, for the
+arrow, the text and the rest each by itself.
+
+**Undo.** "Undo: …" at the foot of the side, and Ctrl/⌘+Z, take back your own
+latest decision about signs, made in the page: a sign changed, a post moved,
+forty signs put on the order in one go. What others have decided since stays;
+where that is about the same sign, nothing is done. An order that has been
+taken out stands (`GET` and `POST /api/v1/signs/undo`, `ops/undo.py`).
+
+**Save or discard.** As with the routes, what you have decided about signs
+since you last saved is an item of work, usually one sign site. A yellow box
+above "Undo" counts it ("2 changes not saved"), with **Save** (it stays) and
+**Discard** (all of it is taken back in one go). Leaving a sign site with
+decisions not saved asks which: save and go on, discard and go on, "same job:
+keep going" (the next site belongs to the same piece of work), or stay.
+Taking out an order saves: what has gone to whoever makes the signs is not
+discarded. A decision made with no sign site open and nothing else waiting is
+saved as it is made. Every decision is kept the moment it is made, for
+others too; where you last saved is kept on the server (`ops.saved`;
+`GET /api/v1/signs/work`, `POST /api/v1/signs/work/save` and `…/discard`).
+
+An assistant has the same (`signs`, `sign_site`, `sign_post`, `sign`,
+`new_sign_site`, `add_sign_destination`, `order_signs`, `signs_adrift`,
+`settle_adrift`, `undo_signs`), dry unless told otherwise; the operations
+role is enough for them.
+
+Not there yet, of what v1 has: the field sheet as PDF, and photos. See
+`docs/TODO.md`.

@@ -1,0 +1,130 @@
+# Development and setup
+
+Running the tool, its tests and its data on a server of your own. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
+
+## Development
+
+Development and tests run on a server (checkout in `~/stiflytv2`) against
+its PostgreSQL 16, PostGIS 3.4 and GDAL 3.8.
+
+```bash
+.venv/bin/pytest                      # uses the throwaway database stiflyt2_test
+.venv/bin/stiflyt2 sources list       # what is loaded, and when it was last checked
+.venv/bin/stiflyt2 import turrutebasen
+.venv/bin/stiflyt2 import stedsnavn
+.venv/bin/stiflyt2 import kulturminner
+.venv/bin/stiflyt2 import teig 4644   # one municipality
+.venv/bin/stiflyt2 import vegnett 3435   # roads of one municipality
+.venv/bin/stiflyt2 import osm jot 105000,6795000,180000,6870000   # OpenStreetMap, to look at
+.venv/bin/stiflyt2 import fkb-wfs bre 60000,6820000,130000,6880000
+.venv/bin/stiflyt2 refresh            # check everything loaded, import what changed
+.venv/bin/stiflyt2 sources verify     # kept original files against their checksums
+.venv/bin/stiflyt2 index status       # is the search and map index current
+.venv/bin/stiflyt2 placenames search arentzbu
+.venv/bin/stiflyt2 routes search bre1
+```
+
+**The pages** are plain files under `src/stiflyt2/api/static`, with no build
+step; the service reads them from disk at each request and tells the browser
+to ask every time. Scripts are loaded one after the other and share their
+names:
+
+| File | What it is |
+|---|---|
+| `drift.html`, `front.css` | the front page: its markup and its styles |
+| `front/page.js` | where one is in the front page, what has been fetched, what the side shows |
+| `front/map.js` | its map, and what a click on it means |
+| `front/routes.js` | the areas, an area, a route |
+| `front/signs.js` | the signs: sites, posts, the order and its basket |
+| `front/start.js` | what happens when it opens |
+| `index.html` | the route editor, still one file |
+| `common.js` | for both: elements from data, asking the server, moving the map |
+| `basemap.js`, `profile.js`, `profile.css` | for both: the base maps, and a route's height profile |
+
+A further part of operations gets a file of its own under `front/`.
+
+**A walk through both pages in a real browser**, with real clicks, is
+`tests/browser/smoke.mjs` (Node 22 and Chrome on your own machine, nothing to
+install). It changes nothing: every request but GET is stopped before it
+leaves the browser. `tests/browser/run.sh` starts a viewer on the test
+database on the server, opens a tunnel and runs it:
+
+```bash
+STIFLYT2_SSH=<user>@<server> tests/browser/run.sh
+STIFLYT2_TOKEN=… node tests/browser/smoke.mjs http://localhost:8100/     # a service with sign-in, read-only
+```
+
+A change to a page is live as soon as its file is in the checkout the
+service runs from. So a change is tried in a second checkout first
+(`STIFLYT2_DIR=stiflytv2-try`, with `.venv` linked and `.env` copied from the
+first, and `PYTHONPATH=src` for pytest), and copied to the first when the
+tests and the walk-through pass.
+
+A source, municipality or box is added by importing it once. After that
+`refresh` keeps it current: it asks the source for the file's date and size
+and downloads only when they differ from the active snapshot. A delivery that
+fails to load, loses more than 20 % of a layer or changes more than half of
+one is refused and changes nothing; `refresh` then exits with status 1.
+
+`refresh` ends by bringing `source_index` up to date. That index is what
+search and, later, the API and map read. It is derived data: `stiflyt2 index
+build --force` rebuilds all of it from the stored snapshots.
+
+On the server `deploy/refresh-nightly.sh` runs `refresh` from cron at 07:00
+UTC, after Kartverket has made the day's Turrutebasen file. An OpenStreetMap box checked within the last seven days is left alone
+unless `refresh osm` asks for it by name. `refresh` also removes the original files of all but the newest 14
+snapshots per source and scope (`STIFLYT2_KEEP_ARTIFACTS`; 0 keeps all). The
+database keeps every snapshot in full.
+
+## Starting over
+
+Everything that is yours (places, routes, stretches, the history, undo) is
+the schemas `core` and `history`: the overlay. The imported sources are not
+part of it.
+
+```sh
+.venv/bin/stiflyt2 overlay backup                         # a copy in var/backup/, and one of the tool beside it
+.venv/bin/stiflyt2 overlay reset --database stiflyt2      # remove all of it; a copy is written first
+.venv/bin/stiflyt2 overlay restore var/backup/overlay-….dump --database stiflyt2
+.venv/bin/stiflyt2 overlay restore var/backup/tool-….dump --database stiflyt2
+```
+
+`reset` leaves the overlay as on a new installation: afterwards
+`stiflyt2 places make --area jot` and `stiflyt2 routes make jot` make an
+area's places and routes again. `restore` puts a copy back exactly, ids and
+history included, and writes a copy of what it replaces. Both ask before
+they go on, and only when the database is named. Restart the viewer after.
+
+Beside the overlay is kept what is about the tool and the work done with it:
+who may use it (`access`), the feedback, and operations (`ops`: signs,
+issues, reports, photos as records, and their undo). `backup` writes a copy
+of it too (`tool-….dump`), and `restore` knows it by what it holds. It is put
+back row for row into the tables as they are, in one transaction: where the
+copy does not fit them (from before a migration that changed a table),
+nothing is changed; a table the copy has nothing of is left empty and named.
+Put back both copies of the same night: operations hang on the routes by
+their ids. The photo files themselves are in neither copy.
+
+## Setup
+
+Setting up from nothing, where your OS user is not a PostgreSQL superuser:
+
+1. Once, as a superuser: `ALTER ROLE <you> CREATEROLE`, create the database
+   `stiflyt2_template` owned by you, and `CREATE EXTENSION postgis` in it.
+2. `createdb -T stiflyt2_template stiflyt2`, then
+   `psql -d stiflyt2 -f db/bootstrap.sql`, `.venv/bin/alembic upgrade head`
+   and `.venv/bin/alembic -n domain upgrade head`.
+3. Give `stiflyt2_import` and `stiflyt2_api` passwords and put them in
+   `~/.pgpass` for host `127.0.0.1`.
+4. A `.env` in the checkout:
+
+   ```
+   STIFLYT2_IMPORT_DSN="host=127.0.0.1 dbname=stiflyt2 user=stiflyt2_import"
+   STIFLYT2_API_DSN="host=127.0.0.1 dbname=stiflyt2 user=stiflyt2_api"
+   STIFLYT2_EDITOR="Your Name"
+   STIFLYT2_TEST_TEMPLATE=stiflyt2_template
+   STIFLYT2_TEST_ROLE_CONN="host=127.0.0.1"
+   ```
+
+With a superuser OS account and password-free local logins, none of steps 1,
+3 and 4 are needed: `createdb stiflyt2` and continue from step 2.

@@ -105,7 +105,7 @@ and, at 03:50 UTC, `deploy/backup-nightly.sh` (a copy of `core` and
 `history`, and one of `access` and `feedback`, the newest 14 of each kept in
 `var/backup/`, on the same disk as the database: it guards against mistakes,
 not against losing the disk; for that the same script pushes the newest
-copies to a private git repository, see the README, "At night"). The page tells an editor when the nightly
+copies to a private git repository, see the [reference](../reference/working-together.md), "At night"). The page tells an editor when the nightly
 check or copy did not run or failed. Nothing is sent anywhere: no mail.
 
 ## Layout

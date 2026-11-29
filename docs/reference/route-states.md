@@ -1,0 +1,51 @@
+# Discontinued, not published, withdrawn
+
+A route that is kept for its history, kept and not shown, or no route of ours. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
+
+## A route that is discontinued
+
+A route given up in the terrain (rockfall, a bridge gone) can be wanted here
+all the same, for its history. Withdrawing it would say it never was a route
+of yours. "It is discontinued" at the bottom of a route's panel says since
+when and why; "In use after all" takes it back. A discontinued route stays a
+route of yours with its line, stretches and history. It is drawn grey and
+dotted and stands as "Discontinued" in the list, and it is left out of:
+
+- the network checks and the to-do list;
+- the planner: a stretch that only discontinued routes run over is not used
+  when a route is laid out or an end is moved;
+- proposals, and laying routes on the mapped paths.
+
+It is reported for as long as it is kept here. Where Turrutebasen still has
+it, Kartverket is asked to take its number off every segment, with the reason,
+until an import shows that they have. In the export for UT.no it is handed on
+with the others, with `state` discontinued, since when and why, and whether
+Turrutebasen still has it: whoever still shows it is to take it out.
+`--in-use` (`discontinued=false`) gives a file of only the routes in use,
+`--discontinued` only the discontinued ones.
+
+## A route that is kept and not published
+
+A route can be wanted here without being for the public: kept for its
+history, or not ready to be shown. "It is not to be published" at the bottom
+of a route's panel asks why; "Publish it after all" takes it back. It is
+another thing than discontinued: nothing is said about the terrain. A route
+that is not published
+
+- is left out of every file for UT.no;
+- has nothing new asked of Kartverket on its account (no segment added for
+  it, no number put on a segment), and where Turrutebasen has the route,
+  Kartverket is asked to take its number off, with the reason;
+- is otherwise a route like any other: in the list (with "Not published"), on
+  the map, in the network checks and the to-do list, and it can be done.
+
+## A route that is no route
+
+A route always has at least one stretch. Its only stretch cannot be taken
+out, and a route with none cannot be said to be done: it is withdrawn
+instead ("Withdraw route" at the bottom of its panel, or in the popup of its
+only stretch). In the list its Turrutebasen candidate then stands as
+"Withdrawn", with what follows from it: Kartverket is asked to take the
+number off where other routes of yours run over nearly all of it, or where
+all of it is under 100 m (a number on a stray bit of line); otherwise it is
+left as a candidate.
