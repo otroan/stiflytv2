@@ -689,6 +689,28 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
   await js(`visit({ view: "routes", area: "bre", route: null, site: null })`);
   check("and the summer's routes again", await until(`view === "routes" && area === "bre" && Boolean(over) && over.routes.length > 0`, 20), await js("location.search"));
 }
+// A route that is discontinued and kept for its history: listed apart under the area's routes, opened with what it
+// is, drawn grey and dotted, and found by the search.
+if (await js(`Boolean(over && over.discontinued && over.discontinued.length)`)) {
+  const gone = await js(`over.discontinued[0].code`);
+  check("the discontinued routes are listed apart, under those in use", await js(`/^Discontinued \\(\\d+\\)$/.test(document.querySelector("#gone summary").textContent)
+    && !over.routes.some(r => r.code === ${JSON.stringify(gone)}) && !document.querySelector("#gone").open`), await text("#gone"));
+  await js(`(() => { const s = document.getElementById("seek"); s.value = ${JSON.stringify(gone)}; s.dispatchEvent(new Event("input")); })()`);
+  check("looked for by its code in the area, it is shown among them", await until(`document.querySelector("#gone").open && [...document.querySelectorAll("#gone li.hit .code")].some(c => c.textContent === ${JSON.stringify(gone)})`, 10), await text("#panel"));
+  await clickOn(`[...document.querySelectorAll("#gone li.hit")].find(l => l.querySelector(".code").textContent === ${JSON.stringify(gone)})`);
+  check("it opens, and says first that it is discontinued, since when and why", await until(`route === ${JSON.stringify(gone)} && /^Discontinued\\. Since \\d+ \\w+ \\d{4}: \\S/.test((document.getElementById("gone-said") || {}).textContent || "")
+    && Boolean(shownRoute && shownRoute.detail)`, 20), await text("#panel"));
+  check("and is drawn grey and dotted, over the lines it ran", await until(`map.getPaintProperty("route-open", "line-color") === GONE_GREY && Array.isArray(map.getPaintProperty("route-open", "line-dasharray"))
+    && JSON.stringify(map.getFilter("route-open")).includes("gone_ids") && lines.features.some(f => f.properties.gone_ids.includes("|" + over.discontinued[0].id + "|"))`, 10),
+    await js(`JSON.stringify([map.getPaintProperty("route-open", "line-color"), map.getFilter("route-open")])`));
+  await js(`seek = ""; visit({ route: null })`);
+  check("back in the area, a route in use is drawn whole again", await until(`route === null && !map.getPaintProperty("route-open", "line-dasharray") && Boolean(document.getElementById("gone"))`, 10));
+  await js(`(() => { const s = document.getElementById("search"); s.focus(); s.value = ${JSON.stringify(gone)}; s.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  check("the search at the top finds it, and says that it is discontinued", await until(`!document.getElementById("search-found").hidden
+    && [...document.querySelectorAll("#search-found li.hit")].some(e => e.querySelector(".code") && e.querySelector(".code").textContent === ${JSON.stringify(gone)} && /discontinued/.test(e.textContent))`, 15), await text("#search-found"));
+  await js(`document.getElementById("search").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+} else console.log("    (no route here is discontinued: how one is shown is not tried)");
+
 // The route editor.
 const yours = await js(`over.routes[0].id`);
 await open("ruter");

@@ -3106,7 +3106,9 @@ _ON_THE_MAP = """
                               'discontinued', bool_and(rt.discontinued_since IS NOT NULL),
                               'unpublished', bool_and(rt.unpublished_why IS NOT NULL),
                               'routes', jsonb_agg(jsonb_build_object('id', rt.id, 'code', rt.code,
-                                  'in_use', rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL)
+                                  'in_use', rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL,
+                                  'discontinued', rt.discontinued_since IS NOT NULL,
+                                  'unpublished', rt.unpublished_why IS NOT NULL)
                                                   ORDER BY length(rt.code), rt.code)) AS said
     FROM core.route_leg l JOIN core.route rt ON rt.id = l.route_id AND rt.status = 'active' AND rt.season = %(season)s
     JOIN core.edge e ON e.id = l.edge_id

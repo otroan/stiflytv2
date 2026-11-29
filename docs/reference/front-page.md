@@ -20,11 +20,16 @@ It shows what there is and changes nothing about a route; the
   places the routes pass by kind, and the sign sites and signs. The list
   has code, name, length and grading, and a field to find a route in.
   Pointing at a row shows the route on the map; a click on a route on the
-  map opens it, and asks which where several run together.
+  map opens it, and asks which where several run together. Under the list,
+  "Discontinued (n)" unfolds the routes that are given up in the terrain and
+  kept for their history, each with its length and since which year: they are
+  counted in none of the numbers and are not drawn on the map, except the one
+  that is open. Looked for by code or name in the field, they are shown.
 - **One route**: length, what it climbs and the time each way, grading, the
   height profile (pointing at it shows the spot on the map), the
   description, its page on UT.no where that is known, and "Open in the
-  route editor" (`/ruter?yours=<id>`).
+  route editor" (`/ruter?yours=<id>`). A discontinued route says so first,
+  with since when and why, and is drawn grey and dotted.
 - **Signs** are a part to choose: the tab "Signs", the line about signs in
   the area's numbers, or a click on one of the small points on the map,
   which are the sign sites. The order's basket is there only among the
@@ -58,8 +63,9 @@ lens (its reports, its issues, the properties it crosses first). Under Plan,
 routes of an area). Each part goes back to the lens last used in it; a row with
 only one choice in it is not shown.
 
-Beside the parts, a **search** ("/" goes to it): a route of ours in use by its
-code, its name or a place it passes (in any area: `GET /api/v1/search/routes?q=`),
+Beside the parts, a **search** ("/" goes to it): a route of ours by its
+code, its name or a place it passes (in any area: `GET /api/v1/search/routes?q=`;
+those in use first, then those that are discontinued, which say so),
 an area by its letters, and a place anywhere in Norway by its name (Stedsnavn).
 A route opens in its area, in the lens one is in; an area opens; the map goes to
 a place and says what it is, and in the planner offers to begin or end the walk

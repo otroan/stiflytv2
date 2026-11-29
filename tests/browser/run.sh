@@ -40,6 +40,29 @@ with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
 for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8101/api/v1/status && break; sleep 0.5; done
 curl -s -X POST "http://127.0.0.1:8101/api/v1/areas/$AREA/routes"; echo
+# A route that is discontinued and kept, for the walk to find: laid out between the ends of one of the area's routes,
+# by another than the page's editor, whose undo it is then no part of.
+PYTHONPATH=src .venv/bin/python - <<'PY'
+import os
+
+import psycopg
+
+from stiflyt2.config import settings
+from stiflyt2.domain import routes
+
+area = os.environ["AREA"]
+with psycopg.connect(settings.api_dsn) as c:
+    if not c.execute("SELECT 1 FROM core.route WHERE status = 'active' AND code = %s", (f"{area}97",)).fetchone():
+        for (rid,) in c.execute("""SELECT id::text FROM core.route WHERE status = 'active' AND season = 'summer' AND lower(code) LIKE %s
+                                   ORDER BY length(code), code""", (f"{area}%",)).fetchall():
+            ends = [(e["lon"], e["lat"]) for e in routes.detail(c, rid)["ends"]]
+            if len(ends) != 2:
+                continue
+            old = routes.lay_out(c, "Walk Setup", ends, f"{area}97", "The old way round")
+            routes.discontinue(c, old, routes.detail(c, old)["version"], "Walk Setup", "given up for the reindeer", "2009-01-01")
+            print(f"{area}97 laid out and discontinued")
+            break
+PY
 REMOTE
 
 ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L "$port:127.0.0.1:8101" "$STIFLYT2_SSH" &

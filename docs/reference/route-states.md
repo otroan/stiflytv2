@@ -12,8 +12,10 @@ route of yours with its line, stretches and history. In the route editor it
 is drawn grey and dotted, stands as "Discontinued" in the area's list (with a
 maintainer chosen above the list, only where that maintainer is said to look
 after it: the others are a click away), and is found by the search at the
-top. The front page shows the routes in use: there it is in no list and is
-not found by the search. It is left out of:
+top. On the front page it is listed apart, under the area's routes in use
+("Discontinued"), is found by the search, and when opened says that it is
+discontinued, since when and why; it is in none of the area's numbers, and on
+the map only when it is the route open. It is left out of:
 
 - the network checks and the to-do list;
 - the planner: a stretch that only discontinued routes run over is not used

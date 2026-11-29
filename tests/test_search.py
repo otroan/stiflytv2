@@ -50,7 +50,9 @@ def test_the_route_editor_finds_every_route_of_ours_in_use_or_not(conn):
     ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, kept)["ends"]][:2]
     old = routes.lay_out(conn, AUTHOR, ends, "bre97", "The old way round")
     routes.discontinue(conn, old, routes.detail(conn, old)["version"], AUTHOR, "given up for the reindeer", "2009-01-01")
-    assert search.routes(conn, "bre97") == []                           # the front page: the routes in use only
+    # The front page finds it too, says that it is discontinued, and has the routes in use first.
+    assert [(r["code"], r["discontinued"]) for r in search.routes(conn, "bre97")] == [("bre97", True)]
+    assert [(r["code"], r["discontinued"]) for r in search.routes(conn, "bre")] == [("bre18", False), ("bre19", False), ("bre97", True)]
     found = search.ours(conn, "bre97")
     assert [(r["code"], r["discontinued"], r["season"], r["name"]) for r in found] == [("bre97", True, "summer", "The old way round")]
     assert search.ours(conn, "old way")[0]["id"] == old                 # by part of its name
@@ -62,6 +64,7 @@ def test_the_route_editor_finds_every_route_of_ours_in_use_or_not(conn):
     # Not published is found too, and says so; withdrawn is no route of ours.
     routes.unpublish(conn, kept, routes.detail(conn, kept)["version"], AUTHOR, "not ready")
     assert search.ours(conn, "bre18")[0]["unpublished"] is True
+    assert search.routes(conn, "bre18") == []                           # not published: not shown on the front page
     routes.retire(conn, old, AUTHOR)
     assert search.ours(conn, "bre97") == [] and search.ours(conn, "b") == []
 

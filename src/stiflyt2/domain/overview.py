@@ -1,4 +1,5 @@
-"""The front door: the areas that have routes of ours in use, and one area with its routes and what they add up to."""
+"""The front door: the areas that have routes of ours in use, and one area with its routes and what they add up to.
+The routes that are discontinued and kept are listed apart, and counted in nothing."""
 from __future__ import annotations
 
 from collections import Counter
@@ -11,6 +12,8 @@ from stiflyt2.ops import areas as areas_of
 
 # In use, and of the season asked for (%(season)s).
 _IN_USE = "t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL"
+# Given up in the terrain and kept here for its history, of the season asked for. What is not published is not shown.
+_GONE = "t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NOT NULL AND t.unpublished_why IS NULL"
 _LEGS = """core.route t JOIN core.route_leg l ON l.route_id = t.id
            JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id"""
 _LEN = "ST_Length(ST_Transform(v.geom, 4326)::geography)"
@@ -45,9 +48,25 @@ def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:
     return told
 
 
+def _listed(conn, which: str, a: dict, more: str = "") -> list[dict]:
+    """The routes of an area that `which` holds for, each with how far it goes on foot, over water and over glacier."""
+    return _rows(conn, f"""
+        SELECT t.id::text AS id, t.code, t.name, t.grading{more},
+               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind <> 'water'), 0))::int AS on_foot_m,
+               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'water'), 0))::int AS water_m,
+               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'glacier'), 0))::int AS glacier_m
+        FROM core.route t LEFT JOIN core.route_leg l ON l.route_id = t.id
+        LEFT JOIN core.edge e ON e.id = l.edge_id LEFT JOIN core.edge_revision v ON v.id = e.current_revision_id
+        WHERE {which} GROUP BY t.id ORDER BY length(t.code), t.code""", a)
+
+
 def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     """One area: its routes in use of the season asked for, each with its length, climb, time and grading, and what
     they add up to.
+
+    `discontinued` is the routes given up in the terrain and kept for their
+    history, each with its length, since when and why: they are in none of
+    the numbers.
 
     `statistics` counts ground once where routes share a stretch, and says
     how much of it is marked; the highest and lowest the routes go; how many
@@ -57,16 +76,11 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     """
     season = seasons.known(season)
     a = {"a": area.lower(), "added": areas_of.added_to(conn, area, season=season), "season": season}
-    mine = f"{_IN_USE} AND (lower(left(t.code, 3)) = %(a)s OR t.id = ANY(%(added)s::uuid[]))"
-    listed = _rows(conn, f"""
-        SELECT t.id::text AS id, t.code, t.name, t.grading,
-               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind <> 'water'), 0))::int AS on_foot_m,
-               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'water'), 0))::int AS water_m,
-               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'glacier'), 0))::int AS glacier_m
-        FROM core.route t LEFT JOIN core.route_leg l ON l.route_id = t.id
-        LEFT JOIN core.edge e ON e.id = l.edge_id LEFT JOIN core.edge_revision v ON v.id = e.current_revision_id
-        WHERE {mine} GROUP BY t.id ORDER BY length(t.code), t.code""", a)
-    graphs = {r["id"]: routes._graph(conn, r["id"]) for r in listed}
+    here = "(lower(left(t.code, 3)) = %(a)s OR t.id = ANY(%(added)s::uuid[]))"
+    mine = f"{_IN_USE} AND {here}"
+    listed = _listed(conn, mine, a)
+    gone = _listed(conn, f"{_GONE} AND {here}", a, ", t.discontinued_since AS since, t.discontinued_why AS why")
+    graphs = {r["id"]: routes._graph(conn, r["id"]) for r in listed + gone}
     place = {n["id"]: n["name"] for n in _rows(conn, """
         SELECT n.id::text AS id, p.name FROM core.node n
         JOIN core.place p ON p.id = n.place_id AND p.status = 'confirmed'
@@ -79,6 +93,11 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                  shape=graph["shape"], grading=grading, grading_from=said_by,
                  up_m=high["up_m"], down_m=high["down_m"], low_m=high["low_m"], high_m=high["high_m"],
                  minutes=high["there"] and high["there"]["minutes"], minutes_back=high["back"] and high["back"]["minutes"])
+    for r in gone:
+        graph = graphs[r["id"]]
+        r.update(name=r["name"] or routes.named_after(graph["shape"], [place.get(n) for n in graph["ends"]]),
+                 discontinued={"since": r.pop("since"), "why": r.pop("why")})
+        del r["grading"]
     ground = _rows(conn, f"""
         SELECT round(coalesce(sum(m) FILTER (WHERE kind <> 'water'), 0))::int AS ground_m,
                round(coalesce(sum(m) FILTER (WHERE kind <> 'water' AND marked), 0))::int AS marked_m,
@@ -95,7 +114,7 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     with_heights = [r for r in listed if r["high_m"] is not None]
     top = max(with_heights, key=lambda r: r["high_m"], default=None)
     bottom = min(with_heights, key=lambda r: r["low_m"], default=None)
-    return {"area": a["a"], "routes": listed, "statistics": {
+    return {"area": a["a"], "routes": listed, "discontinued": gone, "statistics": {
         "routes": len(listed),
         "route_m": sum(r["on_foot_m"] for r in listed), **ground,
         "highest": top and {"metres": top["high_m"], "route": top["code"]},

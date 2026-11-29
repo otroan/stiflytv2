@@ -4,8 +4,11 @@ const GLACIER = "#1f6fc5";      // the blue a route is drawn in over a glacier
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
 const PHOTO_BLUE = "#3949ab";   // where a photo was taken
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
+const GONE_GREY = "#7a8691";    // a discontinued route, open: grey and dotted, plainly not one to walk
 const OPEN_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7];        // the open route
 const SINCE_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 6];     // how long since a stretch was done
+// A line some route in use runs over. One that only discontinued routes run over is there for the route that is open.
+const IN_USE_HERE = ["!=", ["get", "unused"], true];
 // The colour of the routes of the season shown: the summer's red, the winter's blue.
 const seasonColour = () => season === "winter" ? WINTER_COLOUR : css("--sign");
 
@@ -39,10 +42,10 @@ const map = new maplibregl.Map({
       { id: "owned-edge", type: "line", source: "owned", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "line-color": OWNED_PURPLE, "line-width": 2 } },
       // Over a glacier a route is blue round dots: there is no path there, and it is crossed as the ice lies.
       // A winter route on a white edge: apart from the rivers.
-      { id: "routes-edge", type: "line", source: "routes", filter: ["!=", ["get", "kind"], "glacier"], layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+      { id: "routes-edge", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!=", ["get", "kind"], "glacier"]], layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#fff", "line-width": WINTER_EDGE, "line-opacity": 0.9 } },
-      { id: "routes", type: "line", source: "routes", filter: ["!=", ["get", "kind"], "glacier"], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
-      { id: "routes-ice", type: "line", source: "routes", filter: ["==", ["get", "kind"], "glacier"], layout: { "line-cap": "round", "line-join": "round" },
+      { id: "routes", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!=", ["get", "kind"], "glacier"]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
+      { id: "routes-ice", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "line-dasharray": [0, 2], "line-opacity": 0.75 } },
       // How long since each stretch was inspected, or had a work party (the feature `reports`): the latest on top.
       { id: "since", type: "line", source: "since", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "t"] },
@@ -116,15 +119,18 @@ function drawMap() {
     map.setPaintProperty("routes", "line-width", ROUTE_WIDTH[winter ? "winter" : "summer"]);
     map.setLayoutProperty("routes-edge", "visibility", winter ? "visible" : "none");
     map.setPaintProperty("routes-edge", "line-opacity", area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9);
-    const walked = route && over && over.routes.find(r => r.code === route), mine = ["in", `|${walked ? walked.id : "none"}|`, ["get", "ids"]];
+    // The route that is open. A discontinued one is grey and dotted: there, and plainly not one to walk.
+    const walked = route && routeCalled(route), gone = Boolean(walked && walked.discontinued);
+    const mine = ["in", `|${walked ? walked.id : "none"}|`, ["get", gone ? "gone_ids" : "ids"]];
     // Among the reports the open route is an outline, ice and all: the colour of how long since it was done is in it.
     const outline = view === "reports";
-    map.setPaintProperty("route-open", "line-color", outline ? css("--ink") : routeColour);
+    map.setPaintProperty("route-open", "line-color", outline ? css("--ink") : gone ? GONE_GREY : routeColour);
+    map.setPaintProperty("route-open", "line-dasharray", gone && !outline ? [0.5, 1.7] : null);
     map.setPaintProperty("route-open", "line-width", outline ? 2.5 : OPEN_WIDTH);
     map.setPaintProperty("route-open", "line-gap-width", outline ? SINCE_WIDTH : 0);
     map.setFilter("route-open", outline ? mine : ["all", mine, ["!=", ["get", "kind"], "glacier"]]);
     map.setFilter("route-open-ice", outline ? ["in", "|none|", ["get", "ids"]] : ["all", mine, ["==", ["get", "kind"], "glacier"]]);
-    map.setFilter("routes-ice", ["all", ["!", mine], ["==", ["get", "kind"], "glacier"]]);     // the open route's own dots alone: two rows of dots smear
+    map.setFilter("routes-ice", ["all", IN_USE_HERE, ["!", mine], ["==", ["get", "kind"], "glacier"]]);     // the open route's own dots alone: two rows of dots smear
     map.getSource("sites").setData({ type: "FeatureCollection", features: (found ? found.sites : []).map(s => ({ type: "Feature",
       properties: { key: s.key, name: s.name || (s.near ? `by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : "", open: s.key === open }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) });
     for (const m of stakes) m.remove();
@@ -295,13 +301,15 @@ function fitTo(wanted, maxZoom) {
   map.fitBounds([[w, s], [e, n]], { padding: 60, maxZoom, animate: !calm });
   return true;
 }
+// Whether a line is one a route runs over: a route in use, or one that is discontinued and kept.
+const runsOn = r => f => f.properties[r.discontinued ? "gone_ids" : "ids"].includes(`|${r.id}|`);
 function fit() {
   if (fitTo(f => !area || f.properties.areas.includes(`|${area}|`), 13)) return;
   if (!found || !found.sites.length) return;
   const lons = found.sites.map(s => s.lon), lats = found.sites.map(s => s.lat);
   map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, maxZoom: 13, animate: !calm });
 }
-// Only what is in use is drawn. Each stretch says whose it is in a form the map can be asked about: its routes, and
+// What is in use is drawn, and a discontinued route when it is the one open. Each stretch says whose it is in a form the map can be asked about: its routes, and
 // the areas they are of, by their codes and as routes added to an area from another.
 let rawLines = null;
 function inUse(all) {
@@ -310,8 +318,12 @@ function inUse(all) {
   for (const a of areas || []) for (const id of a.added || []) addedTo.set(id, [...(addedTo.get(id) || []), a.area]);
   const features = [];
   for (const f of all.features) {
-    const of = (f.properties.routes || []).filter(r => r.in_use);
-    if (!of.length) continue;
+    const on = f.properties.routes || [], of = on.filter(r => r.in_use), gone = on.filter(r => r.discontinued && !r.unpublished);
+    if (!of.length && !gone.length) continue;
+    // The discontinued routes that run here, for the one of them that is open. Where no route in use does, the
+    // line is drawn for nothing else.
+    f.properties.gone_ids = `|${gone.map(r => r.id).join("|")}|`;
+    f.properties.unused = !of.length;
     f.properties.ids = `|${of.map(r => r.id).join("|")}|`;
     f.properties.codes_in_use = `|${of.map(r => r.code).join("|")}|`;
     f.properties.areas = `|${[...new Set(of.flatMap(r => [r.code.slice(0, 3).toLowerCase(), ...(addedTo.get(r.id) || [])]))].join("|")}|`;

@@ -279,7 +279,8 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get("/api/v1/search/routes")
     def search_routes(q: Annotated[str, Query(min_length=1, max_length=100)],
                       limit: Annotated[int, Query(ge=1, le=30)] = 10, season: Season = seasons.SUMMER) -> list[dict]:
-        """Routes of ours in use by code, by name, or by a place they pass: for the search on the front page."""
+        """Routes of ours by code, by name, or by a place they pass: those in use, and those that are discontinued
+        and kept (each says so). For the search on the front page."""
         with read.connection() as conn:
             return search.routes(conn, q, limit, season=season)
 

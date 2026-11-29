@@ -86,12 +86,18 @@ def test_an_area_is_its_routes_in_use_and_what_they_add_up_to(conn):
     routes.discontinue(conn, a, routes.detail(conn, a)["version"], AUTHOR, "the bridge is gone")
     after = overview.area(conn, "bre")
     assert not {"bre14", "bre18"} & {r["code"] for r in after["routes"]}
+    # The discontinued one is listed apart, with its length, since when and why; the one kept back is in neither list.
+    assert [(r["code"], r["discontinued"]["why"], r["on_foot_m"] > 0, "grading" in r) for r in after["discontinued"]] == [
+        ("bre18", "the bridge is gone", True, False)]
+    assert after["discontinued"][0]["discontinued"]["since"] is not None
     assert (after["statistics"]["routes"], after["statistics"]["ground_m"]) == (was["routes"], was["ground_m"])
     assert of(overview.areas(conn), "bre")["routes"] == before["routes"]
     # On the map each stretch says which of its routes are in use.
     said = {r["code"]: r["in_use"] for f in routes.collection(conn)["features"] for r in f["properties"]["routes"]}
     assert (said["bre14"], said["bre18"]) == (False, False)
-    assert overview.area(conn, "xyz") == {"area": "xyz", "routes": [], "statistics": {
+    what = {r["code"]: (r["discontinued"], r["unpublished"]) for f in routes.collection(conn)["features"] for r in f["properties"]["routes"]}
+    assert (what["bre18"], what["bre14"]) == ((True, False), (False, True))        # and what each of the others is
+    assert overview.area(conn, "xyz") == {"area": "xyz", "routes": [], "discontinued": [], "statistics": {
         "routes": 0, "route_m": 0, "ground_m": 0, "marked_m": 0, "unmarked_m": 0, "unknown_m": 0, "glacier_m": 0, "water_m": 0,
         "highest": None, "lowest": None, "gradings": {}, "places": {}}}
 
@@ -131,6 +137,6 @@ def test_the_front_door_is_the_areas_and_the_routes_and_anybody_let_in_may_look(
         listed = client.get(f"{V1}/owned/areas")
         assert listed.status_code == 200 and all(set(a) == {"area", "routes", "route_m"} for a in listed.json())
         one = client.get(f"{V1}/owned/areas/bre")
-        assert one.status_code == 200 and set(one.json()) == {"area", "routes", "statistics"}
+        assert one.status_code == 200 and set(one.json()) == {"area", "routes", "discontinued", "statistics"}
         assert client.get(f"{V1}/owned/areas/BRE").json()["area"] == "bre"
         assert client.get(f"{V1}/owned/areas/breheimen").status_code == 422

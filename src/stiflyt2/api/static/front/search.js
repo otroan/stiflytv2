@@ -31,7 +31,7 @@ async function searchFor(q) {
   if (asked !== searchAsked) return;
   const typeOf = t => (t || "").replace(/([A-ZÆØÅ])/g, " $1").toLowerCase();
   searchShow([
-    { title: "Routes", hits: found.map(r => ({ code: r.code, title: r.code, sub: [r.name, r.passes && !(r.name || "").includes(r.passes) ? `passes ${r.passes}` : null].filter(Boolean).join(", "),
+    { title: "Routes", hits: found.map(r => ({ code: r.code, title: r.code, sub: [r.name, r.discontinued ? "discontinued" : null, r.passes && !(r.name || "").includes(r.passes) ? `passes ${r.passes}` : null].filter(Boolean).join(", "),
                                                take: () => searchRoute(r) })) },
     { title: "Areas", hits: areas.filter(a => a.area.startsWith(low)).slice(0, 4).map(a => ({ code: a.area, title: a.area, sub: `${a.routes} routes`,
                                                                                                take: () => visit({ ...placeFor(PARTS.routes.includes(view) ? view : lastOf("routes")), area: a.area, route: null }) })) },
@@ -42,7 +42,7 @@ function searchTake(hit) { searchClose(); searchBox.value = ""; searchBox.blur()
 function searchRoute(r) {
   const lens = ROUTE_VIEWS.includes(view) ? view : ROUTE_VIEWS.includes(lastOf("routes")) ? lastOf("routes") : "routes";
   visit({ view: lens, area: r.area, route: r.code, site: null, entry: null, report: null })
-    .then(() => fitTo(f => f.properties.ids.includes(`|${r.id}|`), 14));
+    .then(() => fitTo(runsOn(r), 14));
 }
 // A place: the map goes there, and says what it is; in the planner, where the walk may begin or end.
 function searchPlace(p) {

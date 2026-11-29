@@ -5,17 +5,33 @@ const many = (n, one, more) => `${n.toLocaleString("en")} ${n === 1 ? one : more
 const enter = act => e => { if (e.key === "Enter") act(); };
 // A grading is a colour: the square says which, and so do the words for whoever does not see it.
 const grade = g => el("span", { class: `grade ${BY_NUMBERS[g] ? g : "none"}`, title: GRADING[g] || "Not graded" }, el("span", { class: "seen" }, `${GRADING[g] || "Not graded"}. `));
-function routesListed() {
-  const words = seek.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return over ? over.routes.filter(r => words.every(w => `${r.code} ${r.name || ""}`.toLowerCase().includes(w))) : [];
+const matching = rows => { const words = seek.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                         return rows.filter(r => words.every(w => `${r.code} ${r.name || ""}`.toLowerCase().includes(w))); };
+function routesListed() { return over ? matching(over.routes) : []; }
+// The routes given up in the terrain and kept for their history: listed apart, under those in use.
+function goneListed() { return over ? matching(over.discontinued || []) : []; }
+// A route of the area by its code: one in use, or one that is discontinued (it says so: `discontinued`).
+function routeCalled(code) { return over ? over.routes.find(x => x.code === code) || (over.discontinued || []).find(x => x.code === code) || null : null; }
+const goneSays = r => `Discontinued since ${new Date(`${r.discontinued.since}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}: ${r.discontinued.why}`;
+let goneOpen = false;            // whether the list of the discontinued routes is unfolded
+function goneFold() {
+  const all = over.discontinued || [], rows = goneListed();
+  if (!all.length) return "";
+  return el("details", { id: "gone", class: "how", style: "margin-top:10px", open: goneOpen || (seek.trim() && rows.length) ? "" : false, ontoggle: e => { goneOpen = e.target.open; } },
+    el("summary", {}, `Discontinued (${all.length})`),
+    el("div", { class: "sub" }, "Given up in the terrain, and kept here for their history. They are counted in none of the numbers above."),
+    rows.length ? el("ul", {}, ...rows.map(r => el("li", { class: "hit", tabindex: 0, title: goneSays(r), onclick: () => showRoute(r.code), onkeydown: enter(() => showRoute(r.code)) },
+        el("span", { class: "code" }, r.code), el("span", { class: "grow" }, r.name || el("span", { class: "sub" }, "no name")),
+        el("span", { class: "far" }, km(r.on_foot_m / 1000)), el("span", { class: "tag" }, `since ${r.discontinued.since.slice(0, 4)}`))))
+      : el("div", { class: "sub" }, "None of them is called that."));
 }
 function pointRoute(id) { whenLoaded(() => map.setFilter("route-hot", ["in", `|${id || "none"}|`, ["get", "ids"]])); }
 function showRoute(code) {
   if (!route) routeFrom = { entry: entryOpen, report: reportOpen };
   visit({ view: ROUTE_VIEWS.includes(view) ? view : "routes", route: code, entry: null, report: null, site: null });
   document.getElementById("scroll").scrollTop = 0;
-  const r = over && over.routes.find(x => x.code === code);
-  if (r) fitTo(f => f.properties.ids.includes(`|${r.id}|`), 14);
+  const r = routeCalled(code);
+  if (r) fitTo(runsOn(r), 14);
 }
 // The areas: yours first (your profile says which, in the order you chose them), then the others. "Your areas…" says
 // which are yours; the first is the one the front page opens with.
@@ -115,6 +131,7 @@ function renderArea() {
       el("span", { class: "far" }, km(r.on_foot_m / 1000)), grade(r.grading)))),
     S.routes && !rows.length ? el("div", { class: "sub" }, "None.") : "",
     problem ? el("div", { class: "error" }, problem) : "",
+    goneFold(),
     addedRoutes());
 }
 // Back from a route: to the issue or the report it was opened from, else to the list of the part one is in.
@@ -128,15 +145,17 @@ function backFromRoute() {
 function routeSteps() {
   if (view === "reports") { const { rows, others } = upkeepListed(); return others.some(x => x.code === route) ? others : rows; }
   if (view === "landowners") return over ? over.routes.slice().sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })) : [];
-  return view === "routes" ? routesListed() : [];
+  if (view !== "routes") return [];
+  const gone = goneListed();           // a discontinued route steps through the discontinued ones
+  return gone.some(x => x.code === route) ? gone : routesListed();
 }
 function renderRoute() {
-  const rows = routeSteps(), r = over && over.routes.find(x => x.code === route), i = rows.findIndex(x => x.code === route);
+  const rows = routeSteps(), r = routeCalled(route), i = rows.findIndex(x => x.code === route);
   const step = (to, label, title) => el("button", { class: "btn step", title, "aria-label": title, disabled: !to, onclick: () => to && showRoute(to.code) }, label);
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: leaveRoute }, backFromRoute()), el("span", { class: "grow" }),
     ...(rows.length ? [step(rows[i - 1], "‹", "The route before in the list"), step(i < 0 ? null : rows[i + 1], "›", "The next route in the list")] : []));
   if (!over) { panel.replaceChildren(back, overProblem ? el("div", { class: "error" }, `Could not get the routes: ${overProblem}`) : el("div", { class: "sub" }, "Loading…")); return; }
-  if (!r) { panel.replaceChildren(back, el("div", { class: "sub" }, `No route in use here is called ${route}.`)); return; }
+  if (!r) { panel.replaceChildren(back, el("div", { class: "sub" }, `No route here is called ${route}.`)); return; }
   if (!shownRoute || shownRoute.id !== r.id) {
     const mine = shownRoute = { id: r.id, detail: null, height: null, problem: null };
     const again = () => { if (shownRoute === mine && route === r.code) renderRoute(); };
@@ -150,6 +169,8 @@ function renderRoute() {
   leaveProfile();
   panel.replaceChildren(back,
     el("h2", {}, el("span", { class: "code" }, r.code), r.name || ""),
+    // Given up in the terrain and kept for its history: said first, before anything else about it.
+    r.discontinued ? el("div", { class: "notice-box gone", id: "gone-said" }, el("strong", {}, "Discontinued. "), goneSays(r).replace(/^Discontinued s/, "S")) : "",
     ...inForce(r.id).map(noticeBox),
     el("dl", { class: "facts" },
       el("dt", {}, "Length"), el("dd", {}, `${km(r.on_foot_m / 1000)} on foot`,
