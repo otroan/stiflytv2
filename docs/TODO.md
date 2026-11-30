@@ -69,12 +69,14 @@ step is still started on their word; the details of each are further down.
    **Left, and to be reminded of: a bucket** (an account, preferably in
    DNT's name, and a key in the server's `.env`), then `stiflyt2 files try`
    and `files push`: until then the photo files are in no backup.
-   Also left: photos in the route editor; v1's photos without a position
-   (placed by hand in v1, which only its database says).
+   Also left: photos in the route editor. v1's 49 photos without a position
+   (placed by hand in v1, which only its database says) are not carried
+   over (decided 2026-11-30).
    *GPX tracks begun 2026-11-25* as the feature `tracks` ([reference](reference/tracks.md), "GPX
    tracks"): kept as they came, cleaned (jumps, stops, gaps; parts cut out
    by hand), a lens on the front page, v1's tracks taken in from an export
-   of its table. Decided the same day: a route may be laid on a track, a
+   of its table (not to be used: decided 2026-11-30 that the GPX files are
+   added anew in v2 by the route responsible). Decided the same day: a route may be laid on a track, a
    stretch chosen at a time: built the same day ("Lay it on a GPX
    track…" in the route editor). Left: part of a stretch (divide it first,
    for now); the tracks near a route in its panel; v1's factor of 1.05 for
@@ -136,6 +138,59 @@ page per route.
 The second nightly copy (`tool.dump`: access, feedback and all of `ops`) is
 put back with `stiflyt2 overlay restore` since 2026-11-23, as the overlay's
 copy is. Not in any copy until a bucket is set up: the photo files (step 3).
+
+## Shutting v1 down (planned 2026-11-30)
+
+The route responsible wants v1 stopped and its address sent on to v2. This
+is what was found by reading v1's source and the files it keeps; its
+database was not read.
+
+**What v1 does that v2 does not.** None of it holds the move back.
+
+- A field page for a phone: the map follows the phone's position, and a
+  photo is taken where one stands. v2's pages fit a narrow screen and take
+  photos, and do not ask where the phone is. Suggested before the 2027
+  season.
+- Who owns the ground along a line drawn by hand, and for several routes in
+  one list.
+- Photos on the field sheet for signs (v1: up to three within 50 m of the
+  site).
+- The reports of a route as an Excel file.
+- Which route numbers are free in an area (a command in v1).
+
+**What only v1's database holds**, and what becomes of it:
+
+- 49 photos placed by hand (v1 keeps 440; the 391 with a position in the
+  file are in v2): not carried over (decided 2026-11-30).
+- GPX tracks: not carried over. The files are added anew in v2 by the route
+  responsible (decided 2026-11-30).
+- Diary and work entries, and what was decided about sign sites and signs
+  (accepted sites, direction per sign, back text, site codes): to be looked
+  through in a copy of v1's own tables before the database is removed. In
+  v2 the signs start from the graph (decided 2026-11-17), so nothing of
+  this is carried over unless the look says otherwise.
+- What v1's errata file knows (routes renumbered or hidden, glacier and
+  boat crossings, a route counted with another area) is in v2 already: as
+  routes of ours, kinds of stretch, and a route added to an area. The boat
+  crossings of Femundsmarka matter when that area is made ours.
+- People on v1's list and not on v2's are added on the route responsible's
+  word.
+
+**The steps**, in order. They need root on the host, so they are the server
+owner's to run; the commands are in `SERVER.md`.
+
+1. A last copy of v1's own tables (`ops`, `changeset`, `stiflyt`), read
+   into a small database beside v2's and looked through. *Waiting for the
+   copy.*
+2. v1's address answers with a redirect to v2's front page (not path for
+   path: v1's pages have no like in v2). Nothing changes in v2, its sign-in
+   or the addresses assistants use. v2 is not served under two names:
+   sign-in comes back to one address, and a session belongs to one name.
+3. v1's service is stopped and left as it is for some weeks, so that going
+   back is one command and one line in the proxy.
+4. Then removed: v1's database, its directories, its database roles and its
+   sign-in client. Not before v2's photos are in a bucket: until then v1's
+   photo directory is the only second copy of them.
 
 ## Practising (built 2026-11-30)
 
