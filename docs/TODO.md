@@ -201,6 +201,7 @@ owner's to run; the commands are in `SERVER.md`.
    path: v1's pages have no like in v2). Nothing changes in v2, its sign-in
    or the addresses assistants use. v2 is not served under two names:
    sign-in comes back to one address, and a session belongs to one name.
+   *Done 2026-11-30.*
 3. v1's service is stopped and left as it is for some weeks, so that going
    back is one command and one line in the proxy.
 4. Then removed: v1's database, its directories, its database roles and its
