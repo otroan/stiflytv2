@@ -272,7 +272,10 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         from pathlib import Path as Folder
 
         from stiflyt2 import health as nightly
+        from stiflyt2.config import settings
 
+        if settings.practice:       # a practice copy has no nightly jobs of its own: nothing to warn of
+            return {"checked_at": None, "copied_at": None, "copies": 0, "warnings": []}
         with read.connection() as conn:
             return nightly.status(conn, Folder("var/backup"))
 

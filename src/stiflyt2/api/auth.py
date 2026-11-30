@@ -258,4 +258,6 @@ def register(app: FastAPI, pool: ConnectionPool) -> None:
                 "profile": mine,
                 "features": sorted(f for f in FEATURES if who.has(f)),
                 "through": who.through, "sign_in": signed_in(), "really": who.really,
+                # A practice copy says so, with the day it was made: nothing changed in it is real.
+                "practice": settings.practice or None,
                 "may_look_as": looks if who.name and who.through == "viewer" else []}

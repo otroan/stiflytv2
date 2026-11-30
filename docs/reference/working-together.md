@@ -158,6 +158,18 @@ so.
 A new person starts with "How to use this" at the foot of the left side
 (`/guide`).
 
+## A practice copy
+
+Where one is set up ([deployment](../architecture/deployment.md), "A practice
+copy"), there is a second address with a copy of everything, to try things
+in: the same pages, the same tools for an assistant, and a role there that
+may be more than one's role in the real one (an observer in the real one can
+be an editor in the copy). The band at the top is dark green in place of red,
+and a line under it says "Practice copy" and when it was made. Nothing done
+there changes the real routes, is told to Kartverket or handed to UT.no, and
+it is all gone when the copy is made anew. The planner, the trips and who
+owns the ground are not in it.
+
 ## What the tool refuses, and what people say is missing
 
 Whoever looks after the tool gets to know where people get stuck without

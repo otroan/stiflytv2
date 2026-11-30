@@ -164,6 +164,9 @@ hanging on the routes themselves.
 - **An item of work**: what you have changed since you last saved, to save or
   discard as one. **Undo and redo**, your **latest changes**, and **putting a
   route back** to before any change of it.
+- **A practice copy** to get used to the tool in: everything as in the real
+  one, at an address of its own and marked on every page, where nothing done
+  is real.
 - **What the tool refuses**, and what people say is missing, is collected
   for whoever looks after the tool.
 

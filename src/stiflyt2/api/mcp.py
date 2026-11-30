@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from stiflyt2 import access, feedback, seasons, utno
 from stiflyt2.api import auth
+from stiflyt2.config import settings
 from stiflyt2.domain import (
     corrections,
     factsheet,
@@ -58,6 +59,13 @@ SERVER = {"name": "stiflyt2", "title": "Stiflyt v2: hiking routes", "version": "
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")       # newest first; what a client asks for, if it is here
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 REFUSALS = (places.Invalid, places.Conflict, places.NotFound, feedback.NotFound, utno.Unavailable)
+
+PRACTICE = """\
+THIS IS A PRACTICE COPY, made from the real routes on {day}: a place to try things in. Nothing changed here \
+changes the real routes, and nothing here is sent to Kartverket or UT.no. Say so to the person where it matters: \
+what they do here is not done for real, and is gone when the copy is made anew.
+
+"""
 
 INSTRUCTIONS = """\
 Stiflyt v2 holds DNT's own, corrected copy of Norway's hiking routes, laid over Kartverket's Turrutebasen and \
@@ -1039,7 +1047,8 @@ class Server:
             asked = params.get("protocolVersion")
             return result({"protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
                            "capabilities": {"tools": {"listChanged": False}},
-                           "serverInfo": SERVER, "instructions": INSTRUCTIONS})
+                           "serverInfo": SERVER if not settings.practice else {**SERVER, "title": f"{SERVER['title']} (practice copy)"},
+                           "instructions": (PRACTICE.format(day=settings.practice) if settings.practice else "") + INSTRUCTIONS})
         if method == "ping":
             return result({})
         if method == "tools/list":

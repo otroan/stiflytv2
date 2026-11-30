@@ -108,6 +108,52 @@ not against losing the disk; for that the same script pushes the newest
 copies to a private git repository, see the [reference](../reference/working-together.md), "At night"). The page tells an editor when the nightly
 check or copy did not run or failed. Nothing is sent anywhere: no mail.
 
+## A practice copy (2026-11-30)
+
+For people to get used to the tool without touching the real routes:
+`deploy/practice.sh make` makes a database of its own (`stiflyt2_practice`)
+from the real one as it is at that moment, and starts a service of its own on
+`127.0.0.1:8110` from the same checkout, with the settings in
+`var/practice/env` laid over `.env`. Every page of it says that it is a
+practice copy and from when (the band at the top is not the real one's red),
+and so does what an assistant is told. Making it anew takes back everything
+done in it, and is what to do after a migration of the real database.
+
+In it: the routes, places, signs, issues, reports and people as in the real
+one, and Turrutebasen, the mapped paths and roads, the place names and
+OpenStreetMap as indexed there. Left out, as too large to keep twice on this
+disk: the heritage sites, the property map and the walk network, so the
+planner, the trips and who owns the ground are switched off in it. Nothing
+of the real one's reaches out from it: no property register, no alerts, no
+bucket, no nightly jobs. The photos are the real ones' files, linked and not
+copied; a photo added in practice is kept apart.
+
+Who practises as an editor is said in `var/practice/editors` (e-mail
+addresses, one a line); everybody else is in the copy as in the real one.
+`deploy/practice.sh cli access …` is the command line on the copy: who may
+use it, and tokens for an assistant.
+
+To open it to people, what only the person who runs the server can do:
+
+1. **A name** for it in the DNS, pointing at the server
+   (`practice.example.org`).
+2. **The proxy**, as root, in `/etc/caddy/Caddyfile`, then `systemctl reload caddy`:
+
+   ```
+   practice.example.org {
+       reverse_proxy 127.0.0.1:8110
+   }
+   ```
+3. **The OAuth client**: add `https://practice.example.org/api/v1/auth/callback`
+   to the authorised redirect URIs of the client the real one uses.
+
+Then `STIFLYT2_PUBLIC_URL="https://practice.example.org"` in
+`var/practice/env`, and `deploy/practice.sh restart`. An assistant is given
+`https://practice.example.org/mcp` and a token made with
+`deploy/practice.sh cli access token <email> "<what for>" --through mcp`.
+It does not start by itself after a reboot unless the crontab says so
+(`@reboot … deploy/practice.sh start`).
+
 ## Layout
 
 v1 keeps its own database, database roles, OS user, directories, service,

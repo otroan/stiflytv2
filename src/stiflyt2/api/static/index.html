@@ -1661,6 +1661,7 @@ const meAsked = get("auth/me");
 let myFeatures = [];
 meAsked.then(me => { myFeatures = me.features || []; }).catch(() => {});
 meAsked.then(me => {
+  practiceMark(me);
   roleSwitch(me, document.querySelector("footer"));
   // With nothing else asked for, the editor opens with the first of your areas, as your profile says.
   const first = me.profile && me.profile.areas[0];

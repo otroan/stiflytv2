@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Whose routes the page shows to begin with: the areas list and the report can be narrowed to
     # what one maintainer looks after, and this is the one chosen until a person chooses otherwise.
     home_maintainer: str = "DNT | DNT Oslo og omegn"
+    # Set where this service is a practice copy, to the day the copy was made (2026-11-30): a database of its own,
+    # made from the real one, to try things in. The pages and an assistant are told so, and say so.
+    practice: str = ""
     data_dir: Path = Path("var/raw")
     # Photos, each kept once by the digest of its file, with a smaller copy to show and a thumbnail. Not in the
     # nightly copies of the database: their copy off the server is the bucket below (`stiflyt2.filestore`).

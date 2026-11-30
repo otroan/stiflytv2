@@ -22,6 +22,17 @@ function lookAs(role) {
   if (role) sessionStorage.setItem("stiflyt2.as", role); else sessionStorage.removeItem("stiflyt2.as");
   location.reload();
 }
+// A practice copy says so on every page: the band at the top is not the real one's red, and a line under it says
+// what this is and from when. `me` is what auth/me answered.
+function practiceMark(me) {
+  if (!me.practice || document.querySelector(".practice-says")) return;
+  document.body.classList.add("practice");
+  document.title = `Practice: ${document.title}`;
+  const made = new Date(`${me.practice}T12:00:00`), day = isNaN(made) ? me.practice : made.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const band = document.querySelector("header .top, header h1");
+  band.after(el("div", { class: "practice-says", role: "note" },
+    el("strong", {}, "Practice copy. "), `Made from the real routes on ${day}. Change what you like: nothing here is real, and it is gone when the copy is made anew.`));
+}
 // Put above a page's footer: which role the page is shown for, and the way to another. Nothing, for one who
 // holds no role to step down from. `me` is what auth/me answered.
 function roleSwitch(me, footer) {

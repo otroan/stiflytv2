@@ -11,6 +11,10 @@
 .season-switch button[aria-pressed=true] { opacity: 1; background: #fff; color: #c8161d; cursor: default; }
 .season-switch button[aria-pressed=true][data-season=winter] { color: var(--winter); }
 .season-switch button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* A practice copy: the band is not the red of the real one, and a line under it says what this is. */
+body.practice header .top, body.practice header h1 { background: #0b5d6b; }
+.practice-says { padding: 6px 16px; background: #fff3c4; color: #5c4400; font: 13px/1.35 system-ui, sans-serif; border-bottom: 1px solid #e6d28a; }
+header h1 + .practice-says { margin: -10px -16px 10px; }       /* in the route editor the band has the header's margins */
 .season-switch .sign { display: inline-block; }
 /* The season chosen, while it is coming: its sun or snowflake turns. */
 .season-switch button.coming { opacity: 1; background: #ffffff40; cursor: progress; }
