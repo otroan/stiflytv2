@@ -9,6 +9,14 @@ are, and never changes a route. The first part of it is signs: the "Signs"
 part of the front page (`src/stiflyt2/ops/signs.py`, `api/signs.py`,
 `static/drift.html`).
 
+**Whose a site is:** an area's sign sites are those along its routes: the
+routes whose codes begin with its letters, and the routes added to it from
+another area (sun27 in Breheimen, `ops/areas.py`). The sites along an added
+route are listed, decided and ordered with the area it is added to, and get
+its codes; they are still listed where the route's code says too. A site
+says "shared with" another area only where a route meets it that is not the
+area's own, by code or by being added.
+
 **Worked out from the routes, each time:**
 
 - A **post** stands where a route ends, where three ways or more meet, and

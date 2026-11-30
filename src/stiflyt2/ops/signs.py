@@ -69,6 +69,7 @@ from stiflyt2 import seasons
 from stiflyt2.domain import identity
 from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.ops import anchor, undo
+from stiflyt2.ops import areas as areas_of
 
 FACTOR = 1.05               # walked against the line, as v1 measured it
 DESTINATIONS = ("hut", "parking")
@@ -265,8 +266,21 @@ class _Network:
         return routes
 
 
+def _of_area(conn, area: str | None):
+    """Whether a route counts with an area, by its code: one whose code begins with the area's letters, or one
+    added to it from another area (`ops/areas`). The signs along an added route are the area's to decide and to
+    order, as its issues and reports are."""
+    if not area:
+        return lambda code: True
+    letters = area.lower()
+    added = {code for (code,) in conn.execute("SELECT code FROM core.route WHERE id = ANY(%s::uuid[])",
+                                              (areas_of.added_to(conn, area),))}
+    return lambda code: code.lower().startswith(letters) or code in added
+
+
 def _sites(conn, net: _Network, area: str | None) -> list[dict]:
     """The sign sites as the graph gives them, before what a person has decided: posts, and the signs on each."""
+    mine = _of_area(conn, area)
     with_post = [n for n in net.at if net.has_post(n)]
     # One post for the junctions of a place that lie close together; the best connected one is where it stands.
     posts: list[list[str]] = []
@@ -298,7 +312,7 @@ def _sites(conn, net: _Network, area: str | None) -> list[dict]:
     for nodes, signs in zip(posts, gives, strict=True):
         main = net.node[nodes[0]]
         routes = sorted({c for n in nodes for c in net.routes_at[n]}, key=lambda c: (len(c), c))
-        if area and not any(c.lower().startswith(area.lower()) for c in routes):
+        if not any(mine(c) for c in routes):
             continue
         key = ("place", main["place"]) if main["place"] else ("node", main["id"])
         site = sites.setdefault(key, {"at_type": key[0], "at_id": key[1], "place_name": main["name"],
@@ -309,7 +323,7 @@ def _sites(conn, net: _Network, area: str | None) -> list[dict]:
                               "signs": _shared({**signs, **on})})
     for spot in net.spots:      # a site a person has put on a route: signs both ways along its stretch
         routes = sorted(net.routes_on.get(spot["edge"], ()), key=lambda c: (len(c), c))
-        if not spot["site"] or not routes or (area and not any(c.lower().startswith(area.lower()) for c in routes)):
+        if not spot["site"] or not routes or not any(mine(c) for c in routes):
             continue
         signs = {}
         for route in routes:
@@ -704,15 +718,19 @@ def _the_one(kept: dict, key: str, same_way: int) -> dict | None:
 
 
 def areas(conn) -> list[dict]:
-    """The areas that have routes of ours in use: the three letters their codes start with.
+    """The areas that have routes of ours in use: the three letters their codes start with, counting with an
+    area the routes added to it from another.
 
     Of the summer's routes only: the signs are the summer's, for now.
     """
-    return _rows(conn, """
+    by_code = {r["area"]: r["routes"] for r in _rows(conn, """
         SELECT lower(left(code, 3)) AS area, count(*)::int AS routes FROM core.route
         WHERE status = 'active' AND season = %(summer)s AND discontinued_since IS NULL AND unpublished_why IS NULL
           AND code ~* '^[a-z]{3}'
-        GROUP BY 1 ORDER BY 2 DESC, 1""", {"summer": seasons.SUMMER})
+        GROUP BY 1""", {"summer": seasons.SUMMER})}
+    for area, more in areas_of.added(conn).items():         # with the routes added to it from another area
+        by_code[area] = by_code.get(area, 0) + len(more)
+    return [{"area": a, "routes": n} for a, n in sorted(by_code.items(), key=lambda x: (-x[1], x[0]))]
 
 
 def listing(conn, area: str | None = None) -> dict:
@@ -728,7 +746,7 @@ def listing(conn, area: str | None = None) -> dict:
 def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
     """The listing, what is kept as `_said` has it, and the ids of the kept rows that found what they are about."""
     net = _Network(conn)
-    sites, said = _sites(conn, net, area), _said(conn, net)
+    sites, said, mine = _sites(conn, net, area), _said(conn, net), _of_area(conn, area)
     found: set = set()
     posts_at: dict[str, dict[int, dict]] = {}       # what is kept about posts, by junction
     for (node, no), row in said["posts"].items():
@@ -850,7 +868,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
             post.update(lon=at["lon"], lat=at["lat"], utm=at["utm"])
             del post["at"]
         centre = where[-1]
-        foreign = sorted({c[:3].lower() for c in site["routes"]} - ({area.lower()} if area else set()))
+        foreign = sorted({c[:3].lower() for c in site["routes"] if not mine(c)})
         out.append({
             "key": f"{site['at_type']}:{site['at_id']}", "name": name, "named": bool(name), "kind": site["kind"],
             "free": site["free"], "near": lies_by.get((site["at_type"], site["at_id"])),

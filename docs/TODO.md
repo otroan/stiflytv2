@@ -158,21 +158,36 @@ database was not read.
 - The reports of a route as an Excel file.
 - Which route numbers are free in an area (a command in v1).
 
-**What only v1's database holds**, and what becomes of it:
+**What only v1's database held**, looked through in a copy of v1's own
+tables on 2026-11-30, and what became of it:
 
-- 49 photos placed by hand (v1 keeps 440; the 391 with a position in the
-  file are in v2): not carried over (decided 2026-11-30).
-- GPX tracks: not carried over. The files are added anew in v2 by the route
-  responsible (decided 2026-11-30).
-- Diary and work entries, and what was decided about sign sites and signs
-  (accepted sites, direction per sign, back text, site codes): to be looked
-  through in a copy of v1's own tables before the database is removed. In
-  v2 the signs start from the graph (decided 2026-11-17), so nothing of
-  this is carried over unless the look says otherwise.
-- What v1's errata file knows (routes renumbered or hidden, glacier and
-  boat crossings, a route counted with another area) is in v2 already: as
-  routes of ours, kinds of stretch, and a route added to an area. The boat
-  crossings of Femundsmarka matter when that area is made ours.
+- Photos: 440, of which the 391 with a position in the file are in v2. The
+  other 49 (29 placed by hand in v1, 20 with no position) are not carried
+  over (decided 2026-11-30). The two captions on photos that are in v2 were
+  put on them.
+- GPX tracks: 161, all of Breheimen, 1 633 km. Not carried over: the files
+  are added anew in v2 by the route responsible (decided 2026-11-30).
+- Diary and work: 12 entries of the summer of 2026. Carried over as they
+  stood: eight pieces of work marked on the map as open issues, two diary
+  notes, one inspection with its text. The twelfth, an inspection, was in
+  v2 already.
+- Signs: 70 sites in Breheimen against v2's 63, 59 of them the same spot.
+  Carried over: the names given to 16 junctions, six sign texts written by
+  hand (which of two paths to the same place a sign is for), and the green
+  colour at one site. Not carried over: the site codes (v2 gives a site its
+  code when a sign of it is first ordered); the arrows set by hand, which
+  agree with v2's where the two can be compared but for one sign, left for
+  the route responsible; and eight sites v2 does not have, three of them
+  put at a spot by hand, for the route responsible to put back if wanted.
+- Two things v1 knew that v2 did not, mended the same day: a route that
+  runs 3.0 km further than Turrutebasen's number for it says (bre26, to
+  Sunndalen: v1 had renumbered the segments), and the sign sites of a route
+  added to an area from another, which v1 listed with that area (built:
+  [reference](reference/signs.md), "Whose a site is").
+- For when Femundsmarka is made ours: v1 had joined two routes over small
+  gaps and left one arm of a third out, and marked seven boat crossings.
+  v2's own checks find the same; the boat crossings are in v1's errata file,
+  which is in its repository.
 - People on v1's list and not on v2's are added on the route responsible's
   word.
 
@@ -180,8 +195,8 @@ database was not read.
 owner's to run; the commands are in `SERVER.md`.
 
 1. A last copy of v1's own tables (`ops`, `changeset`, `stiflyt`), read
-   into a small database beside v2's and looked through. *Waiting for the
-   copy.*
+   into a small database beside v2's and looked through. *Done 2026-11-30*;
+   the copy is kept until v1 is removed.
 2. v1's address answers with a redirect to v2's front page (not path for
    path: v1's pages have no like in v2). Nothing changes in v2, its sign-in
    or the addresses assistants use. v2 is not served under two names:

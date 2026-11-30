@@ -1,9 +1,9 @@
 """What an area is: the routes whose codes begin with its three letters, and routes added to it from another area.
 
 Breheimen is the bre routes and sun27: a route of Sunnmøre that the same
-people look after. An area's lists (its routes, issues, reports, photos, a
-trip of all its routes) have the added routes too; their codes stay what they
-are. A route added is kept by its id as it was, and read through what stands
+people look after. An area's lists (its routes, issues, reports, photos, the
+sign sites along them, a trip of all its routes) have the added routes too;
+their codes stay what they are. A route added is kept by its id as it was, and read through what stands
 for it now (ADR-004): one taken into another is followed, one withdrawn drops
 out. Adding and taking out is for the route responsible, and can be undone.
 """

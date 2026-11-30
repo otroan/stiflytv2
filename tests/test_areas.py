@@ -13,7 +13,7 @@ from stiflyt2.config import settings
 from stiflyt2.domain import overview, routes
 from stiflyt2.domain import undo as routes_undo
 from stiflyt2.domain.places import Invalid, NotFound
-from stiflyt2.ops import areas, issues, photos, reports, undo
+from stiflyt2.ops import areas, issues, photos, reports, signs, undo
 
 AUTHOR = Author("Test Editor", "viewer")
 V1 = "/api/v1"
@@ -96,3 +96,21 @@ def test_a_person_says_what_they_work_with_and_an_editor_what_an_area_is(conn, m
         assert added.status_code == 201 and added.json()["added"] == [{"id": route, "code": code}]
         assert client.get(f"{V1}/areas/added").json() == {"sun": [{"id": route, "code": code}]}
         assert client.delete(f"{V1}/areas/sun/added/{route}", headers=PAGE).json()["added"] == []
+
+
+def test_the_sign_sites_along_a_route_added_to_an_area_are_that_areas_too(conn):
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    code = conn.execute("SELECT code FROM core.route WHERE id = %s", (route,)).fetchone()[0]
+    at_home = [s["key"] for s in signs.listing(conn, "bre")["sites"] if code in s["routes"]]
+    assert at_home and not signs.listing(conn, "sun")["sites"]
+    assert "sun" not in {a["area"] for a in signs.areas(conn)}
+    act(conn, lambda: areas.add(conn, AUTHOR, "sun", code))
+    added = signs.listing(conn, "sun")["sites"]
+    # The same sites, the area's own now: not said to be shared with the area the code is of.
+    assert sorted(s["key"] for s in added) == sorted(at_home) and all(s["other_areas"] == [] for s in added)
+    assert {a["area"]: a["routes"] for a in signs.areas(conn)}["sun"] == 1
+    # And still where its code says: there too it is nobody else's.
+    still = [s for s in signs.listing(conn, "bre")["sites"] if code in s["routes"]]
+    assert sorted(s["key"] for s in still) == sorted(at_home) and all("sun" not in s["other_areas"] for s in still)
+    act(conn, lambda: areas.take_out(conn, AUTHOR, "sun", route))
+    assert not signs.listing(conn, "sun")["sites"]
