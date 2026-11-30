@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     # Set where this service is a practice copy, to the day the copy was made (2026-11-30): a database of its own,
     # made from the real one, to try things in. The pages and an assistant are told so, and say so.
     practice: str = ""
+    # A practice copy takes the real service's word for who is asking: this is the word they share, given to the
+    # copy when it is started. The real service reads it from the file `key` in practice_dir, where there is a
+    # copy, and sends what practising people ask on to practice_upstream (`stiflyt2.practice`).
+    practice_key: str = ""
+    practice_dir: Path = Path("var/practice")
+    practice_upstream: str = "http://127.0.0.1:8110"
     data_dir: Path = Path("var/raw")
     # Photos, each kept once by the digest of its file, with a smaller copy to show and a thumbnail. Not in the
     # nightly copies of the database: their copy off the server is the bucket below (`stiflyt2.filestore`).

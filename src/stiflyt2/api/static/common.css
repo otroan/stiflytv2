@@ -15,6 +15,11 @@
 body.practice header .top, body.practice header h1 { background: #0b5d6b; }
 .practice-says { padding: 6px 16px; background: #fff3c4; color: #5c4400; font: 13px/1.35 system-ui, sans-serif; border-bottom: 1px solid #e6d28a; }
 header h1 + .practice-says { margin: -10px -16px 10px; }       /* in the route editor the band has the header's margins */
+.practice-says button.link { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+/* Offered in the band to one who may practise: beside the season, and as quiet. */
+button.practise { flex: none; padding: 0 10px; height: 26px; border: 1px solid #ffffffa6; border-radius: 999px; background: transparent; color: #fff;
+                  font: 500 13px/24px system-ui, sans-serif; letter-spacing: 0; cursor: pointer; opacity: .9; }
+button.practise:hover, button.practise:focus-visible { opacity: 1; background: #ffffff26; }
 .season-switch .sign { display: inline-block; }
 /* The season chosen, while it is coming: its sun or snowflake turns. */
 .season-switch button.coming { opacity: 1; background: #ffffff40; cursor: progress; }

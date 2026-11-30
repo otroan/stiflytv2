@@ -114,10 +114,28 @@ For people to get used to the tool without touching the real routes:
 `deploy/practice.sh make` makes a database of its own (`stiflyt2_practice`)
 from the real one as it is at that moment, and starts a service of its own on
 `127.0.0.1:8110` from the same checkout, with the settings in
-`var/practice/env` laid over `.env`. Every page of it says that it is a
-practice copy and from when (the band at the top is not the real one's red),
-and so does what an assistant is told. Making it anew takes back everything
+`var/practice/env` laid over `.env`. Making it anew takes back everything
 done in it, and is what to do after a migration of the real database.
+
+**People do not go to it.** It has no address, proxy block or sign-in of its
+own, and listens on the server only. Those who have the feature `practice`
+in the real one (`stiflyt2 access give <email> practice`) are offered
+"Practise" in the band at the top of the pages they know. Chosen, it holds
+for that tab: everything the page asks goes to `/practice/api/v1/…`, which
+the real service sends on to the copy, saying who is asking
+(`stiflyt2/practice.py`, `api/practice.py`). The band is dark green in place
+of red, a line under it says "Practice copy", from when, and "Back to the
+real routes". An assistant practises at `<the real address>/practice/mcp`
+with the token it has, and is told at once that it is a practice copy.
+
+The copy takes the real service's word for who is asking, and for nothing
+else: what that person may do there is the copy's own list, so an observer
+in the real one can be an editor in the copy (`var/practice/editors`: e-mail
+addresses, one a line; everybody else is in it as in the real one). The word
+the two share is in `var/practice/key`, made when the copy is first started
+and readable by the service's user only; the real service reads it from
+there, so a copy that is there is offered without a restart of the real one.
+`deploy/practice.sh cli access …` is the command line on the copy.
 
 In it: the routes, places, signs, issues, reports and people as in the real
 one, and Turrutebasen, the mapped paths and roads, the place names and
@@ -128,31 +146,9 @@ of the real one's reaches out from it: no property register, no alerts, no
 bucket, no nightly jobs. The photos are the real ones' files, linked and not
 copied; a photo added in practice is kept apart.
 
-Who practises as an editor is said in `var/practice/editors` (e-mail
-addresses, one a line); everybody else is in the copy as in the real one.
-`deploy/practice.sh cli access …` is the command line on the copy: who may
-use it, and tokens for an assistant.
-
-To open it to people, what only the person who runs the server can do:
-
-1. **A name** for it in the DNS, pointing at the server
-   (`practice.example.org`).
-2. **The proxy**, as root, in `/etc/caddy/Caddyfile`, then `systemctl reload caddy`:
-
-   ```
-   practice.example.org {
-       reverse_proxy 127.0.0.1:8110
-   }
-   ```
-3. **The OAuth client**: add `https://practice.example.org/api/v1/auth/callback`
-   to the authorised redirect URIs of the client the real one uses.
-
-Then `STIFLYT2_PUBLIC_URL="https://practice.example.org"` in
-`var/practice/env`, and `deploy/practice.sh restart`. An assistant is given
-`https://practice.example.org/mcp` and a token made with
-`deploy/practice.sh cli access token <email> "<what for>" --through mcp`.
 It does not start by itself after a reboot unless the crontab says so
-(`@reboot … deploy/practice.sh start`).
+(`@reboot … deploy/practice.sh start`). While it is away, one who is
+practising is put back among the real routes and told why.
 
 ## Layout
 

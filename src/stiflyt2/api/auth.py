@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import secrets
 import time
+from dataclasses import replace
 from urllib.parse import quote, urlparse
 
 from anyio import to_thread
@@ -30,7 +31,7 @@ from psycopg_pool import ConnectionPool
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import HTTPConnection
 
-from stiflyt2 import access
+from stiflyt2 import access, practice
 from stiflyt2.config import settings
 from stiflyt2.features import FEATURES
 
@@ -116,6 +117,12 @@ class Gate:
 
     async def who(self, conn: HTTPConnection) -> access.Person | None:
         """Who is asking, or None when that is not known."""
+        vouched = practice.vouched(conn.headers)
+        if vouched:
+            # A practice copy, asked by the real service for one of its people: who that is the real service
+            # says, and how they came to it; what they may do here is this copy's own to say.
+            known = await to_thread.run_sync(self._find, "email", vouched[0])
+            return replace(known, through=vouched[1]) if known else None
         if not signed_in():
             said = conn.headers.get("x-stiflyt-through", "")
             local = access.Person(settings.editor or None, "editor" if settings.editor else "reader",
@@ -143,7 +150,7 @@ class Gate:
         person = access.looking_as(await self.who(conn), conn.headers.get("x-stiflyt-as"))
         scope["stiflyt2_person"] = person
         if person is None and scope["path"] not in OPEN:
-            if scope["path"].startswith("/api/") or scope["path"] == "/mcp":
+            if scope["path"].startswith(("/api/", "/practice/")) or scope["path"] == "/mcp":
                 # A program is asking, not a browser: told so, and how to come back (a token that acts as a person).
                 answer = JSONResponse({"detail": "not signed in"}, status_code=401,
                                       headers={"WWW-Authenticate": 'Bearer realm="stiflyt2"'})
@@ -258,6 +265,8 @@ def register(app: FastAPI, pool: ConnectionPool) -> None:
                 "profile": mine,
                 "features": sorted(f for f in FEATURES if who.has(f)),
                 "through": who.through, "sign_in": signed_in(), "really": who.really,
-                # A practice copy says so, with the day it was made: nothing changed in it is real.
+                # A practice copy says so, with the day it was made: nothing changed in it is real. The real one
+                # says whether this person has a copy to practise in.
                 "practice": settings.practice or None,
+                "practice_offered": who.has("practice") and practice.offered(),
                 "may_look_as": looks if who.name and who.through == "viewer" else []}

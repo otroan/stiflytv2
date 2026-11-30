@@ -158,17 +158,23 @@ so.
 A new person starts with "How to use this" at the foot of the left side
 (`/guide`).
 
-## A practice copy
+## Practising: a copy where nothing is real
 
-Where one is set up ([deployment](../architecture/deployment.md), "A practice
-copy"), there is a second address with a copy of everything, to try things
-in: the same pages, the same tools for an assistant, and a role there that
-may be more than one's role in the real one (an observer in the real one can
-be an editor in the copy). The band at the top is dark green in place of red,
-and a line under it says "Practice copy" and when it was made. Nothing done
-there changes the real routes, is told to Kartverket or handed to UT.no, and
-it is all gone when the copy is made anew. The planner, the trips and who
-owns the ground are not in it.
+With the feature `practice` (given to a person by name: `stiflyt2 access
+give <email> practice`), and where a practice copy is set up
+([deployment](../architecture/deployment.md), "A practice copy"), the band at
+the top of both pages has **Practise**. Chosen, it holds for the tab one is
+in: the same pages, on a copy of everything, where one's role may be more
+than in the real one (an observer in the real one can be an editor there).
+The band is dark green in place of red, and a line under it says "Practice
+copy", when it was made, and **Back to the real routes**. Nothing done there
+changes the real routes, is told to Kartverket or handed to UT.no, and it is
+all gone when the copy is made anew. The planner, the trips and who owns the
+ground are not in it. A new tab starts among the real routes.
+
+An assistant practises by being given `/practice/mcp` in place of `/mcp`,
+with the same token: its tools are the same, and it is told at once that
+what it changes is not real.
 
 ## What the tool refuses, and what people say is missing
 

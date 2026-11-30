@@ -30,6 +30,7 @@ from stiflyt2.api import owned_routes as routes_api
 from stiflyt2.api import photos as photos_api
 from stiflyt2.api import places as places_api
 from stiflyt2.api import planner as planner_api
+from stiflyt2.api import practice as practice_api
 from stiflyt2.api import presence as presence_api
 from stiflyt2.api import profile as profile_api
 from stiflyt2.api import reports as reports_api
@@ -207,6 +208,7 @@ def create_app() -> FastAPI:
     landowners_api.register(app, pool, writes)
     routecard_api.register(app, pool, writes)
     profile_api.register(app, pool, writes)
+    practice_api.register(app)
     return app
 
 

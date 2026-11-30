@@ -1,6 +1,15 @@
 // What the pages share: making elements from data (always as text), asking the server, and moving the map.
 // A page gives `map`.
-const API = new URL("api/v1/", location.origin + "/").href;
+// Practice: for those who have it, a copy of everything where nothing done is real. It is chosen for the tab one is
+// in: what the page asks then goes to the copy (the server sends it on), and the page says so at the top. Signing
+// in and out are always the real one's.
+const REAL_API = new URL("api/v1/", location.origin + "/").href;
+const PRACTISING = sessionStorage.getItem("stiflyt2.practice") === "1";
+const API = PRACTISING ? new URL("practice/api/v1/", location.origin + "/").href : REAL_API;
+function practise(on) {
+  if (on) sessionStorage.setItem("stiflyt2.practice", "1"); else sessionStorage.removeItem("stiflyt2.practice");
+  location.reload();
+}
 // Text from the data is always inserted as text, never as HTML.
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -22,17 +31,32 @@ function lookAs(role) {
   if (role) sessionStorage.setItem("stiflyt2.as", role); else sessionStorage.removeItem("stiflyt2.as");
   location.reload();
 }
-// A practice copy says so on every page: the band at the top is not the real one's red, and a line under it says
-// what this is and from when. `me` is what auth/me answered.
+// Practising says so on every page: the band at the top is not the real one's red, and a line under it says what
+// this is, from when, and how to get back. One who may practise and is among the real routes is offered to, in
+// the band. `me` is what auth/me answered: the copy's, while practising.
 function practiceMark(me) {
-  if (!me.practice || document.querySelector(".practice-says")) return;
+  if (document.querySelector(".practice-says, .practise")) return;
+  const band = document.querySelector("header .top, header h1");
+  if (!me.practice) {
+    if (me.practice_offered) (document.getElementById("season") || band.lastElementChild).after(el("button", { class: "practise", type: "button",
+      title: "Go to a copy of everything, where you can change what you like: nothing done there is real", onclick: () => practise(true) }, "Practise"));
+    return;
+  }
   document.body.classList.add("practice");
   document.title = `Practice: ${document.title}`;
   const made = new Date(`${me.practice}T12:00:00`), day = isNaN(made) ? me.practice : made.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  const band = document.querySelector("header .top, header h1");
   band.after(el("div", { class: "practice-says", role: "note" },
-    el("strong", {}, "Practice copy. "), `Made from the real routes on ${day}. Change what you like: nothing here is real, and it is gone when the copy is made anew.`));
+    el("strong", {}, "Practice copy. "), `Made from the real routes on ${day}. Change what you like: nothing here is real, and it is gone when the copy is made anew. `,
+    PRACTISING ? el("button", { type: "button", class: "link", onclick: () => practise(false) }, "Back to the real routes") : ""));
 }
+// Practising, and the copy does not answer (it is away, or one is not in it): back to the real routes, and told why.
+if (PRACTISING) fetch(new URL("auth/me", API), { headers: THROUGH })
+  .then(async r => { if (r.ok || r.status === 401) return; let why = ""; try { why = (await r.json()).detail || ""; } catch {} throw new Error(why); })
+  .catch(err => {
+    sessionStorage.removeItem("stiflyt2.practice");
+    alert(`You are back among the real routes: ${err.message || "the practice copy does not answer now"}.`);
+    location.reload();
+  });
 // Put above a page's footer: which role the page is shown for, and the way to another. Nothing, for one who
 // holds no role to step down from. `me` is what auth/me answered.
 function roleSwitch(me, footer) {
@@ -106,7 +130,7 @@ async function linesOf(season) {
 }
 // Not signed in any more (the session ran out, or you were taken off the list): to the sign-in, and back here.
 let leaving = false;
-function signIn() { if (!leaving) { leaving = true; location.href = new URL(`auth/login?next=${encodeURIComponent(location.pathname)}`, API).href; } }
+function signIn() { if (!leaving) { leaving = true; location.href = new URL(`auth/login?next=${encodeURIComponent(location.pathname)}`, REAL_API).href; } }
 async function get(path, params = {}) {
   const url = new URL(path, API);
   for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined) url.searchParams.set(k, v);
@@ -123,7 +147,7 @@ async function get(path, params = {}) {
 // `afterChange`: what it shows after a change of its own is brought up to date by whoever made it.
 let afterChange = null;
 async function send(method, path, body, more) {
-  const r = await fetch(new URL(path, API), { method, headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...THROUGH, ...(more || {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(new URL(path, path === "auth/logout" ? REAL_API : API), { method, headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...THROUGH, ...(more || {}) }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 401) signIn();
   if (!r.ok) {
     let message = `${r.status} ${r.statusText}`;

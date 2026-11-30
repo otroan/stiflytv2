@@ -2,6 +2,11 @@
 # A practice copy: a database of its own, made from the real one, and a service of its own on 127.0.0.1:8110, for
 # people to try things in. Nothing changed there reaches the real routes, and it says on every page what it is.
 #
+# People do not go to it. Those who have the feature `practice` in the real one are offered "Practise" at the top of
+# the pages they know; what their pages or their assistant then ask is sent on here by the real service, which says
+# who is asking (`stiflyt2/practice.py`). So it needs no address, proxy or sign-in of its own, and listens on this
+# machine only. An assistant practises at <the real address>/practice/mcp.
+#
 #   deploy/practice.sh make                        make the copy anew from the real database as it is now
 #   deploy/practice.sh start|stop|restart|status
 #   deploy/practice.sh cli <stiflyt2 arguments>    the command line on the practice copy: who may use it, tokens
@@ -15,9 +20,8 @@
 # Who practises as an editor: the e-mail addresses in var/practice/editors, one a line, of people listed in the
 # real one. Everybody else is in the copy as they are in the real one.
 #
-# Its own settings are in var/practice/env, made the first time: the address it is reached at
-# (STIFLYT2_PUBLIC_URL, to be set by hand) and a session secret of its own. Signing in with Google needs that
-# address, with /api/v1/auth/callback after it, added to the OAuth client as a redirect address.
+# Its own settings are in var/practice/env, made the first time (what differs from .env), and the word it shares
+# with the real service in var/practice/key: with that word the real service is taken at its word for who asks.
 #
 # Making it anew takes back everything done in it. After a migration of the real database, make it anew.
 set -u
@@ -35,12 +39,15 @@ in_practice() {
     . "$dir/env"
     set +a
     STIFLYT2_PRACTICE=$(cat "$dir/made")
-    export STIFLYT2_PRACTICE STIFLYT2_MIGRATE_URL="postgresql+psycopg:///$db"
+    STIFLYT2_PRACTICE_KEY=$(cat "$dir/key")
+    export STIFLYT2_PRACTICE STIFLYT2_PRACTICE_KEY STIFLYT2_MIGRATE_URL="postgresql+psycopg:///$db"
 }
 
 start() {
     if running; then echo "already running, pid $(cat "$pidfile")"; return; fi
     [ -f "$dir/env" ] && [ -f "$dir/made" ] || { echo "no practice copy is made yet: deploy/practice.sh make"; exit 1; }
+    # The word shared with the real service, which reads it from the same file: made once, read by nobody else.
+    [ -s "$dir/key" ] || ( umask 077; .venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))' > "$dir/key" )
     (
         in_practice
         nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port "$port" >> var/log/practice.log 2>&1 < /dev/null &
@@ -117,9 +124,6 @@ SQL
             echo "STIFLYT2_API_DSN=$(sed -n 's/^STIFLYT2_API_DSN=//p' .env | sed "s/dbname=[^ \"']*/dbname=$db/")"
             echo "STIFLYT2_PHOTOS_DIR=\"$dir/photos\""
             echo "STIFLYT2_TRACKS_DIR=\"$dir/tracks\""
-            echo "STIFLYT2_SESSION_SECRET=\"$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')\""
-            echo "# The address the practice copy is reached at, e.g. https://practice.example.org: set it by hand."
-            echo "STIFLYT2_PUBLIC_URL=\"\""
             echo "# Nothing of the real one's reaches out from here: no property register, no alerts, no bucket."
             echo "STIFLYT2_MATRIKKEL_USERNAME=\"\""
             echo "STIFLYT2_MATRIKKEL_PASSWORD=\"\""
@@ -127,7 +131,7 @@ SQL
             echo "STIFLYT2_ALERT_URL=\"\""
             echo "STIFLYT2_S3_BUCKET=\"\""
           } > "$dir/env" )
-        echo "settings written to $dir/env: set STIFLYT2_PUBLIC_URL there"
+        echo "settings written to $dir/env"
     fi
     date -u +%F > "$dir/made"
     set +e
