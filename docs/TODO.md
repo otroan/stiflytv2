@@ -203,7 +203,7 @@ owner's to run; the commands are in `SERVER.md`.
    sign-in comes back to one address, and a session belongs to one name.
    *Done 2026-11-30.*
 3. v1's service is stopped and left as it is for some weeks, so that going
-   back is one command and one line in the proxy.
+   back is one command and one line in the proxy. *Stopped 2026-11-30.*
 4. Then removed: v1's database, its directories, its database roles and its
    sign-in client. Not before v2's photos are in a bucket: until then v1's
    photo directory is the only second copy of them.
