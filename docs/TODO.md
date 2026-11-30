@@ -182,6 +182,10 @@ tables on 2026-11-30, and what became of it:
   (they lie where two stretches meet, which the tool refused until then:
   [reference](reference/signs.md), "A sign site at another spot"); one lies
   on a discontinued route and one 83 m off the summer line, and are left.
+  Three junctions beside a hut that carried the hut's name in v1: two were
+  named after the hut, and the third, 7 m from the hut's own arrival point,
+  was made an arrival point of the hut, so that the two share a site and a
+  post.
 - Two things v1 knew that v2 did not, mended the same day: a route that
   runs 3.0 km further than Turrutebasen's number for it says (bre26, to
   Sunndalen: v1 had renumbered the segments), and the sign sites of a route
