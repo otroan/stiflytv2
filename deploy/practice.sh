@@ -63,9 +63,9 @@ make() {
     real=${real:-stiflyt2}
     template=$(sed -n 's/^STIFLYT2_TEST_TEMPLATE=//p' .env | tr -d "\"'")
     echo "== $(date -u +%FT%TZ) making $db from $real"
-    dropdb --if-exists "$db"
+    dropdb --if-exists "$db" 2> /dev/null
     createdb ${template:+-T "$template"} "$db"
-    sql -f db/bootstrap.sql
+    sql -f db/bootstrap.sql 2> /dev/null
     for track in alembic domain; do
         STIFLYT2_MIGRATE_URL="postgresql+psycopg:///$db" .venv/bin/alembic -n "$track" upgrade head 2>&1 | tail -1
     done
@@ -74,12 +74,12 @@ make() {
     { echo "SET ROLE stiflyt2_import;"
       pg_dump --role=stiflyt2_import --no-owner --clean --if-exists -t 'source_index.*' \
           --exclude-table-data=source_index.heritage --exclude-table-data=source_index.parcel -d "$real"
-    } | sql
+    } | sql > /dev/null
     echo "which deliveries are in use, and the heights along the routes"
     { echo "SET ROLE stiflyt2_owner;"
       pg_dump --role=stiflyt2_owner --data-only -t import_control.active_snapshot -t import_control.check_log \
           -t import_control.activation_log -t height.profile -d "$real"
-    } | sql
+    } | sql > /dev/null
 
     echo "the routes and places, and what is kept beside them, as they are now"
     rm -rf "$dir/from-real" "$dir/before"
@@ -87,7 +87,7 @@ make() {
     env -u STIFLYT2_MIGRATE_URL .venv/bin/stiflyt2 overlay backup --to "$dir/from-real" > /dev/null
     for kind in overlay tool; do
         STIFLYT2_MIGRATE_URL="postgresql+psycopg:///$db" .venv/bin/stiflyt2 overlay restore "$dir"/from-real/"$kind"-*.dump \
-            --database "$db" --yes --to "$dir/before" | head -1
+            --database "$db" --yes --to "$dir/before" | grep "^put back"
     done
     rm -rf "$dir/from-real" "$dir/before"
 

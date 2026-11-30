@@ -137,6 +137,17 @@ The second nightly copy (`tool.dump`: access, feedback and all of `ops`) is
 put back with `stiflyt2 overlay restore` since 2026-11-23, as the overlay's
 copy is. Not in any copy until a bucket is set up: the photo files (step 3).
 
+## The practice copy (built 2026-11-30)
+
+A database and a service of their own, made from the real one, to get used to
+the tool in ([deployment](architecture/deployment.md), "A practice copy").
+Left: an address for it (a name in the DNS, the proxy, the OAuth client's
+redirect address: for whoever runs the server); starting at boot; the
+heritage sites, the property map and the walk network, left out for want of
+disk, and with them the planner, the trips and who owns the ground; a way to
+make it anew from the pages, and to say in the real one's pages that there
+is a copy to practise in.
+
 ## What one may change, limited to one's areas (asked 2026-11-23, not built)
 
 The profile ([reference](reference/front-page.md), "Your areas") says what a person works with; it does not
