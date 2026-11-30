@@ -16,7 +16,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
 (async () => {
   try {
     me = await get("auth/me");
-    practiceMark(me);
+    practiceMark(me, document.getElementById("who"));
     roleSwitch(me, document.getElementById("who"));
     presence(me, document.getElementById("present"), () => {
       const site = view === "signs" && open && found && found.sites.find(s => s.key === open);

@@ -162,8 +162,9 @@ A new person starts with "How to use this" at the foot of the left side
 
 With the feature `practice` (given to a person by name: `stiflyt2 access
 give <email> practice`), and where a practice copy is set up
-([deployment](../architecture/deployment.md), "A practice copy"), the band at
-the top of both pages has **Practise**. Chosen, it holds for the tab one is
+([deployment](../architecture/deployment.md), "A practice copy"), the foot of
+both pages has **Practise in a copy**, and one who only looks in the real one
+is offered it in a line under the band at the top too. Chosen, it holds for the tab one is
 in: the same pages, on a copy of everything, where one's role may be more
 than in the real one (an observer in the real one can be an editor there).
 The band is dark green in place of red, and a line under it says "Practice

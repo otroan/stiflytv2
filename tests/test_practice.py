@@ -36,10 +36,11 @@ def test_a_practice_copy_says_so_to_the_pages_and_to_an_assistant(loaded, monkey
 def test_the_pages_mark_a_practice_copy(loaded):
     with TestClient(create_app()) as client:
         shared = client.get("/static/common.js").text
-        assert "function practiceMark(me)" in shared and "Practice copy." in shared
+        assert "function practiceMark(me, footer)" in shared and "Practice copy." in shared
         for page in ("/", "/ruter"):
             assert "/static/common.css" in client.get(page).text
-        assert "practiceMark(me)" in client.get("/static/front/start.js").text and "practiceMark(me)" in client.get("/ruter").text
+        assert "practiceMark(me, " in client.get("/static/front/start.js").text and "practiceMark(me, " in client.get("/ruter").text
+        assert "function practise(on)" in shared and "practice/api/v1/" in shared
         assert "body.practice header .top" in client.get("/static/common.css").text
 
 

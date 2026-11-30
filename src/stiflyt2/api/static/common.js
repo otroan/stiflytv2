@@ -32,14 +32,19 @@ function lookAs(role) {
   location.reload();
 }
 // Practising says so on every page: the band at the top is not the real one's red, and a line under it says what
-// this is, from when, and how to get back. One who may practise and is among the real routes is offered to, in
-// the band. `me` is what auth/me answered: the copy's, while practising.
-function practiceMark(me) {
+// this is, from when, and how to get back. One who may practise and is among the real routes is offered to: at the
+// foot of the side, above `footer`, and, for one who only looks here, in a line under the band too (to change
+// anything is then to practise). `me` is what auth/me answered: the copy's, while practising.
+function practiceMark(me, footer) {
   if (document.querySelector(".practice-says, .practise")) return;
   const band = document.querySelector("header .top, header h1");
   if (!me.practice) {
-    if (me.practice_offered) (document.getElementById("season") || band.lastElementChild).after(el("button", { class: "practise", type: "button",
-      title: "Go to a copy of everything, where you can change what you like: nothing done there is real", onclick: () => practise(true) }, "Practise"));
+    if (!me.practice_offered) return;
+    const offer = words => el("button", { class: "link practise", type: "button", onclick: () => practise(true),
+      title: "A copy of everything, where you can change what you like: nothing done there is real" }, words);
+    if (!me.edits && !me.operates) band.after(el("div", { class: "practice-offer", role: "note" },
+      "You are here to look. To try changing things, ", offer("practise in a copy"), ": nothing done there is real."));
+    if (footer) footer.parentNode.insertBefore(el("div", { class: "practise-foot" }, offer("Practise in a copy"), ", where nothing done is real"), footer);
     return;
   }
   document.body.classList.add("practice");

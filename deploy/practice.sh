@@ -2,7 +2,7 @@
 # A practice copy: a database of its own, made from the real one, and a service of its own on 127.0.0.1:8110, for
 # people to try things in. Nothing changed there reaches the real routes, and it says on every page what it is.
 #
-# People do not go to it. Those who have the feature `practice` in the real one are offered "Practise" at the top of
+# People do not go to it. Those who have the feature `practice` in the real one are offered "Practise in a copy" in
 # the pages they know; what their pages or their assistant then ask is sent on here by the real service, which says
 # who is asking (`stiflyt2/practice.py`). So it needs no address, proxy or sign-in of its own, and listens on this
 # machine only. An assistant practises at <the real address>/practice/mcp.

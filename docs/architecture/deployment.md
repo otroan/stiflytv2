@@ -120,7 +120,8 @@ done in it, and is what to do after a migration of the real database.
 **People do not go to it.** It has no address, proxy block or sign-in of its
 own, and listens on the server only. Those who have the feature `practice`
 in the real one (`stiflyt2 access give <email> practice`) are offered
-"Practise" in the band at the top of the pages they know. Chosen, it holds
+"Practise in a copy" at the foot of the pages they know, and one who only
+looks there also in a line under the band at the top. Chosen, it holds
 for that tab: everything the page asks goes to `/practice/api/v1/…`, which
 the real service sends on to the copy, saying who is asking
 (`stiflyt2/practice.py`, `api/practice.py`). The band is dark green in place

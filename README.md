@@ -164,7 +164,7 @@ hanging on the routes themselves.
 - **An item of work**: what you have changed since you last saved, to save or
   discard as one. **Undo and redo**, your **latest changes**, and **putting a
   route back** to before any change of it.
-- **Practising**: a switch at the top of the pages takes one to a copy of
+- **Practising**: a switch in the pages takes one to a copy of
   everything, marked on every page, where nothing done is real; an assistant
   can practise there too.
 - **What the tool refuses**, and what people say is missing, is collected
