@@ -791,9 +791,11 @@ class NewSite(Args):
 
 @tool("Put a sign site at a spot on a route", changes=True, operations=True)
 def new_sign_site(c: Call, a: NewSite) -> dict:
-    """Put a sign site at a spot on a route that is no junction (where a path leaves a road, at a bridge). The
-    spot must lie on a route in use, and not at a junction: junctions have their sites already. Gives the site,
-    with signs both ways along the route."""
+    """Put a sign site at a spot on a route where the routes give none (where a path leaves a road, at a bridge,
+    at a parking place by the way). The spot must lie on a route in use, and not at a junction that has a site
+    already: an end of a route, a meeting of three ways or more, a hut or a parking place. Where two stretches
+    meet and nothing more it may stand, and is put a few metres in on the stretch. Gives the site, with signs
+    both ways along the route."""
     return _site_after(c.conn, a.area, sign_ops.add_site(c.conn, c.author, a.area, a.at[0], a.at[1], a.name))
 
 

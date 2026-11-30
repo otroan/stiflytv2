@@ -394,11 +394,10 @@ def test_a_sign_site_is_put_at_a_spot_on_a_route_that_is_no_junction(conn):
     names = {e["place"] for e in routes.detail(conn, route["id"])["ends"]}
     before = signs.listing(conn, "bre")["totals"]["sites"]
     # A spot in the middle of the route's longest stretch, a few metres off the line.
-    lon, lat, end_lon, end_lat = conn.execute("""
-        SELECT ST_X(m.p), ST_Y(m.p), ST_X(m.e), ST_Y(m.e) FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+    lon, lat = conn.execute("""
+        SELECT ST_X(m.p), ST_Y(m.p) FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision r ON r.id = e.current_revision_id,
-             LATERAL (SELECT ST_Transform(ST_Translate(ST_LineInterpolatePoint(r.geom, 0.5), 8, 0), 4326) AS p,
-                             ST_Transform(ST_StartPoint(r.geom), 4326) AS e) m
+             LATERAL (SELECT ST_Transform(ST_Translate(ST_LineInterpolatePoint(r.geom, 0.5), 8, 0), 4326) AS p) m
         WHERE l.route_id = %s ORDER BY ST_Length(r.geom) DESC LIMIT 1""", (route["id"],)).fetchone()
     key = signs.add_site(conn, AUTHOR, "bre", lon, lat, "Ved brua")
     found = signs.listing(conn, "bre")
@@ -420,9 +419,11 @@ def test_a_sign_site_is_put_at_a_spot_on_a_route_that_is_no_junction(conn):
     signs.mark(conn, [again["signs"][0]["key"]], AUTHOR)
     assert key.split(":")[1] in [r["key"].split("|")[0] for r in signs.order_rows(conn, "bre")]
 
-    # Not at a junction, which has its own site; not off the routes; and only such a site is taken away.
+    # Not at a junction that has a post, which has its own site (here an end of the route); not off the routes;
+    # and only such a site is taken away.
+    at_end = routes.detail(conn, route["id"])["ends"][0]
     with pytest.raises(Invalid, match="at a junction"):
-        signs.add_site(conn, AUTHOR, "bre", end_lon, end_lat)
+        signs.add_site(conn, AUTHOR, "bre", at_end["lon"], at_end["lat"])
     with pytest.raises(Invalid, match="stands on a route"):
         signs.add_site(conn, AUTHOR, "bre", lon + 1.0, lat)
     with pytest.raises(Invalid, match="no signs here"):
@@ -431,6 +432,37 @@ def test_a_sign_site_is_put_at_a_spot_on_a_route_that_is_no_junction(conn):
     assert key not in [s["key"] for s in signs.listing(conn, "bre")["sites"]]
     with pytest.raises(NotFound):
         signs.set_site(conn, key, AUTHOR, area="bre", name="Borte")
+
+
+def test_a_sign_site_may_stand_where_two_stretches_meet_and_there_is_no_post(conn):
+    route = routes.detail(conn, routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    for hut in ("place:799507", "place:27269"):
+        places.adopt(conn, hut, AUTHOR)
+    net = signs._Network(conn)
+    # A junction of the route where two of its stretches meet and nothing more: the routes give it no post.
+    plain = next(n for n in sorted(net.at) if len(net.at[n]) == 2 and not net.has_post(n)
+                 and all(w["metres"] > 2 * signs.OFF_JUNCTION_M for w in net.at[n].values()))
+    lon, lat = conn.execute("SELECT ST_X(g), ST_Y(g) FROM (SELECT ST_Transform(geom, 4326) AS g FROM core.node WHERE id = %s) n",
+                            (plain,)).fetchone()
+    before = signs.listing(conn, "bre")["totals"]["sites"]
+    key = signs.add_site(conn, AUTHOR, "bre", lon, lat, "Stidelet")
+    found = signs.listing(conn, "bre")
+    site = next(s for s in found["sites"] if s["key"] == key)
+    assert key.startswith("point:") and found["totals"]["sites"] == before + 1 and site["free"] and site["name"] == "Stidelet"
+    # It is put a few metres in on one of the two stretches, and points both ways along the route.
+    off = conn.execute("""SELECT ST_Distance(p.geom, n.geom) FROM ops.sign_point p, core.node n
+                          WHERE p.id = %s AND n.id = %s""", (key.split(":")[1], plain)).fetchone()[0]
+    assert off == pytest.approx(signs.OFF_END_M, abs=1)
+    post = site["posts"][0]
+    assert len(post["signs"]) == 2 and {s["direction"] for s in post["signs"]} == {"venstre", "høyre"}
+    assert sum(s["metres"] for s in post["signs"]) == pytest.approx(route["length"]["on_foot_m"], abs=250)
+    assert abs(post["signs"][0]["bearing"] - post["signs"][1]["bearing"]) == pytest.approx(180, abs=60)
+    # At a junction that has a post, an end of the route here, it is refused as before: that one has its own site.
+    end = route["ends"][0]
+    with pytest.raises(Invalid, match="has a sign site of its own"):
+        signs.add_site(conn, AUTHOR, "bre", end["lon"], end["lat"])
+    signs.remove_site(conn, key, AUTHOR)
+    assert signs.listing(conn, "bre")["totals"]["sites"] == before
 
 
 def test_an_assistant_has_the_signs_and_operations_is_enough_to_decide_about_them(loaded, monkeypatch):

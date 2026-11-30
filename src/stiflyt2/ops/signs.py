@@ -76,7 +76,8 @@ DESTINATIONS = ("hut", "parking")
 ICE_EDGE = "glacier_edge"   # a place where a route steps onto the ice: somewhere a sign points to, and no end of a day
 SAME_M = 30                 # junctions of one place this near each other share a post
 ON_ROUTE_M = 50             # a sign site put at a spot is on the stretch of a route this near
-OFF_JUNCTION_M = 15         # and at least this far from the stretch's ends, where the junction's own site is
+OFF_JUNCTION_M = 15         # and at least this far from an end of the stretch that has a post: the junction's own site
+OFF_END_M = 5               # and this far in from an end that has none, for its two ways to be told apart
 PLACE_M = 150               # a destination clicked this near a place of ours is that place
 NEARBY_M = 500              # a name in Stedsnavn this near a site with no name says where the site is
 NEARBY_GROUPS = ["terreng", "ferskvann", "markslag", "sjø"]     # what lies in the terrain,
@@ -1039,13 +1040,16 @@ def _next_code(conn, area: str) -> str:
 
 
 def add_site(conn, author, area: str, lon: float, lat: float, name: str | None = None) -> str:
-    """Put a sign site at a spot on a route that is no junction. It has its code from the start.
+    """Put a sign site at a spot on a route that is no junction with a post. It has its code from the start.
 
-    On a summer route: the signs are the summer's, for now.
+    On a summer route: the signs are the summer's, for now. Where two
+    stretches meet and nothing more (no end of a route, no third way, no hut
+    or parking place) there is no post, so a site may stand there: it is put
+    just inside the stretch, where its two ways can be told apart.
     """
     found = _rows(conn, """
-        SELECT e.id::text AS edge, l.f * ST_Length(r.geom) AS from_a, (1 - l.f) * ST_Length(r.geom) AS from_b,
-               ST_AsEWKT(ST_LineInterpolatePoint(r.geom, l.f)) AS at
+        SELECT e.id::text AS edge, r.a_node::text AS a, r.b_node::text AS b, ST_Length(r.geom) AS length,
+               l.f * ST_Length(r.geom) AS from_a
         FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833) AS g) p,
              core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
              LATERAL (SELECT ST_LineLocatePoint(r.geom, p.g) AS f) l
@@ -1056,16 +1060,24 @@ def add_site(conn, author, area: str, lon: float, lat: float, name: str | None =
         ORDER BY ST_Distance(r.geom, p.g) LIMIT 1""", {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "summer": seasons.SUMMER})
     if not found:
         raise Invalid(f"a sign site stands on a route: that spot is more than {ON_ROUTE_M} m from every route in use")
-    if min(found[0]["from_a"], found[0]["from_b"]) < OFF_JUNCTION_M:
-        raise Invalid("that is at a junction, which has a sign site of its own: open that one, and give it another "
-                      "post if there is more than one")
+    on, net = found[0], _Network(conn)
+    length, along = on["length"], on["from_a"]
+    # Moved in from an end that is near: no further than to the middle of a short stretch.
+    along = min(max(along, min(OFF_END_M, length / 2)), length - min(OFF_END_M, length / 2))
+    for end, off in ((on["a"], along), (on["b"], length - along)):
+        if off < OFF_JUNCTION_M and end in net.at and net.has_post(end):
+            raise Invalid("that is at a junction, which has a sign site of its own: open that one, and give it another "
+                          "post if there is more than one")
+    at = conn.execute("""SELECT ST_AsEWKT(ST_LineInterpolatePoint(r.geom, %s)) FROM core.edge e
+                         JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s""",
+                      (along / length if length else 0.5, on["edge"])).fetchone()[0]
     spot = str(conn.execute("""INSERT INTO ops.sign_point (edge_id, geom, created_by) VALUES (%s, %s::geometry, %s)
-                               RETURNING id""", (found[0]["edge"], found[0]["at"], str(author))).fetchone()[0])
+                               RETURNING id""", (on["edge"], at, str(author))).fetchone()[0])
     code = _next_code(conn, area)
     conn.execute("""INSERT INTO ops.sign_site (at_type, at_id, area, code, name, updated_by)
                     VALUES ('point', %s, %s, %s, %s, %s)""",
                  (spot, area.lower(), code, (name or "").strip() or None, str(author)))
-    _event(conn, author, "site", f"point:{spot}", "site.put", {"lon": lon, "lat": lat, "code": code, "edge": found[0]["edge"]})
+    _event(conn, author, "site", f"point:{spot}", "site.put", {"lon": lon, "lat": lat, "code": code, "edge": on["edge"]})
     return f"point:{spot}"
 
 

@@ -176,9 +176,12 @@ tables on 2026-11-30, and what became of it:
   hand (which of two paths to the same place a sign is for), and the green
   colour at one site. Not carried over: the site codes (v2 gives a site its
   code when a sign of it is first ordered); the arrows set by hand, which
-  agree with v2's where the two can be compared but for one sign, left for
-  the route responsible; and eight sites v2 does not have, three of them
-  put at a spot by hand, for the route responsible to put back if wanted.
+  agree with v2's where the two can be compared but for one sign: the route
+  responsible places the posts. Of eight sites v2 did not have, six were put
+  back at the route responsible's word, as sites at a spot on the route
+  (they lie where two stretches meet, which the tool refused until then:
+  [reference](reference/signs.md), "A sign site at another spot"); one lies
+  on a discontinued route and one 83 m off the summer line, and are left.
 - Two things v1 knew that v2 did not, mended the same day: a route that
   runs 3.0 km further than Turrutebasen's number for it says (bre26, to
   Sunndalen: v1 had renumbered the segments), and the sign sites of a route

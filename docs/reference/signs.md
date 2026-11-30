@@ -32,8 +32,13 @@ area's own, by code or by being added.
 - A **sign site at another spot** ("A sign site at another spot", then a
   click on a route) is for signs that stand where no routes meet: where a
   path leaves a road, at a bridge. It lies on a stretch of a route, at
-  least 15 m from its ends, and has a sign each way along every route that
-  runs there. It has its code from the start, and can be taken away again.
+  least 15 m from an end of the stretch that has a post (an end of a route,
+  a meeting of three ways or more, a hut or a parking place: that junction
+  has its own site). Where two stretches meet and nothing more there is no
+  post, so a site may stand there: it is put 5 m in on the stretch, where
+  its two ways can be told apart (`OFF_END_M`). It has a sign each way along
+  every route that runs there, has its code from the start, and can be
+  taken away again.
 - A **sign** points along one stretch out of the junction, to the next hut
   or parking place on a route that leaves that way, or to where that route
   ends if it ends first. Never past a hut, never to a junction on the way.
