@@ -19,13 +19,44 @@ map ("… photos wait to be placed", among the issues). JPEG, PNG, HEIC from
 an iPhone, and WebP, up to 40 MB.
 
 Each photo is kept once, by the SHA-256 digest of its file (the same file
-added twice is the one already there), on the server's disk
-(`settings.photos_dir`, `var/photos/`): the file as it came, a copy 1600 px
+added twice is the one already there): the file as it came, a copy 1600 px
 long to show and a square thumbnail, both turned upright and without the
 camera's data. What is known of it is in `ops.photo` (import migration
 `0019`). A photo keeps its own position, as the camera had it, and is not
-hung on the stretches. **The files are not in the nightly copies off the
-server yet**: they are to go to object storage (`docs/TODO.md`).
+hung on the stretches.
+
+### Where the files are
+
+On the server's disk (`settings.photos_dir`, `var/photos/`), always first:
+adding a photo waits for nothing else. With no bucket set up that is all,
+and **the files are then in no copy off the server**.
+
+Where a bucket is set up (object storage that speaks S3; the settings
+`s3_*`, see [development and setup](development.md)), the disk is a shelf and
+a cache and the bucket is the store (`stiflyt2/filestore.py`):
+
+| | On the disk | In the bucket |
+|---|---|---|
+| The file as it came | until the bucket has it whole, then taken off | always |
+| The copy to show (1600 px) | up to `files_cache_bytes` together (2 GB); the least recently shown go first, and come back when asked for | always |
+| The thumbnail | always | always |
+
+A photo's files are pushed to the bucket right after it was added, and
+whatever waits is pushed every night. The bucket is private. The page asks
+the tool for a photo as before, and the tool checks who asks: a thumbnail and
+a copy to show are sent from the disk (fetched from the bucket first where
+they are not there); the file as it came is answered with the way to it in
+the bucket (307), a link that holds for five minutes (`s3_link_seconds`).
+While the bucket does not answer, photos are added as always and wait on the
+disk, what is on the disk is shown, and only the files as they came that
+have gone to the bucket cannot be fetched.
+
+Every night (`deploy/backup-nightly.sh`, `stiflyt2 files nightly`) what
+waits is pushed, the disk tidied, the newest copies of the database put in
+the bucket too (`backups/`, the newest 14 of each kind), and it is checked
+that every photo and track the database says is kept has its files in the
+bucket: where not, the page warns and the alert is sent, as for the other
+nightly jobs.
 
 Over the API: `GET /api/v1/photos?area=|route=|entry=|unplaced=true`,
 `POST /api/v1/photos` with the file as the body and `lon`, `lat`, `entry`,

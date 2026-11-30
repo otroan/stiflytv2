@@ -28,11 +28,23 @@ class Settings(BaseSettings):
     home_maintainer: str = "DNT | DNT Oslo og omegn"
     data_dir: Path = Path("var/raw")
     # Photos, each kept once by the digest of its file, with a smaller copy to show and a thumbnail. Not in the
-    # nightly copies off the server: they are to go to object storage (docs/TODO.md).
+    # nightly copies of the database: their copy off the server is the bucket below (`stiflyt2.filestore`).
     photos_dir: Path = Path("var/photos")
-    # GPX tracks as they came, each kept once by the digest of its file. Not in the nightly copies either; what the
-    # tracks are (their points, heights and times) is, in the database.
+    # GPX tracks as they came, each kept once by the digest of its file. What the tracks are (their points, heights
+    # and times) is in the database; the files go to the bucket too.
     tracks_dir: Path = Path("var/tracks")
+    # A bucket (object storage that speaks S3) for the files people add. With none (s3_bucket empty), everything
+    # stays on this disk. With one, the disk is a shelf and a cache: original photos are taken off it once the
+    # bucket has them; the copies to show stay up to files_cache_bytes together; thumbnails and tracks stay.
+    s3_endpoint: str = ""                   # e.g. https://hel1.your-objectstorage.com
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_region: str = ""                     # the first word of the endpoint's name where empty (hel1)
+    s3_prefix: str = ""                     # put before every name in the bucket, e.g. "stiflyt2/"
+    s3_addressing: str = "virtual"          # how the bucket is named in an address: virtual (bucket.host) or path
+    s3_link_seconds: int = 300              # how long a link to an original photo in the bucket holds
+    files_cache_bytes: int = 2_000_000_000  # the copies of photos to show that stay on this disk, together
     user_agent: str = "stiflyt2-importer/0.1 (DNT route maintenance)"
     # A delivery in which more than this share of a layer's features changed is refused.
     max_churn: float = 0.5

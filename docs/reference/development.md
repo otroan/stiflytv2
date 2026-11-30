@@ -103,7 +103,46 @@ back row for row into the tables as they are, in one transaction: where the
 copy does not fit them (from before a migration that changed a table),
 nothing is changed; a table the copy has nothing of is left empty and named.
 Put back both copies of the same night: operations hang on the routes by
-their ids. The photo files themselves are in neither copy.
+their ids. The photo files themselves are in neither copy: their copy off the
+server is the bucket, below.
+
+## A bucket for the files people add
+
+Photos and GPX tracks are files on the server's disk. With a bucket (any
+object storage that speaks S3) they are kept there too, the originals of the
+photos only there, and the nightly copies of the database beside them
+([photos](photos.md), "Where the files are"). Setting it up:
+
+1. With the provider: a bucket that is private, and an access key that
+   reaches that bucket and nothing else (where a key is for a whole project,
+   a project of its own).
+2. In `.env`:
+
+   ```
+   STIFLYT2_S3_ENDPOINT="https://<location>.<provider>"
+   STIFLYT2_S3_BUCKET="<the bucket's name>"
+   STIFLYT2_S3_ACCESS_KEY="…"
+   STIFLYT2_S3_SECRET_KEY="…"
+   ```
+
+   Also there to set: `STIFLYT2_S3_REGION` (the first word of the endpoint's
+   name where left out), `STIFLYT2_S3_ADDRESSING` (`virtual`, the bucket's
+   name before the endpoint's, or `path`), `STIFLYT2_S3_PREFIX` (put before
+   every name in the bucket), `STIFLYT2_S3_LINK_SECONDS` (300) and
+   `STIFLYT2_FILES_CACHE_BYTES` (2 GB).
+3. Try it, then restart the service:
+
+   ```sh
+   .venv/bin/stiflyt2 files try        # puts a file there, fetches it by a link, sees that the bucket is private
+   .venv/bin/stiflyt2 files push       # everything on the disk that the bucket lacks; originals then leave the disk
+   .venv/bin/stiflyt2 files check      # every photo and track the database has is in the bucket
+   .venv/bin/stiflyt2 files status     # how much is where
+   ```
+
+From then on the nightly copy (`deploy/backup-nightly.sh`) runs
+`stiflyt2 files nightly`. On a new server, with the database put back and
+the same bucket set up, nothing needs fetching: thumbnails and copies to show
+come back to the disk as they are asked for.
 
 ## Setup
 

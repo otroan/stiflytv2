@@ -50,7 +50,9 @@ the routes use it, needs a factor (`GET /api/v1/tracks/compared?area=`,
 
 What came is kept as it came, once, by its digest: every point with its
 height and time, in `ops.track_raw`, and the file on the server's disk
-(`settings.tracks_dir`, `var/tracks/`). Cleaning (`ops/tracks.py`) moves no
+(`settings.tracks_dir`, `var/tracks/`), with a copy in the bucket where one
+is set up ([photos](photos.md), "Where the files are": a track's file is
+small and stays on the disk). Cleaning (`ops/tracks.py`) moves no
 point but those of a stop and smooths nothing:
 
 - a point that jumps away and back faster than anyone walks (6 m a second;

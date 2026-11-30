@@ -1,10 +1,12 @@
 """Photos from the routes: the feature `photos` (step 3 of the plan; import migration 0019).
 
 A photo is kept once, by the SHA-256 digest of its file: the same photo
-added twice is the one already there. Its file is kept as it came, on the
-server's disk (`settings.photos_dir`), with a copy 1600 px long to show and a
-square thumbnail, both turned upright and without the camera's data (who
-took it, with what, where). Only signed-in people with the feature see them.
+added twice is the one already there. Its file is kept as it came, with a
+copy 1600 px long to show and a square thumbnail, both turned upright and
+without the camera's data (who took it, with what, where). Where the files
+are (`settings.photos_dir` on the server's disk; a bucket too, where one is
+set up, which then holds the originals) is `stiflyt2.filestore`'s to know.
+Only signed-in people with the feature see them.
 
 Where it was taken is the camera's position when the file has one, else
 where a person places it; one with neither waits to be placed. A photo keeps
@@ -19,7 +21,6 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import io
-import os
 import uuid
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from stiflyt2 import features, seasons
+from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
@@ -62,18 +63,18 @@ def _event(conn, author, photo: str, type_: str, payload: dict) -> None:
 
 
 def path(sha: str, size: str, ext: str = "jpg") -> Path:
-    """Where a photo's file is kept: as it came, or the copy to show, or the thumbnail."""
+    """Where a photo's file is kept on the disk: as it came, or the copy to show, or the thumbnail."""
     return settings.photos_dir / size / sha[:2] / f"{sha}.{ext if size == 'original' else 'jpg'}"
 
 
-def _keep(target: Path, data: bytes) -> None:
-    """Write a file once, whole: to a name of its own first, then into place."""
-    if target.exists():
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_name(f".{target.name}.{uuid.uuid4().hex}")
-    part.write_bytes(data)
-    os.replace(part, target)
+def paths(sha: str, ext: str) -> list[Path]:
+    """The three files of a photo."""
+    return [path(sha, size, ext) for size in SIZES]
+
+
+def files(conn) -> list[Path]:
+    """The files of every photo that is kept: what a check of the store looks for."""
+    return [p for sha, ext in conn.execute("SELECT sha256, ext FROM ops.photo ORDER BY sha256") for p in paths(sha, ext)]
 
 
 def _degrees(value, ref) -> float | None:
@@ -193,9 +194,9 @@ def add(conn, author, data: bytes, *, lon: float | None = None, lat: float | Non
     # Of the area where it was taken, when a route is near; else of the one it was added in.
     where = ((_area_at(conn, lon, lat) if lon is not None else None) or (area or "").lower() or (linked or {}).get("area")
              or (of_report or {}).get("area") or None)
-    _keep(path(sha, "original", ext), data)
-    _keep(path(sha, "1600"), shown)
-    _keep(path(sha, "thumb"), thumb)
+    filestore.keep(path(sha, "original", ext), data)
+    filestore.keep(path(sha, "1600"), shown)
+    filestore.keep(path(sha, "thumb"), thumb)
     made = conn.execute(f"""
         INSERT INTO ops.photo (sha256, ext, bytes, width, height, taken_at, geom, placed, facing, area, caption,
                                entry_id, report_id, origin, made_by, updated_by)
@@ -328,11 +329,23 @@ def take_away(conn, author, photo: str) -> dict:
 
 
 def file(conn, photo: str, size: str) -> tuple[Path, str]:
-    """The file of a photo to send, and its type: the thumbnail, the copy to show, or the file as it came."""
+    """Where the file of a photo is kept on the disk, and its type: the thumbnail, the copy to show, or the file as
+    it came. Whether it is there, or in the bucket, is asked of `to_send`."""
     if size not in SIZES:
         raise NotFound(f"a photo comes as {', '.join(SIZES)}")
     p = one(conn, photo)
-    where = path(p["sha256"], size, p["ext"])
-    if not where.exists():
-        raise NotFound("the photo's file is not on this server")
-    return where, _TYPE[p["ext"]] if size == "original" else "image/jpeg"
+    return path(p["sha256"], size, p["ext"]), _TYPE[p["ext"]] if size == "original" else "image/jpeg"
+
+
+def to_send(where: Path, size: str, kind: str) -> tuple[Path | None, str | None]:
+    """A photo's file to send: the file on this server's disk, or else a link to it in the bucket. A thumbnail or a
+    copy to show that is not on the disk is brought back from the bucket; an original is not, and is fetched from
+    there by a link that holds for a few minutes. Asks the bucket: call it with no database connection held."""
+    here = filestore.local(where, fetch_it=size != "original")
+    if here:
+        return here, None
+    link = filestore.link(where, kind) if size == "original" else None
+    if not link:
+        raise NotFound("the photo's file is not on this server" if filestore.bucket() is None
+                       else "the photo's file cannot be fetched now: it is in neither place, or the bucket does not answer")
+    return None, link

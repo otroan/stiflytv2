@@ -192,6 +192,9 @@ recorded under the person's name, as having come through an assistant.
   ordered lists of stretches. Ids hold while things are moved and renamed;
   every change is history, and can be taken back. The database itself holds
   to the rules that matter (a winter route never runs over a summer stretch).
+- **The files people add are kept once**, by the digest of what is in them:
+  photos and GPX tracks, on the server's disk, or in a bucket (object storage
+  that speaks S3) with the disk as a shelf and a cache.
 - **What happens to the routes hangs on the routes**: signs, issues and
   reports are kept by what they are about and follow it when the routes are
   mended ([ADR-004](docs/architecture/ADR-004-how-operations-hangs-on-the-routes.md)).

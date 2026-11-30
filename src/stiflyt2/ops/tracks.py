@@ -33,7 +33,6 @@ import hashlib
 import io
 import json
 import math
-import os
 import struct
 import uuid
 import xml.etree.ElementTree as ET
@@ -43,7 +42,7 @@ import numpy as np
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from stiflyt2 import features, seasons
+from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
@@ -95,13 +94,9 @@ def path(sha: str) -> Path:
     return settings.tracks_dir / sha[:2] / f"{sha}.gpx"
 
 
-def _keep(target: Path, data: bytes) -> None:
-    if target.exists():
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_name(f".{target.name}.{uuid.uuid4().hex}")
-    part.write_bytes(data)
-    os.replace(part, target)
+def files(conn) -> list[Path]:
+    """The file of every track that came as one: what a check of the store looks for."""
+    return [path(sha) for (sha,) in conn.execute("SELECT sha256 FROM ops.track_raw WHERE ext IS NOT NULL AND sha256 IS NOT NULL ORDER BY 1")]
 
 
 # --- reading a file ------------------------------------------------------------------------------------------------
@@ -482,7 +477,7 @@ def add(conn, author, data: bytes, *, name: str | None = None, area: str | None 
     if kept:
         return _again(conn, author, kept[0], (name or "").strip() or kept[1] or stem or "A track", area, origin)
     parts, named, has_height, has_time = parse(data)
-    _keep(path(sha), data)
+    filestore.keep(path(sha), data)
     raw_id = conn.execute("""
         INSERT INTO ops.track_raw (sha256, ext, bytes, points, has_time, has_height, named, geom)
         VALUES (%s, 'gpx', %s, %s, %s, %s, %s, ST_Transform(ST_GeomFromEWKB(%s), %s)) RETURNING id::text""",
@@ -868,8 +863,8 @@ def file(conn, track: str) -> tuple[Path, str]:
                        (track,)).fetchone()
     if not sha[1]:
         raise NotFound("this track came as a line, with no file")
-    where = path(sha[0])
-    if not where.exists():
+    where = filestore.local(path(sha[0]))        # on the disk; brought back from the bucket where it is not
+    if where is None:
         raise NotFound("the track's file is not on this server")
     return where, f"{_safe(t['name'])}.gpx"
 

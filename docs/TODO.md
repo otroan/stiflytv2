@@ -63,9 +63,12 @@ step is still started on their word; the details of each are further down.
    decided.
    *Photos begun 2026-11-22* as the feature `photos` ([reference](reference/photos.md), "Photos"):
    kept on the server's disk, for signed-in people only; v1's photos with a
-   position taken in. **Left, and to be reminded of: object storage** (an
-   account, preferably in DNT's name, and a key on the server) as the copy
-   of the photo files off the server: until then they are in no backup.
+   position taken in. **Object storage: built 2026-11-30**
+   (`stiflyt2/filestore.py`, [reference](reference/photos.md), "Where the
+   files are"), tried against a bucket of its own making in the tests.
+   **Left, and to be reminded of: a bucket** (an account, preferably in
+   DNT's name, and a key in the server's `.env`), then `stiflyt2 files try`
+   and `files push`: until then the photo files are in no backup.
    Also left: photos in the route editor; v1's photos without a position
    (placed by hand in v1, which only its database says).
    *GPX tracks begun 2026-11-25* as the feature `tracks` ([reference](reference/tracks.md), "GPX
@@ -132,7 +135,7 @@ page per route.
 
 The second nightly copy (`tool.dump`: access, feedback and all of `ops`) is
 put back with `stiflyt2 overlay restore` since 2026-11-23, as the overlay's
-copy is. Not in any copy: the photo files (object storage, step 3).
+copy is. Not in any copy until a bucket is set up: the photo files (step 3).
 
 ## What one may change, limited to one's areas (asked 2026-11-23, not built)
 

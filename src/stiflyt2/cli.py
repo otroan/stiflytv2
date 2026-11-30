@@ -196,6 +196,133 @@ def refresh(
         raise typer.Exit(1)
 
 
+files_app = typer.Typer(no_args_is_help=True, help="The files people add (photos, GPX tracks): on this disk, and "
+                                                   "in the bucket where one is set up (the settings s3_*)")
+app.add_typer(files_app, name="files")
+
+
+def _size(n: int) -> str:
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB" if n >= 1e6 else f"{n / 1e3:.0f} kB"
+
+
+def _kept_files() -> list[Path]:
+    """The files of every photo and track that the database says is kept."""
+    from stiflyt2.ops import photos, tracks
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        return photos.files(conn) + tracks.files(conn)
+
+
+def _bucket_or_exit():
+    from stiflyt2 import filestore
+
+    if filestore.bucket() is None:
+        typer.echo("no bucket is set up (STIFLYT2_S3_ENDPOINT, STIFLYT2_S3_BUCKET and its key): the files are on this disk only")
+        raise typer.Exit(0)
+    return filestore
+
+
+@files_app.command("status")
+def files_status() -> None:
+    """How much is on this disk and in the bucket, by what it is, and what waits to be pushed."""
+    from stiflyt2 import filestore
+
+    try:
+        found = filestore.status()
+    except filestore.Unreachable as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(1) from err
+    typer.echo(f"bucket: {found['bucket'] or 'none set up'}")
+    for what in sorted(set(found["disk"]) | set(found["in_bucket"] or {})):
+        disk, there = found["disk"].get(what, {"files": 0, "bytes": 0}), (found["in_bucket"] or {}).get(what)
+        typer.echo(f"  {what:<18} on disk {disk['files']:>6} files {_size(disk['bytes']):>8}"
+                   + (f"   in the bucket {there['files']:>6} files {_size(there['bytes']):>8}" if there else ""))
+    if found["bucket"]:
+        typer.echo(f"{len(found['waiting'])} files on disk are not in the bucket yet" if found["waiting"] else "everything on disk is in the bucket")
+
+
+@files_app.command("try")
+def files_try() -> None:
+    """Try the bucket as it is set up: put a small file there, fetch it by a link, see that it is private, and take
+    it away again. Run this once when the bucket and its key have been put in .env."""
+    from stiflyt2 import filestore
+
+    try:
+        for said in filestore.try_out():
+            typer.echo(said)
+    except filestore.Unreachable as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(1) from err
+    typer.echo("the bucket works")
+
+
+@files_app.command("push")
+def files_push() -> None:
+    """Put in the bucket every file on this disk that it lacks, then take off the disk what need not be on it."""
+    filestore = _bucket_or_exit()
+    try:
+        told = filestore.push()
+    except filestore.Unreachable as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(1) from err
+    typer.echo(f"pushed {told['pushed']} files ({_size(told['bytes'])}); off the disk: {told['moved']} originals "
+               f"({_size(told['moved_bytes'])}), {told['dropped']} copies to show ({_size(told['dropped_bytes'])})")
+    for failed in told["failed"]:
+        typer.echo(failed, err=True)
+    if told["failed"]:
+        raise typer.Exit(1)
+
+
+@files_app.command("check")
+def files_check() -> None:
+    """Whether every photo and track the database says is kept has its files: in the bucket, or with no bucket on
+    this disk. Exits 1 where one is in neither, or waits to be pushed."""
+    from stiflyt2 import filestore
+
+    try:
+        found = filestore.check(_kept_files())
+    except filestore.Unreachable as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(1) from err
+    where = "in the bucket" if found["bucket"] else "on this disk (no bucket is set up)"
+    typer.echo(f"{found['kept']} of {found['expected']} files are {where}")
+    for name, what in (("waiting", "on disk and not in the bucket yet"), ("lost", "NEITHER on disk NOR in the bucket")):
+        if found[name]:
+            typer.echo(f"{len(found[name])} are {what}: {', '.join(found[name][:5])}{' …' if len(found[name]) > 5 else ''}", err=True)
+    if found["waiting"] or found["lost"]:
+        raise typer.Exit(1)
+
+
+@files_app.command("nightly")
+def files_nightly(backups: Annotated[Path, typer.Option(help="Where the nightly copies of the database are")] = Path("var/backup")) -> None:
+    """What is done every night where a bucket is set up: push what the bucket lacks, tidy the disk, put the newest
+    copies of the database there too, and check that every photo and track that is kept is in the bucket. Exits 1
+    where something is not as it should be."""
+    filestore = _bucket_or_exit()
+    wrong = []
+    try:
+        told = filestore.push()
+        typer.echo(f"pushed {told['pushed']} files ({_size(told['bytes'])}); off the disk: {told['moved']} originals, "
+                   f"{told['dropped']} copies to show")
+        wrong += told["failed"]
+        for kind in ("overlay", "tool"):
+            for newest in sorted(backups.glob(f"{kind}-*.dump"))[-1:]:
+                copied = filestore.backup(newest)
+                typer.echo(f"copy {copied['copied']} ({_size(copied['bytes'])}) is in the bucket")
+        found = filestore.check(_kept_files())
+        typer.echo(f"{found['kept']} of {found['expected']} files of photos and tracks are in the bucket")
+        if found["waiting"]:
+            wrong.append(f"{len(found['waiting'])} files are on disk and not in the bucket yet, first {found['waiting'][0]}")
+        if found["lost"]:
+            wrong.append(f"{len(found['lost'])} files are neither on disk nor in the bucket, first {found['lost'][0]}")
+    except filestore.Unreachable as err:
+        wrong.append(str(err))
+    for w in wrong:
+        typer.echo(w, err=True)
+    if wrong:
+        raise typer.Exit(1)
+
+
 @app.command("health")
 def health_now(
     alert: Annotated[bool, typer.Option(help="Also send it, where a way to send is set up (STIFLYT2_ALERT_*); "

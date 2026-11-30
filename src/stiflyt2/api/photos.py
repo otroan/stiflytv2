@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2 import seasons
+from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
 from stiflyt2.api.params import Season
 from stiflyt2.ops import photos, undo
@@ -50,7 +50,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return photos.listing(conn, area, route, entry, unplaced, report, season=season)
 
     @app.post(V1, status_code=201)
-    async def add(request: Request, author: Adder,
+    async def add(request: Request, author: Adder, background: BackgroundTasks,
                   lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
                   lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
                   entry: Annotated[str | None, Query(max_length=40)] = None,
@@ -61,9 +61,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """Add a photo: the file as the body. Placed where the camera says, else at `lon`, `lat`, else it waits."""
         data = await request.body()
         with write.connection() as conn:
-            return undo.kept_as_made(conn, author, lambda: photos.add(
+            made = undo.kept_as_made(conn, author, lambda: photos.add(
                 conn, author, data, lon=lon, lat=lat, entry=entry, caption=caption, area=area, origin=origin or "upload",
                 report=report))
+        # Its files are on the disk. Where a bucket is set up they go there too, once this has been answered.
+        if filestore.bucket() is not None:
+            background.add_task(filestore.push_quietly, photos.paths(made["sha256"], made["ext"]))
+        return made
 
     @app.get(f"{V1}/days")
     def taken_on(_: May, area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")],
@@ -78,11 +82,15 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return photos.one(conn, photo)
 
     @app.get(f"{V1}/{{photo}}/{{size}}")
-    def picture(photo: Id, size: Literal["thumb", "1600", "original"], _: May) -> FileResponse:
-        """The photo: its thumbnail, the copy 1600 px long to show, or the file as it came."""
+    def picture(photo: Id, size: Literal["thumb", "1600", "original"], _: May) -> Response:
+        """The photo: its thumbnail, the copy 1600 px long to show, or the file as it came. An original that is kept
+        in the bucket is answered with the way there (307): a link that holds for a few minutes."""
         with read.connection() as conn:
             where, kind = photos.file(conn, photo, size)
-        return FileResponse(where, media_type=kind, headers={"Cache-Control": "private, max-age=31536000, immutable"})
+        here, link = photos.to_send(where, size, kind)          # may ask the bucket: with no connection held
+        if here is None:
+            return RedirectResponse(link, status_code=307, headers={"Cache-Control": "private, no-store"})
+        return FileResponse(here, media_type=kind, headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     @app.patch(f"{V1}/{{photo}}")
     def change(photo: Id, body: Change, author: Adder) -> dict:
