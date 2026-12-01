@@ -78,12 +78,18 @@ def test_nothing_is_given_to_someone_who_is_not_signed_in(signed):
     assert (page.status_code, page.headers["location"]) == (302, f"{V1}/auth/login?next=/")
     assert signed.get("/guide", headers=browser).headers["location"] == f"{V1}/auth/login?next=/guide"
     # A program is not sent to a sign-in page it would try to read as an answer: an assistant's client
-    # that gets 401 from /mcp looks for OAuth on the server, and is told in JSON that there is none.
+    # that gets 401 from /mcp looks for how to sign in, and finds it (`test_oauth.py`). What the service
+    # does not have (OpenID, a place to register), it says in JSON that it has not.
     for path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
-                 "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/"):
+                 "/.well-known/oauth-authorization-server"):
+        assert signed.get(path, headers={"Accept": "application/json"}).status_code == 200, path
+    for path in ("/.well-known/openid-configuration", "/.well-known/oauth-protected-resource/api/v1", "/"):
         looked = signed.get(path, headers={"Accept": "application/json"})
         assert (looked.status_code, looked.json()) == (404, {"detail": "not found"}), path
     assert signed.post("/register", json={"client_name": "x"}).status_code == 404
+    # One sent to a page with something asked of it comes back to that, and not to the page alone.
+    assert signed.get("/", params={"area": "bre", "view": "issues"}, headers=browser).headers["location"] == (
+        f"{V1}/auth/login?next=/%3Farea%3Dbre%26view%3Dissues")
     assert signed.get(f"{V1}/auth/login", params={"next": "//evil.example/"}).status_code in (302, 307)
 
 

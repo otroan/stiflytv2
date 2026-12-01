@@ -377,10 +377,13 @@ Left:
   organisations, and on a Team or Enterprise plan a connector has one
   credential for everybody. So for most people the chat apps cannot carry a
   token of their own, and Claude Code is the way in
-  ([reference](reference/assistant.md), "Connecting Claude"). What would
-  open the chat apps to everybody: sign-in for an assistant through OAuth
-  on the MCP endpoint, with the same Google sign-in and list of people as
-  the pages. Not built, not asked for.
+  ([reference](reference/assistant.md), "Connecting Claude"). What opens
+  the chat apps to everybody is sign-in for an assistant, with the same
+  Google sign-in and list of people as the pages: *built 2026-12-01*
+  ([ADR-007](architecture/ADR-007-sign-in-for-assistants.md)) and tried end
+  to end with Claude Code. **Left: to try it from Claude's desktop app or
+  claude.ai**, which takes a person with an account; and a client other
+  than Claude's, when somebody has one.
 
 ### Handing the changes on: what was found out on 2026-11-16
 

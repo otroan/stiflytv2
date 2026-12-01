@@ -108,6 +108,39 @@ not against losing the disk; for that the same script pushes the newest
 copies to a private git repository, see the [reference](../reference/working-together.md), "At night"). The page tells an editor when the nightly
 check or copy did not run or failed. Nothing is sent anywhere: no mail.
 
+## Sign-in for an assistant (2026-12-01)
+
+Where people sign in at a public address, an assistant's client can be given
+the address alone ([ADR-007](ADR-007-sign-in-for-assistants.md);
+[reference](../reference/assistant.md), "Connecting Claude"). Nothing new is
+set up for it: no client at Google, no line in the proxy (it passes
+`/.well-known/…` and `/oauth/…` on like everything else), no secret. What
+there is to say:
+
+- Which clients are let ask, by the host of their own description of
+  themselves: `STIFLYT2_OAUTH_CLIENT_HOSTS` (several with commas between;
+  `claude.ai` unless said otherwise). `STIFLYT2_OAUTH_ACCESS_SECONDS` (3600)
+  and `STIFLYT2_OAUTH_REFRESH_DAYS` (90) are how long a connection's token
+  holds, and how long a connection that is not used stays one.
+- Who may: `stiflyt2 access feature assistant all`, or
+  `stiflyt2 access give kari@… assistant` for one person. Until one of them
+  is said, nobody may.
+- The tables are made by the import track's migration `0031`
+  (`.venv/bin/alembic -n alembic upgrade head`); a practice copy is made anew
+  after it.
+
+From anywhere outside, these tell whether a client will find its way:
+
+```sh
+curl -si -X POST https://stiflyt2.example.org/mcp | grep -i -E '^HTTP|^www-authenticate'   # 401, resource_metadata="…"
+curl -s https://stiflyt2.example.org/.well-known/oauth-protected-resource/mcp          # "resource" is the address a person types
+curl -s https://stiflyt2.example.org/.well-known/oauth-authorization-server            # "issuer" is the address without /mcp
+```
+
+The address must answer under the one name people type: a redirect from
+another name loses the token on the way. A client's servers remember what the
+two descriptions say for some minutes.
+
 ## A practice copy (2026-11-30)
 
 For people to get used to the tool without touching the real routes:

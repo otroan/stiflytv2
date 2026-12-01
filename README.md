@@ -179,16 +179,22 @@ routes by talking to an assistant: look a route up, lay it out, mend it, say
 what a sign is to say. A change is tried dry first, and what is changed is
 recorded under the person's name, as having come through an assistant.
 
-To connect Claude Code, with the address of the service and a token of one's
-own from the route responsible:
+To connect Claude, give it the address of the service with `/mcp` at the end.
+It sends you to the service to sign in, and to a page that asks whether it may
+work as you; nothing is installed, and there is no token to keep.
 
-```
-claude mcp add --transport http stiflyt https://stiflyt.example.org/mcp --header "Authorization: Bearer stf2_…" --scope user
-```
+- **Claude's desktop app and claude.ai**: Customize, Connectors, "Add custom
+  connector", the address, then "Connect".
+- **Claude Code**:
 
-[More: connecting Claude](docs/reference/assistant.md#connecting-claude), in
-the terminal, the desktop app and claude.ai ·
-[what the assistant can do, and looking things up](docs/reference/assistant.md).
+  ```
+  claude mcp add --transport http stiflyt https://stiflyt.example.org/mcp --scope user
+  claude mcp login stiflyt
+  ```
+
+[More: connecting Claude](docs/reference/assistant.md#connecting-claude) ·
+[what the assistant can do, and looking things up](docs/reference/assistant.md) ·
+[why it is built so](docs/architecture/ADR-007-sign-in-for-assistants.md).
 
 ## How it is built
 

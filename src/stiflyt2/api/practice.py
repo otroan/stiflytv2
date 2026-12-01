@@ -46,8 +46,12 @@ def register(app: FastAPI) -> None:
             raise HTTPException(503, "there is no practice copy to go to from here")
         if not (path == "mcp" or path.startswith("api/v1/")) or path.startswith(NOT_THERE):
             raise HTTPException(404, "not found")
+        # A page of another site must not ask as the one signed in in the browser. An assistant's own servers name
+        # their own origin and carry a token of their own: at the assistant's door that is let through, as in the
+        # real one.
         origin = request.headers.get("origin")
-        if origin and urlparse(origin).netloc != request.headers.get("host"):
+        if (origin and urlparse(origin).netloc != request.headers.get("host")
+                and not (path == "mcp" and "authorization" in request.headers)):
             raise HTTPException(403, "changes are only accepted from this site's own page")
         headers = {k: v for k, v in request.headers.items() if k in SENT_ON}
         headers.update({practice.VOUCHED: word, practice.PERSON: who.email, practice.CAME: who.through})

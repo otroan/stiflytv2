@@ -1068,8 +1068,10 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.post(PATH, include_in_schema=False)
     async def mcp(request: Request) -> Response:
+        # A page of another site must not ask as the one who is signed in in the browser. A program that carries
+        # a token of its own asks as nobody but its person, whatever origin it names (an assistant's servers do).
         origin = request.headers.get("origin")
-        if origin and urlparse(origin).netloc != request.headers.get("host"):
+        if origin and urlparse(origin).netloc != request.headers.get("host") and "authorization" not in request.headers:
             return JSONResponse({"detail": "not from another site's page"}, status_code=403)
         person = auth.person_of(request)
         try:

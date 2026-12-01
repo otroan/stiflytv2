@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     session_secret: str = ""                # signs the session cookie; changing it signs everybody out
     public_url: str = ""                    # e.g. https://stiflyt2.example.org: where Google sends people back
+    # Sign-in for an assistant (`stiflyt2.oauth`): an assistant's client sends its person here to sign in and say
+    # that it may work as them. A client says who it is by the address of its own description of itself; only one
+    # at a host named here is let ask (several: with commas between). Claude's clients are all at claude.ai.
+    oauth_client_hosts: str = "claude.ai"
+    oauth_access_seconds: int = 3600        # how long the token a connection works with holds, before it gets the next
+    oauth_refresh_days: int = 90            # how long a connection that is not used stays one
     # Whose routes the page shows to begin with: the areas list and the report can be narrowed to
     # what one maintainer looks after, and this is the one chosen until a person chooses otherwise.
     home_maintainer: str = "DNT | DNT Oslo og omegn"

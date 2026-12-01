@@ -105,8 +105,10 @@ def backup_beside(directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     file = directory / f"tool-{database()}-{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}.dump"
     # The tracks cleaned are worked out from what came, and are left out: `stiflyt2 tracks clean-again` makes them.
+    # So are the codes and tokens of assistants that people have let in by signing in (`stiflyt2.oauth`): a copy
+    # carries nothing to get in with, and after a copy is put back each assistant sends its person to sign in again.
     _run("pg_dump", *_FORMAT, f"--role={OWNER}", *(f"--schema={s}" for s in BESIDE), "--exclude-table-data=ops.track_line",
-         f"--file={file}", database())
+         "--exclude-table-data=access.oauth_code", "--exclude-table-data=access.oauth_token", f"--file={file}", database())
     return file
 
 

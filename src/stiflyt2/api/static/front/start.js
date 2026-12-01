@@ -34,7 +34,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     document.getElementById("tab-planner").hidden = !hasPlanner();
     document.getElementById("tab-plan").hidden = !hasPlanner() && !(me.features || []).includes("trips");
     const out = me.sign_in ? el("button", { class: "link", onclick: async () => { await send("POST", "auth/logout"); location.reload(); } }, "Sign out") : "";
-    document.getElementById("who").replaceChildren(me.name ? (me.operates ? `Signed in as ${me.name}. What you decide about signs is kept under that name. ` : `Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : "Read-only. ", out);
+    // One who may connect an assistant by signing in: where those that work as them are listed, and withdrawn.
+    const assistants = me.sign_in && (me.features || []).includes("assistant") ? el("a", { href: "/oauth/connections", title: "The assistants that work as you, and how one is connected" }, "Assistants") : "";
+    document.getElementById("who").replaceChildren(me.name ? (me.operates ? `Signed in as ${me.name}. What you decide about signs is kept under that name. ` : `Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : "Read-only. ", out, assistants ? " \u00b7 " : "", assistants);
     areas = areasKept[season] = await get("owned/areas", { season });
     const drawn = linesOf(season).then(all => { lines = inUse(all); whenLoaded(() => map.getSource("routes").setData(lines)); }).catch(() => {});
     get("places.geojson").then(all => whenLoaded(() => map.getSource("places").setData({ type: "FeatureCollection", features: all.features.filter(f => f.properties.type === "place") }))).catch(() => {});

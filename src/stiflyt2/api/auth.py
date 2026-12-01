@@ -31,14 +31,14 @@ from psycopg_pool import ConnectionPool
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import HTTPConnection
 
-from stiflyt2 import access, practice
+from stiflyt2 import access, oauth, practice
 from stiflyt2.config import settings
 from stiflyt2.features import FEATURES
 
 log = logging.getLogger("stiflyt2.auth")
 
 LOGIN, CALLBACK, LOGOUT, ME, REFUSED = (f"/api/v1/auth/{p}" for p in ("login", "callback", "logout", "me", "refused"))
-OPEN = (LOGIN, CALLBACK, REFUSED)                   # reached without being signed in
+OPEN = (LOGIN, CALLBACK, REFUSED, *oauth.OPEN)      # reached without being signed in
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "testserver")
 REMEMBER_S = 20                                     # how long a look-up of a person is trusted
 SESSION_DAYS = 30
@@ -94,20 +94,24 @@ class Gate:
 
     def __init__(self, app, pool: ConnectionPool) -> None:
         self.app, self.pool = app, pool
-        self.known: dict[tuple[str, str], tuple[float, access.Person | None]] = {}
+        self.known: dict[tuple[str, str, str], tuple[float, access.Person | None]] = {}
 
-    def _find(self, kind: str, key: str) -> access.Person | None:
-        """A person by e-mail address or by token, remembered for a short while."""
-        hit = self.known.get((kind, key))
+    def _find(self, kind: str, key: str, path: str = "") -> access.Person | None:
+        """A person by e-mail address, by a token made by hand, or by the token of an assistant they have let in
+        (good at the one endpoint it was given for), remembered for a short while."""
+        hit = self.known.get((kind, key, path))
         if hit and hit[0] > time.monotonic():
             return hit[1]
         with self.pool.connection() as conn:
-            who = access.person(conn, key) if kind == "email" else access.by_token(conn, key)
+            who = (access.person(conn, key) if kind == "email" else access.by_token(conn, key) if kind == "token"
+                   else oauth.by_token(conn, key, path))
             if who:
                 access.seen(conn, who, key if kind == "token" else None)
+                if kind == "connection":
+                    oauth.seen(conn, key)
         if len(self.known) > 500:
             self.known.clear()
-        self.known[(kind, key)] = (time.monotonic() + REMEMBER_S, who)
+        self.known[(kind, key, path)] = (time.monotonic() + REMEMBER_S, who)
         return who
 
     def _resolve(self, who: access.Person) -> access.Person:
@@ -130,7 +134,10 @@ class Gate:
             return await to_thread.run_sync(self._resolve, local)
         bearer = conn.headers.get("authorization", "")
         if bearer.lower().startswith("bearer "):
-            return await to_thread.run_sync(self._find, "token", bearer[7:].strip())
+            token = bearer[7:].strip()
+            if token.startswith(oauth.ACCESS):
+                return await to_thread.run_sync(self._find, "connection", token, conn.scope["path"])
+            return await to_thread.run_sync(self._find, "token", token)
         email = (conn.session.get("user") or {}).get("email")
         return await to_thread.run_sync(self._find, "email", email) if email else None
 
@@ -151,12 +158,15 @@ class Gate:
         scope["stiflyt2_person"] = person
         if person is None and scope["path"] not in OPEN:
             if scope["path"].startswith(("/api/", "/practice/")) or scope["path"] == "/mcp":
-                # A program is asking, not a browser: told so, and how to come back (a token that acts as a person).
-                answer = JSONResponse({"detail": "not signed in"}, status_code=401,
-                                      headers={"WWW-Authenticate": 'Bearer realm="stiflyt2"'})
+                # A program is asking, not a browser: told so, and how to come back. With a token that acts as a
+                # person; at an endpoint for assistants also where its person signs in to let it (`stiflyt2.oauth`).
+                how = (oauth.challenge_header(scope["path"]) if scope["path"] in oauth.RESOURCES and oauth.on()
+                       else 'Bearer realm="stiflyt2"')
+                answer = JSONResponse({"detail": "not signed in"}, status_code=401, headers={"WWW-Authenticate": how})
             elif scope["method"] == "GET" and "text/html" in conn.headers.get("accept", ""):
-                # A person in a browser: to the sign-in, and back to where they were going.
-                answer = RedirectResponse(f"{LOGIN}?next={quote(_safe_next(scope['path']), safe='/')}", status_code=302)
+                # A person in a browser: to the sign-in, and back to where they were going, with what they asked.
+                asked = scope["path"] + (f"?{scope['query_string'].decode('latin-1')}" if scope.get("query_string") else "")
+                answer = RedirectResponse(f"{LOGIN}?next={quote(_safe_next(asked), safe='/')}", status_code=302)
             else:
                 # A program looking for something else, such as an assistant's client asking whether
                 # this server has OAuth of its own (/.well-known/…, /register). It has not: said so in

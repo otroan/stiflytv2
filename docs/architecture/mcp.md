@@ -13,8 +13,9 @@ tools is what that work actually used; the limits are what it could not do.
 ## Connecting a client
 
 How a person connects Claude today is in the
-[reference](../reference/assistant.md), "Connecting Claude". What follows
-is what was found and tried in November 2026.
+[reference](../reference/assistant.md), "Connecting Claude": by signing in,
+since 2026-12-01 ([ADR-007](ADR-007-sign-in-for-assistants.md)). What follows
+is what was found and tried in November 2026, when a token was the only way.
 
 The server is at `https://stiflyt2.example.org/mcp` (sign-in was switched on
 2026-11-16, `deployment.md`), and needs a token. It answers every request with one JSON object and has no

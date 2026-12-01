@@ -676,7 +676,9 @@ def access_list() -> None:
     from stiflyt2 import access
 
     def show(conn) -> None:
-        found = access.people(conn)
+        from stiflyt2 import oauth
+
+        found, connected = access.people(conn), oauth.connections(conn)
         for p in found:
             last = f"last here {_when(p['last_seen_at'])}" if p["last_seen_at"] else "not been here yet"
             own = "".join(f" {'+' if f['given'] else '-'}{f['feature']}" for f in p["own"])
@@ -684,6 +686,11 @@ def access_list() -> None:
             for t in p["tokens"]:
                 typer.echo(f"    token {t['id']} ({t['through']}): {t['label']}"
                            + (f", last used {t['last_used_at'][:16].replace('T', ' ')}" if t["last_used_at"] else ", not used yet"))
+            # The assistants the person has let in by signing in: withdrawn with `access disconnect`.
+            for g in (g for g in connected if g["email"] == p["email"]):
+                typer.echo(f"    connection {g['id']}: {g['client_name']}{' (practice)' if g['resource'] != '/mcp' else ''}, "
+                           f"since {g['created_at']:%Y-%m-%d}"
+                           + (f", last used {g['last_used_at']:%Y-%m-%d %H:%M}" if g["last_used_at"] else ", not used yet"))
         if not found:
             typer.echo("nobody is listed")
 
@@ -839,6 +846,15 @@ def access_revoke(token: Annotated[int, typer.Argument(help="The number of the t
 
     _access(lambda conn: access.revoke(conn, token))
     typer.echo(f"token {token} is withdrawn")
+
+
+@access_app.command("disconnect")
+def access_disconnect(connection: Annotated[int, typer.Argument(help="The number of the connection, from `access list`")]) -> None:
+    """Withdraw an assistant that a person has let in by signing in. The person can let it in again."""
+    from stiflyt2 import oauth
+
+    _access(lambda conn: oauth.disconnect(conn, connection))
+    typer.echo(f"connection {connection} is withdrawn")
 
 
 @height_app.callback(invoke_without_command=True)
