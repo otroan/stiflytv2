@@ -373,6 +373,14 @@ Left:
 - Try a custom connector in claude.ai / Claude Desktop with a token in a
   request header, which Anthropic's documentation says is enough (no OAuth
   on the server). The route responsible first, with a token of their own; then a second person.
+  Read again 2026-12-01: request headers are in beta, for a limited set of
+  organisations, and on a Team or Enterprise plan a connector has one
+  credential for everybody. So for most people the chat apps cannot carry a
+  token of their own, and Claude Code is the way in
+  ([reference](reference/assistant.md), "Connecting Claude"). What would
+  open the chat apps to everybody: sign-in for an assistant through OAuth
+  on the MCP endpoint, with the same Google sign-in and list of people as
+  the pages. Not built, not asked for.
 
 ### Handing the changes on: what was found out on 2026-11-16
 

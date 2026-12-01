@@ -12,6 +12,10 @@ tools is what that work actually used; the limits are what it could not do.
 
 ## Connecting a client
 
+How a person connects Claude today is in the
+[reference](../reference/assistant.md), "Connecting Claude". What follows
+is what was found and tried in November 2026.
+
 The server is at `https://stiflyt2.example.org/mcp` (sign-in was switched on
 2026-11-16, `deployment.md`), and needs a token. It answers every request with one JSON object and has no
 stream, which the protocol allows. Checked on 2026-11-16 against the Model
@@ -74,9 +78,12 @@ nothing is installed. Sources:
 https://claude.com/docs/connectors/custom/add-unlisted and
 https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
 
-The Claude Code desktop app is said to keep its connectors apart from the
-command line's (`claude mcp add`), so a server added in the terminal does not
-show there.
+A server added in the terminal (`claude mcp add`) is also there in the Code
+tab of the Claude desktop app and in the VS Code extension, which read the
+same configuration; the desktop app's chat keeps connectors of its own
+(Claude Code's documentation, read 2026-12-01, which corrects what stood
+here). The request headers of a custom connector turned out to be in beta,
+for a limited set of organisations.
 
 Whoever a token acts as, it is their role that counts, what it changes is
 recorded under their name as through an assistant, and
