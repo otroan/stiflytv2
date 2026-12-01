@@ -497,6 +497,32 @@ if (await js(`hasPhotos()`)) {
   await toPart("lens-routes");
   await until(`view === "routes"`, 10);
 } else check("no photos are shown to one who does not have the feature", await js(`photosAll === null && map.getLayoutProperty("photos", "visibility") === "none"`));
+// The sign posts: on the map among the routes and the issues, with a button that hides them; a board opens its site.
+if (await js(`Boolean(found && found.sites.some(s => s.lon !== null && s.lon !== undefined))`)) {
+  check("the sign posts are on the map among the routes, with the button that hides them", await until(`view === "routes" && !postControl.box.hidden
+    && map.getLayoutProperty("site-posts", "visibility") === (postsShown ? "visible" : "none")`, 15));
+  const shown = await js(`postSwitch.getAttribute("aria-pressed")`);
+  await clickOn(`document.querySelector("button.post-switch")`);
+  check("the sign post button hides the sign posts, and says so", await until(`map.getLayoutProperty("site-posts", "visibility") === "none" && postSwitch.getAttribute("aria-pressed") === "false" && localStorage.getItem("stiflyt2.posts") === "off"`, 5));
+  await clickOn(`document.querySelector("button.post-switch")`);
+  check("and shows them again", await until(`map.getLayoutProperty("site-posts", "visibility") === "visible" && postSwitch.getAttribute("aria-pressed") === "true"`, 5), shown);
+  if (await js(`hasIssues()`)) {
+    await toPart("tab-issues");
+    check("the sign posts are on the map among the issues too, and not the circles of the signs", await until(`view === "issues"
+      && map.getLayoutProperty("site-posts", "visibility") === "visible" && map.getLayoutProperty("sites", "visibility") === "none"`, 15));
+    await js(`(() => { const s = found.sites.find(s => s.lon !== null && s.lon !== undefined); map.jumpTo({ center: [s.lon, s.lat], zoom: 15 }); })()`);
+    await until(`!map.isMoving() && map.loaded() && map.queryRenderedFeatures({ layers: ["site-posts"] }).length > 0`, 15);
+    const board = JSON.parse(await js(`(() => { const s = found.sites.find(s => s.lon !== null && s.lon !== undefined), p = map.project([s.lon, s.lat]), r = document.getElementById("map").getBoundingClientRect();
+      return JSON.stringify({ x: Math.round(r.left + p.x + 3), y: Math.round(r.top + p.y - 30) }); })()`));
+    await mouse("mouseMoved", board.x - 2, board.y); await mouse("mouseMoved", board.x, board.y);
+    check("pointing at the board of a sign post says what hangs there", await until(`/sign/i.test((document.querySelector(".map-tip") || {}).innerText || "")`, 5), await text(".map-tip"));
+    await click(board);
+    check("a click on the board opens the sign site", await until(`view === "signs" && open === found.sites.find(s => s.lon !== null && s.lon !== undefined).key`, 10), await text("#panel h2"));
+    await js(`visit({ site: null })`);
+    await toPart("lens-routes");
+    await until(`view === "routes"`, 10);
+  }
+}
 
 // Tracks (the feature `tracks`): a GPX file added in the page along a route, cleaned of a jump, opened, a part of it cut out
 // on the map and put back, and taken away.

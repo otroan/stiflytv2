@@ -31,9 +31,18 @@ It shows what there is and changes nothing about a route; the
   route editor" (`/ruter?yours=<id>`). A discontinued route says so first,
   with since when and why, and is drawn grey and dotted.
 - **Signs** are a part to choose: the tab "Signs", the line about signs in
-  the area's numbers, or a click on one of the small points on the map,
-  which are the sign sites. The order's basket is there only among the
-  signs.
+  the area's numbers, or a click on a sign post on the map. The order's
+  basket is there only among the signs.
+- **Sign posts on the map**: among the routes, the issues, the reports and
+  the photos every sign site is a small post with a board, standing on its
+  spot and over the photos taken there and the issues reported there; the
+  board has the colour of what goes on at the site (on the order, waiting
+  to be put up, no signs), as the circles among the signs have. Pointing at
+  one says its name and what hangs there; a click on its board opens the
+  site among the signs. A button among the map's own hides and shows them,
+  as the photos' does, and the choice is remembered. An issue reported
+  within 60 m of a sign site names the site, with what hangs there and a
+  way in to it.
 
 The address says where one is, so a view can be linked to and the browser's
 back goes back: `/?area=bre`, `&route=bre8`, `&view=signs`, `&site=…`. With

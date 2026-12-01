@@ -249,6 +249,8 @@ ol.covers li { margin-bottom: 6px; }
 .photo-drop.over { border-color: #3949ab; background: #eef0fb; }
 .maplibregl-ctrl button.photo-switch { color: var(--muted); }
 .maplibregl-ctrl button.photo-switch[aria-pressed=true] { color: #fff; background: #3949ab; }
+.maplibregl-ctrl button.post-switch { color: var(--muted); }
+.maplibregl-ctrl button.post-switch[aria-pressed=true] { color: #fff; background: var(--sign); }
 @media (max-width: 760px) {
   body { flex-direction: column-reverse; }
   #side { width: 100%; max-height: 52vh; border-right: 0; border-top: 1px solid var(--line); }

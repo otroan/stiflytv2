@@ -66,8 +66,6 @@ const map = new maplibregl.Map({
       { id: "ray-text", type: "symbol", source: "rays", minzoom: 15,
         layout: { "symbol-placement": "line-center", "text-field": ["get", "text"], "text-font": ["Open Sans Semibold"], "text-size": 12, "text-offset": [0, -0.9], "text-allow-overlap": true },
         paint: { "text-halo-color": "#fff", "text-halo-width": 2 } },
-      { id: "sites-small", type: "circle", source: "sites", minzoom: 10, layout: { visibility: "none" },
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 15, 5], "circle-color": "#fff", "circle-stroke-color": css("--sign"), "circle-stroke-width": 1.5 } },
       { id: "sites", type: "circle", source: "sites",
         paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 4, 14, 8],
                  // What is going on at a site: signs on the order, signs ordered and not up yet, or no signs there at all.
@@ -103,13 +101,55 @@ let styled = false;
 const waiting_for_style = [];
 map.once("load", () => { styled = true; for (const draw of waiting_for_style.splice(0)) draw(); });
 const whenLoaded = draw => { if (styled) draw(); else waiting_for_style.push(draw); };
+// A sign post, among the routes and what one looks at them through: a post with a board, standing on its spot and
+// tall enough to show over the photos taken there and the issues reported there. Drawn here, as the map has no
+// such sign. The board is coloured by what goes on at the site, as the circles among the signs are.
+const POST_BOARDS = { "": "#fff", order: "#e65100", waiting: "#00796b", none: "#b9c1c7" };
+function postImage(fill) {
+  const k = document.createElement("canvas"), g = k.getContext("2d");
+  k.width = 64; k.height = 80;
+  const board = () => { g.beginPath(); g.moveTo(20, 7); g.lineTo(47, 7); g.lineTo(59, 18); g.lineTo(47, 29); g.lineTo(20, 29); g.closePath(); };
+  const post = from => { g.beginPath(); g.moveTo(32, from); g.lineTo(32, 75); g.stroke(); };
+  g.lineJoin = "round"; g.lineCap = "round";
+  g.strokeStyle = "#fff"; g.lineWidth = 10; post(20);              // a white edge, to stand out from the lines of the map
+  g.lineWidth = 8; board(); g.stroke();
+  g.strokeStyle = css("--ink"); g.lineWidth = 5; post(26);
+  g.fillStyle = fill; g.strokeStyle = css("--sign"); g.lineWidth = 3.5; board(); g.fill(); g.stroke();
+  return g.getImageData(0, 0, k.width, k.height);
+}
+const POST_SIZES = [10, 0.6, 13, 0.85, 15, 1];       // zoom, size: the post grows as one comes nearer
+// The sign post whose board the pointer is on, if any. The board stands over whatever else is at the spot (photos,
+// an issue), so there it is the post that is meant; at its foot it is those, as they lie on the spot itself.
+function postBoardAt(point) {
+  if (!map.getLayer("site-posts") || map.getLayoutProperty("site-posts", "visibility") !== "visible") return null;
+  const z = map.getZoom(), [z0, s0, z1, s1, z2, s2] = POST_SIZES;
+  const size = z <= z0 ? s0 : z <= z1 ? s0 + (z - z0) / (z1 - z0) * (s1 - s0) : z <= z2 ? s1 + (z - z1) / (z2 - z1) * (s2 - s1) : s2;
+  for (const f of map.queryRenderedFeatures(point, { layers: ["site-posts"] })) {
+    const foot = map.project(f.geometry.coordinates), dx = (point.x - foot.x) / size, dy = (point.y - foot.y) / size;
+    if (dx >= -8 && dx <= 15 && dy >= -39 && dy <= -23) return f;
+  }
+  return null;
+}
+whenLoaded(() => {
+  for (const [state, fill] of Object.entries(POST_BOARDS)) map.addImage(`signpost-${state}`, postImage(fill), { pixelRatio: 2 });
+  map.addLayer({ id: "site-posts", type: "symbol", source: "sites", minzoom: 10,
+    layout: { visibility: "none", "icon-image": ["concat", "signpost-", ["get", "state"]], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
+              "icon-size": ["interpolate", ["linear"], ["zoom"], ...POST_SIZES],
+              "text-field": ["step", ["zoom"], "", 11, ["get", "name"]], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.3], "text-optional": true },
+    paint: { "text-color": css("--ink"), "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+});
 function drawMap() {
   whenLoaded(() => {
-    // Among the routes the sign sites are small points to click; among the signs they say what is going on at each.
-    const among = view === "routes";
+    // Among the routes, the issues, the reports and the photos the sign sites are sign posts to click, which a
+    // button among the map's own hides and shows; among the signs they say what is going on at each.
+    const among = POSTS_AMONG.includes(view), posts = among && Boolean(area && found);
     map.setLayoutProperty("sites", "visibility", among ? "none" : "visible");
     map.setLayoutProperty("site-names", "visibility", among ? "none" : "visible");
-    map.setLayoutProperty("sites-small", "visibility", among ? "visible" : "none");
+    map.setLayoutProperty("site-posts", "visibility", posts && postsShown ? "visible" : "none");
+    postControl.box.hidden = !posts;
+    postSwitch.setAttribute("aria-pressed", String(postsShown));
+    postSwitch.title = postsShown ? "Hide the sign posts on the map" : "Show the sign posts on the map";
+    postSwitch.setAttribute("aria-label", postSwitch.title);
     // The routes of the area stand out; those of other areas are there to be seen past.
     const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.8, 0.25] : 0.75;
     for (const id of ["routes", "routes-ice"]) map.setPaintProperty(id, "line-opacity", others);
@@ -181,8 +221,9 @@ map.on("click", e => {
   const box = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
   // Among the tracks a click on one opens it.
   if (view === "tracks") { const t = map.getLayer("tracks") && map.queryRenderedFeatures(box, { layers: ["tracks"] })[0]; if (t && t.properties.id !== trackOpen) openTrack(t.properties.id); return; }
-  // Among the signs a site comes before the photos taken by it: they are there to be looked at beside it.
-  const site = view === "signs" && map.queryRenderedFeatures(box, { layers: ["sites"] })[0];
+  // Among the signs a site comes before the photos taken by it: they are there to be looked at beside it. So does
+  // the board of a sign post elsewhere, which stands over them.
+  const site = view === "signs" ? map.queryRenderedFeatures(box, { layers: ["sites"] })[0] : postBoardAt(e.point);
   if (site) { openSite(site.properties.key); return; }
   const shown = map.getLayoutProperty("photos", "visibility") === "visible";
   const group = shown && map.queryRenderedFeatures(box, { layers: ["photo-groups"] })[0];
@@ -191,7 +232,7 @@ map.on("click", e => {
   if (shot) { openPhoto(shot.properties.id); return; }
   const issue = map.getLayoutProperty("entries", "visibility") === "visible" && map.queryRenderedFeatures(box, { layers: ["entries", "entry-lines"] })[0];
   if (issue) { openEntry(issue.properties.id); return; }
-  const hit = map.queryRenderedFeatures(box, { layers: [view === "signs" ? "sites" : "sites-small"] })[0];
+  const hit = map.queryRenderedFeatures(box, { layers: [view === "signs" ? "sites" : "site-posts"] })[0];
   if (hit) { openSite(hit.properties.key); return; }
   if (!routesOpen()) return;
   // Among the routes, the reports and the issues a click on one opens it there; where several run together, it asks which.
@@ -214,8 +255,10 @@ function showTip(e) {
   const visible = id => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none";
   const hit = layers => { const on = layers.filter(visible); return on.length ? map.queryRenderedFeatures(box, { layers: on })[0] : null; };
   let key = "", body = null;
-  const group = hit(["photo-groups"]), shot = !group && hit(["photos"]), issue = !group && !shot && hit(["entries", "entry-lines"]);
-  const stop = !group && !shot && !issue && hit(["track-stops"]), track = !group && !shot && !issue && !stop && hit(["tracks"]);
+  const board = postBoardAt(e.point), under = board ? () => null : hit;
+  const group = under(["photo-groups"]), shot = !group && under(["photos"]), issue = !group && !shot && under(["entries", "entry-lines"]);
+  const stop = !group && !shot && !issue && under(["track-stops"]), track = !group && !shot && !issue && !stop && under(["tracks"]);
+  const post = board || (!group && !shot && !issue && !stop && !track && hit(["site-posts"]));
   if (group) {
     key = `g${group.properties.cluster_id}`;
     body = () => el("div", {}, el("strong", {}, `${group.properties.point_count} photos`), el("div", { class: "sub" }, "Click to come nearer"));
@@ -231,6 +274,11 @@ function showTip(e) {
     const t = (tracksAll || []).find(x => x.id === track.properties.id);
     key = `t${track.properties.id}`;
     body = () => el("div", {}, el("strong", {}, track.properties.name), t ? el("div", { class: "sub" }, [walkedOn(t), t.length_m !== null ? km(t.length_m / 1000) : null, `added by ${t.made_by}`].filter(Boolean).join(", ")) : "");
+  } else if (post) {
+    const s = found && found.sites.find(x => x.key === post.properties.key);
+    key = `post${post.properties.key}`;
+    body = () => s ? el("div", {}, el("strong", {}, siteLabel(s)), el("div", { class: "sub" }, signsSaid(s)), el("div", { class: "sub" }, "Click to open the sign site"))
+      : el("div", {}, "A sign site");
   } else if (issue) {
     const x = (entries || []).find(y => y.id === issue.properties.id);
     key = `e${issue.properties.id}`;
@@ -284,7 +332,7 @@ map.on("mousemove", e => {
                   ...(view === "tracks" && map.getLayer("tracks") && !placing ? ["tracks"] : [])];
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
-  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "sites-small", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"
+  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"
     : owners ? (map.queryRenderedFeatures(e.point, { layers: ["parcels-fill"] }).length ? "pointer" : "crosshair") : view === "planner" ? (planDrag ? "grabbing" : map.getLayer("plan") && map.queryRenderedFeatures(e.point, { layers: ["plan", "plan-dashed"] }).length ? "grab" : "crosshair") : "";
   const ray = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ["rays"] })[0];
   point(ray ? ray.properties.post : null, ray ? ray.properties.bearing : null);

@@ -171,6 +171,8 @@ function renderEntry(told) {
     : (statesOf(e)[e.state] || e.state);
   const fact = (name, ...said) => [el("dt", {}, name), el("dd", {}, ...said)];
   const history = (entryShown && entryShown.told && entryShown.told.history) || [];
+  // The sign site it is by, if any: what hangs there, and a way in to it.
+  const post = e.about === "spot" && typeof siteBy === "function" ? siteBy(e.lon, e.lat) : null;
   panel.replaceChildren(back,
     el("h2", {}, kindTag(e), e.notice ? ` ${e.active ? "In force" : e.lapsed ? "Lapsed" : e.open ? "Not yet in force" : "Lifted"}` : ""),
     told,
@@ -180,6 +182,8 @@ function renderEntry(told) {
       ...fact(where, e.route ? el("button", { class: "link", onclick: () => showRoute(e.route.code) }, e.route.code) : "no route in use",
         e.about === "part" ? ` ${partsSaid(e.parts)} (${metresIn(e.parts).toLocaleString("en")} m)` : e.about === "spot" && e.at_m !== null ? ` at ${kmOf(e.at_m)} km` : "",
         others.length ? el("div", { class: "sub" }, `Also on ${others.map(r => r.code).join(", ")}`) : ""),
+      ...(post ? fact("Sign site", el("button", { class: "link", title: "Open the sign site", onclick: () => openSite(post.key) }, siteLabel(post)),
+        el("div", { class: "sub" }, signsSaid(post))) : []),
       ...(e.notice ? fact("When", span(e)) : []),
       ...fact("State", states),
       ...fact("Reported", `${whenSaid(e.made_at)} by ${e.made_by}`),

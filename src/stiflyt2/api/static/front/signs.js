@@ -13,6 +13,34 @@ const walkerMark = () => svg("svg", { width: 22, height: 22, viewBox: "0 0 22 22
   svg("path", { d: "M11.5 8.2l-3 2.6v3.2M11.5 8.2l.6 4.8 2.6 2v3.6M12 13l-2.2 2.4-1.6 3.2M12 9.6l3.4 1.6", fill: "none", stroke: css("--green"), "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
 // A site with no name is told by its routes, and by what it lies near, where something near has a name.
 const siteLabel = s => s.name || `${s.free ? "On" : "Junction of"} ${s.routes.join(", ")}${s.near ? `, by ${s.near.name}` : ""}`;
+// The sign posts on the map among the routes, the issues, the reports and the photos: switched off and on by a
+// button among the map's own, as the photos are; the choice is remembered.
+const POSTS_AMONG = ["routes", "issues", "reports", "photos"];
+let postsShown = localStorage.getItem("stiflyt2.posts") !== "off";
+const postSwitch = el("button", { type: "button", class: "post-switch", onclick: () => {
+  postsShown = !postsShown;
+  localStorage.setItem("stiflyt2.posts", postsShown ? "on" : "off");
+  drawMap();
+} }, svg("svg", { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true", style: "display:block;margin:auto" },
+  svg("path", { d: "M7 16V3", fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round" }),
+  svg("path", { d: "M3.5 3.5h8.2l3 2.7-3 2.7H3.5z", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" })));
+const postControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, postSwitch); return this.box; }, onRemove() { this.box.remove(); } };
+map.addControl(postControl, "top-right");
+// What hangs at a site, in a line: for the map's tip and for an issue reported by it.
+function signsSaid(s, most = 5) {
+  if (s.no_signs) return "No signs here";
+  const hang = s.posts.filter(p => !p.taken_out).flatMap(p => p.signs.filter(g => !g.taken_out));
+  if (!hang.length) return "No signs";
+  const told = hang.slice(0, most).map(g => `${g.text || "a place with no name"}${g.km !== null && g.km !== undefined ? ` ${g.km} km` : ""}`).join(", ");
+  return `${hang.length} ${hang.length === 1 ? "sign" : "signs"}: ${told}${hang.length > most ? `, and ${hang.length - most} more` : ""}`;
+}
+// The sign site nearest a spot, when one is this near: what an issue at the spot is most likely about.
+function siteBy(lon, lat, within = 60) {
+  if (!found || lon === null || lon === undefined) return null;
+  const k = Math.cos(lat * Math.PI / 180), off = s => Math.hypot((s.lon - lon) * 111320 * k, (s.lat - lat) * 110540);
+  const near = found.sites.map(s => [off(s), s]).filter(([m]) => m <= within).sort((a, b) => a[0] - b[0])[0];
+  return near ? near[1] : null;
+}
 
 // Every sign there is to choose among: the signs on the posts, and the name signs on top of them.
 const every = () => !found ? [] : found.sites.flatMap(s => s.posts.filter(p => !p.taken_out).flatMap(p => [...(p.name_sign ? [{ ...p.name_sign, site: s }] : []), ...p.signs.filter(g => !g.taken_out).map(g => ({ ...g, site: s }))]));
