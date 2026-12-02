@@ -273,6 +273,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [seasons](docs/reference/seasons.md) ·
 [working together](docs/reference/working-together.md) ·
 [an assistant](docs/reference/assistant.md) ·
+[Norwegian glossary](docs/reference/norwegian-glossary.md) ·
 [development and setup](docs/reference/development.md)
 
 **Decisions**:
@@ -286,7 +287,9 @@ routes, and crossings over water ·
 how operations hangs on the routes ·
 [ADR-005](docs/architecture/ADR-005-features-roles-and-flags.md) features,
 roles and flags ·
-[ADR-006](docs/architecture/ADR-006-seasons.md) seasons
+[ADR-006](docs/architecture/ADR-006-seasons.md) seasons ·
+[ADR-007](docs/architecture/ADR-007-sign-in-for-assistants.md) sign-in for an
+assistant
 
 **Architecture and plans**: [schema](docs/architecture/schema.md) ·
 [REST contract](docs/architecture/api.md) ·

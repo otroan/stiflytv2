@@ -139,6 +139,38 @@ The second nightly copy (`tool.dump`: access, feedback and all of `ops`) is
 put back with `stiflyt2 overlay restore` since 2026-11-23, as the overlay's
 copy is. Not in any copy until a bucket is set up: the photo files (step 3).
 
+## The pages in Norwegian (asked 2026-12-02)
+
+The route responsible asked what it takes to have the pages in Norwegian, with
+a choice between English and Norwegian. Counted that day: about 2 000 pieces
+of text in the pages (11 600 words; half of them in the route editor, 735
+with values put in), 375 refusals and failures the server says in words, the
+guide (1 060 words), the route card and the pages for signing an assistant
+in. The field sheet, the sign order and the arrows are Norwegian already.
+
+The way chosen: English stays the text in the code, and Norwegian is one
+table of translations with the English text as the key. A text with no
+translation is shown in English, so it can come part by part; the tests and
+the walk-through go on in English; what lacks a translation can be listed by
+a script; another language is another table. The choice stands in the red
+band, starts as the browser's language, and is remembered.
+
+In this order, each started on the route responsible's word:
+
+1. **The words**: [a glossary](reference/norwegian-glossary.md), one
+   Norwegian word for each thing, gone through by the route responsible
+   before anything is translated. *Proposed 2026-12-02; waiting to be gone
+   through.*
+2. The mechanism (looking a text up, plurals, numbers and dates, the
+   choice, the language told to the server), and the front page.
+3. The route editor.
+4. What the server says, the route card, the guide.
+
+About 80 places put a sentence together from English pieces ("3 photos",
+"Junction of … by …") and have to become whole sentences with places for
+the values. Norwegian words are longer: the row of lenses and the red band
+are to be looked at for wrapping.
+
 ## Shutting v1 down (planned 2026-11-30)
 
 The route responsible wants v1 stopped and its address sent on to v2. This
