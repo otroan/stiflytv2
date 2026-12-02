@@ -91,7 +91,7 @@ hanging on the routes themselves.
 - **Search** for a route by its code, its name or a place it passes, an area,
   or any place in Norway.
 - **In English or Norwegian**, chosen in the band at the top: the front page
-  and all its parts so far.
+  with all its parts and the route editor so far.
 
 [More: the front page](docs/reference/front-page.md),
 [the route card](docs/reference/route-card.md).

@@ -9,6 +9,11 @@ search for places and routes, routes per area, and for a selected route how
 much of it lies within 20 m of a mapped path, the heritage sites within 50 m
 and the parcels it crosses. Click the map to see what is there.
 
+The page is in English or Norwegian as the front page is, by the same choice:
+"EN" and "NO" in the red band ([the front page](front-page.md), "English or
+Norwegian"). What the server words itself is in English in both: what a
+change was, the findings of an area, the corrections for Kartverket.
+
 The search at the top finds your own routes first, by their code or part
 of their name, whatever their state (in use, discontinued, not published) and
 their season: a route laid out here is in no list of Turrutebasen's. A hit of

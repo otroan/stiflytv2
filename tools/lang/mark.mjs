@@ -7,6 +7,7 @@
 //   NODE_PATH=/tmp/lang/node_modules node tools/lang/mark.mjs report src/stiflyt2/api/static/front/*.js
 //   NODE_PATH=/tmp/lang/node_modules node tools/lang/mark.mjs apply  src/stiflyt2/api/static/front/x.js
 //
+// A word that is two in Norwegian is marked by hand, with which it is: txAs("Done", "a route").
 // `report` lists what would be marked (W), what reads like text and is left alone (-, with why), the counted
 // nouns (N) and small lowercase words that may be read by a person (?): look through the last two lists by hand.
 // A small word that is to be marked is named in WORDS, as file:line:text with | between them. What is marked
@@ -27,7 +28,7 @@ const LEAVE = new Set(["getElementById", "querySelector", "querySelectorAll", "c
   "getLayoutProperty", "setFilter", "queryRenderedFeatures", "querySourceFeatures", "includes", "startsWith", "endsWith", "indexOf", "split", "replace",
   "replaceAll", "test", "match", "RegExp", "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "Event", "CustomEvent", "dispatchEvent", "setProperty",
   "getPropertyValue", "css", "log", "warn", "error", "partShown", "toPart", "padStart", "padEnd", "localeCompare", "set", "has", "delete", "on", "once", "off",
-  "getContext", "matchMedia", "tx", "txOf", "many", "File", "Blob", "open", "append", "setRequestHeader", "pushState", "replaceState", "postMessage", "insertAdjacentHTML",
+  "getContext", "matchMedia", "tx", "txOf", "txAs", "many", "File", "Blob", "open", "append", "setRequestHeader", "pushState", "replaceState", "postMessage", "insertAdjacentHTML",
   "setData", "project", "easeTo", "jumpTo", "fitBounds", "Popup", "Marker", "ScaleControl", "NavigationControl", "hasIssues", "visit"]);
 const LEAVE_KEYS = new Set(["class", "id", "type", "href", "src", "style", "role", "name", "value", "method", "source", "source-layer", "for", "rel", "target",
   "accept", "viewBox", "d", "fill", "stroke", "layout", "paint", "filter", "kind", "view", "mode", "state", "season", "format", "month", "day", "year", "hour",
@@ -76,7 +77,7 @@ function decide(node, ancestors, key) {
   for (let j = ancestors.length - 2; j >= 0; j--) {
     const a = ancestors[j];
     if (a.type === "Property" && ["layout", "paint", "filter", "style"].includes(keyOf(a))) return ["skip", `within ${keyOf(a)}`];
-    if (a.type === "CallExpression" && LEAVE.has(nameOf(a.callee)) && ["tx", "txOf", "many"].includes(nameOf(a.callee))) return ["skip", "translated already"];
+    if (a.type === "CallExpression" && LEAVE.has(nameOf(a.callee)) && ["tx", "txOf", "txAs", "many"].includes(nameOf(a.callee))) return ["skip", "translated already"];
   }
   while (i >= 0 && through(ancestors[i])) { child = ancestors[i]; i--; }
   const owner = ancestors[i];

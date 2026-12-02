@@ -168,13 +168,27 @@ In this order, each started on the route responsible's word:
    930 texts in the table, every part of the front page gone through in
    Norwegian with nothing missing.
 3. The route editor: about 1 000 texts in one file, marked and translated
-   the same way.
+   the same way. *Built 2026-12-02* ([reference](reference/route-editor.md),
+   "The page"): 962 places marked in its script, 834 different texts, 792
+   new to the table (1 722 in all); the start, an area, a route with its
+   forms, a place and the table of areas gone through in Norwegian with
+   nothing missing. Some
+   35 sentences that were put together from English pieces are whole now.
+   One word that is two in Norwegian ("Done": a route gone through is
+   "ferdig", an issue dealt with is "gjort") says which it is (`txAs`).
 4. What the server says: the 375 refusals and failures (the language told
    to the server with each request), the steps of a trip for work, why
    something about a sign is adrift; the route card, the guide, the pages
-   for signing an assistant in. The words for what a change was (the line
-   that offers to undo it) are translated in the page already, as the
-   server has them in a list.
+   for signing an assistant in. The words for what a change to a sign, an
+   issue, a photo, a track or a report was (the line that offers to undo it)
+   are translated in the page already, as the server has them in a list.
+   In the route editor this is what still shows in English, and it shows
+   often: what a change to a route was ("an end of bre52v moved", in the
+   Undo button, the unsaved line and the list of latest changes), the
+   findings and the odd things of an area, each correction for Kartverket,
+   and why a route was withdrawn. They are sentences the server makes with
+   codes and lengths in them, so they are for this step and not for a list
+   in the page.
 
 About 80 places put a sentence together from English pieces ("3 photos",
 "Junction of … by …") and have to become whole sentences with places for

@@ -1,6 +1,6 @@
 """The pages in Norwegian: every text the scripts mark for translation is in the table, and the table has nothing else.
 
-English is the text in the code (`tx("…")`, tx`…${x}…`, `many(n, "one", "more")`), and `static/lang/nb.js` is what
+English is the text in the code (`tx("…")`, tx`…${x}…`, `many(n, "one", "more")`, `txAs("word", "which")`), and `static/lang/nb.js` is what
 each is in Norwegian. A text that is not in the table is shown in English, so nothing breaks when one is missing:
 this is what tells that one is.
 """
@@ -13,7 +13,7 @@ from stiflyt2.ops import undo
 
 STATIC = Path(__file__).resolve().parents[1] / "src/stiflyt2/api/static"
 SCRIPTS = [STATIC / "common.js", STATIC / "basemap.js", STATIC / "profile.js", *sorted((STATIC / "front").glob("*.js"))]
-PAGES = [STATIC / "drift.html"]
+PAGES = [STATIC / "drift.html", STATIC / "index.html"]
 # Words that come from the server and are shown as they are (`txOf`), and the two forms of nouns that the code
 # keeps in a list of its own and counts with `many`.
 FROM_THE_SERVER = {"over water", "over ice", "text", "colour", "direction", "distance", "post", "taken_out", "a change",
@@ -103,6 +103,9 @@ class Script:
                     continue
                 if name == "tx" and s[after:after + 1] == "(" and s[after + 1:after + 2] in ("\"", "'") and s[i - 1:i] != ".":
                     self.texts.append(self.string(after + 1)[0])
+                if name == "txAs" and s[after:after + 2] == "(\"":
+                    text, comma = self.string(after + 1)
+                    self.texts.append(f"{text} [{self.string(s.index(chr(34), comma))[0]}]")
                 if name == "many" and s[after:after + 1] == "(":
                     close = Script(s).code(after + 1, until=")") - 1
                     pair = re.search(r",\s*\"([^\"]+)\",\s*\"([^\"]+)\"\s*$", s[after + 1:close])
@@ -116,10 +119,16 @@ class Script:
         return i
 
 
+def scripts() -> list[str]:
+    """The scripts of the pages: the files, and what a page has written into itself (the route editor's)."""
+    within = [m.group(1) for page in PAGES for m in re.finditer(r"<script>(.*?)</script>", page.read_text(), flags=re.DOTALL)]
+    return [file.read_text() for file in SCRIPTS] + within
+
+
 def marked() -> tuple[set[str], set[str]]:
     texts, nouns = set(), set()
-    for file in SCRIPTS:
-        script = Script(file.read_text())
+    for source in scripts():
+        script = Script(source)
         script.code()
         texts |= {t.strip() for t in script.texts if re.search(r"[^\W\d_]", re.sub(r"\{\d+\}", "", t))}
         nouns |= set(script.nouns)
@@ -141,16 +150,16 @@ def of_the_page() -> set[str]:
 def test_the_reading_of_a_script_finds_its_texts():
     script = Script(r'''const a = tx("Cancel"), b = tx`${n} of ${m} done…`, c = x / 2, d = /`"/.test(y); // tx("not this")
         el("b", { title: tx('It\'s here') }, tx`Day ${d.day}: ${d.hut.name || tx("a hut")}`, many(list.filter(p => p.id).length, "photo", "photos"));
-        const t = `plain ${tx(" or ")} text`; obj.tx("nor this"); /* tx("nor that") */''')
+        const t = `plain ${tx(" or ")} text`; obj.tx("nor this"); /* tx("nor that") */ el("b", {}, txAs("Done", "a route"));''')
     script.code()
-    assert script.texts == ["Cancel", "{0} of {1} done…", "It's here", "a hut", "Day {0}: {1}", " or "]
+    assert script.texts == ["Cancel", "{0} of {1} done…", "It's here", "a hut", "Day {0}: {1}", " or ", "Done [a route]"]
     assert script.nouns == ["photo|photos"]
 
 
 def test_every_text_marked_in_the_pages_is_in_the_norwegian_table():
     texts, nouns = marked()
     have = table()
-    assert len(texts) > 800 and len(nouns) > 10        # the reading has not gone blind
+    assert len(texts) > 1500 and len(nouns) > 15       # the reading has not gone blind
     missing = sorted((texts | nouns | COUNTED_ELSEWHERE | of_the_page() | FROM_THE_SERVER) - set(have))
     assert not missing, f"not in static/lang/nb.js: {missing[:20]}"
 

@@ -48,21 +48,22 @@ A further part of operations gets a file of its own under `front/`.
 (bokmål) is looked up by it in one table, `lang/nb.js`
 ([glossary](norwegian-glossary.md)). A text that a person reads is marked
 where it stands, and what the table lacks is shown in English, so a page can
-come into Norwegian part by part: the front page has, the route editor and
-what the server says have not yet. The three ways of marking, all in
-`common.js`:
+come into Norwegian part by part: the front page and the route editor have,
+what the server says has not yet. The ways of marking, all in `common.js`:
 
 | In the code | In the table | For |
 |---|---|---|
 | `tx("Cancel")`, ``tx`${n} of ${m} done` `` | `"Cancel"`, `"{0} of {1} done"` | a text of the page; what is put in is kept apart from the words |
 | `many(n, "photo", "photos")` | `"photo|photos": "bilde|bilder"` | a number of things, with the noun in the right form |
 | `txOf(word)` | the word itself | a word that came from the server (a kind, a phrase from a list of its own) |
+| `txAs("Done", "a route")` | `"Done [a route]": "Ferdig"` | a word that is two in Norwegian: which one is meant (beside `"Done": "Gjort"`, an issue dealt with) |
 
 A sentence is marked whole, with places for its values, and not put together
 from pieces that only make sense in English. Numbers and days are written
 with `NUMBERS` and `DATES` (`n.toLocaleString(NUMBERS)`). What a person has
 written (a route's name, an issue, what a sign says) is not translated.
-`tests/test_lang.py` reads the scripts and fails when a marked text is not in
+`tests/test_lang.py` reads the scripts (and the one the route editor has in its
+page) and fails when a marked text is not in
 the table, or the table has one that is used nowhere; the walk below chooses
 Norwegian in the band and fails when the pages asked for a text the table
 lacks (`untranslated`). The choice is the browser's language to begin with
@@ -70,7 +71,12 @@ and is kept in the browser (`stiflyt2.lang`).
 
 A whole script is marked with `tools/lang/mark.mjs`, which reads it by its
 syntax and leaves alone what is not for a person (how to run it is at its
-top); `tools/lang/keys.mjs` lists what is then to be translated.
+top); `tools/lang/keys.mjs` lists what is then to be translated. The route
+editor's script is in its page: it was cut out into a file for the two, and
+put back. The marking misses a template of one small word and a value
+(`${n} pieces`), and takes an address or a class that reads like words for a
+text: both lists it prints are gone through by hand, and the page is looked at
+in Norwegian afterwards, since a text that was never marked is in no list.
 
 **A walk through both pages in a real browser**, with real clicks, is
 `tests/browser/smoke.mjs` (Node 22 and Chrome on your own machine, nothing to

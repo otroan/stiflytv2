@@ -25,6 +25,14 @@ function tx(text, ...put) {
   return key.slice(0, key.length - key.trimStart().length) + to.replace(/\{(\d+)\}/g, (_, i) => put[i]) + key.slice(key.trimEnd().length);
 }
 // A word that came from the server (what kind of issue, which role), in the language chosen if the table has it.
+// One English word that is two in Norwegian ("Done": a route gone through, an issue dealt with) says which it is: the
+// table then has "Done [a route]" beside "Done".
+function txAs(text, sense) {
+  if (!TEXTS) return text;
+  const to = TEXTS[`${text} [${sense}]`];
+  if (to === undefined) untranslated.add(`${text} [${sense}]`);
+  return to === undefined ? text : to;
+}
 const txOf = word => TEXTS && typeof word === "string" && TEXTS[word] !== undefined ? TEXTS[word] : word;
 // A number of things: "1 photo", "3 photos". The table has the two forms of a noun as one entry, "photo|photos".
 function many(n, one, more) {

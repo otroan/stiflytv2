@@ -1042,7 +1042,7 @@ if (EDIT) {
 } else console.log("    (not asked to change anything: undo, redo, dragging, places, saving, changing route and signs are not tried)");
 
 // The pages in Norwegian: chosen in the band, the front page comes anew in it, and nothing it says there is missing
-// from the table of translations. Then English again, as the browser's own language has it.
+// from the table of translations; the route editor follows. Then English again, as the browser's own language has it.
 await open("?area=" + (await js(`typeof area !== "undefined" && area ? area : ""`) || "bre"));
 if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(document.querySelector(".lang-switch"))`, 30)) {
   check("a browser set to English gets the pages in English", await js(`document.documentElement.lang === "en" && TEXTS === null && document.getElementById("tab-routes").textContent === "Routes"`));
@@ -1058,6 +1058,20 @@ if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(documen
   await sleep(700);
   check("nothing the pages say in Norwegian is missing from the table", await js(`untranslated.size === 0`), await js(`[...untranslated].slice(0, 6).join(" | ")`));
   check("a number and a day are written the Norwegian way", await js(`(1234.5).toLocaleString(NUMBERS).replace(/\\s/g, " ") === "1 234,5" && DATES === "nb-NO"`));
+  // The route editor follows the same choice: its own texts, those of an area's list and of the route it opens.
+  const back = await js("location.search");
+  await open(`ruter?yours=${yours}`);
+  check("the route editor comes in Norwegian too, with one of your routes open", await until(`typeof TEXTS !== "undefined" && Boolean(TEXTS) && document.documentElement.lang === "nb"
+    && document.querySelector("header .where").textContent === "Ruteeditor" && [...document.querySelectorAll("#selected dt")].some(d => d.textContent === "Til fots")`, 30), (await text("#selected")).slice(0, 80));
+  check("the choice of language is in the editor's band too", await js(`(() => { const s = document.querySelector("header .lang-switch");
+    return Boolean(s) && s.checkVisibility() && s.querySelector('button[lang="nb"]').getAttribute("aria-pressed") === "true"; })()`));
+  await js(`(() => { const a = [...areaSelect.options].map(o => o.value).find(Boolean); if (a) { areaSelect.value = a; areaSelect.dispatchEvent(new Event("change")); } })()`);
+  await until(`document.querySelectorAll("#routelist li.hit").length > 0`, 40);
+  await js(`for (const d of document.querySelectorAll("#legend, #foot, #selected details, #arearoutes details")) d.open = true`);
+  await sleep(2500);
+  check("and nothing the editor says in Norwegian is missing from the table", await js(`untranslated.size === 0`), await js(`[...untranslated].slice(0, 6).join(" | ")`));
+  await open(back || "?");
+  await until(`typeof over !== "undefined" && Boolean(over) && Boolean(document.querySelector(".lang-switch"))`, 30);
   await clickOn(`document.querySelector('.lang-switch button[lang="en"]')`);
   check("and English is chosen again", await until(`typeof TEXTS !== "undefined" && TEXTS === null && document.documentElement.lang === "en" && document.getElementById("tab-routes").textContent === "Routes"`, 30));
 }

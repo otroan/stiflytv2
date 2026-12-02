@@ -19,6 +19,7 @@ for (const f of files) {
     CallExpression(n) {
       const name = n.callee.type === "Identifier" ? n.callee.name : null;
       if (name === "tx" && n.arguments[0] && n.arguments[0].type === "Literal") add(String(n.arguments[0].value));
+      if (name === "txAs" && n.arguments.length === 2 && n.arguments.every(a => a.type === "Literal")) add(`${n.arguments[0].value} [${n.arguments[1].value}]`);
       if (name === "many" && n.arguments.length === 3 && n.arguments[1].type === "Literal") add(`${n.arguments[1].value}|${n.arguments[2].value}`);
     },
     TaggedTemplateExpression(n) { if (n.tag.type === "Identifier" && n.tag.name === "tx") add(n.quasi.quasis.map((q, i) => (i ? `{${i - 1}}` : "") + q.value.cooked).join("")); },
