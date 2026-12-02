@@ -38,55 +38,56 @@ import json
 from psycopg.rows import dict_row
 
 from stiflyt2.domain.places import Conflict, current_changeset
+from stiflyt2.say import later, many, speaking, tx
 
 # How an action is described, by the kinds of event it left.
 _WHAT = {
-    "route.made": "{code} made yours",
-    "route.retired": "{code} withdrawn",
-    "route.reviewed": "{code} said to be done",
-    "route.discontinued": "{code} said to be discontinued",
-    "route.unpublished": "{code} said not to be published",
-    "route.published": "{code} published after all",
-    "route.taken_up_again": "{code} said to be in use again",
-    "route.reopened": "{code} said not to be done",
-    "route.leg_removed": "a stretch taken out of {code}",
-    "route.stretch_added": "{code} carried on along a stretch",
-    "route.piece_added": "a part added to {code}",
-    "route.joined_into": "{code} taken into another route",
-    "route.crossing_added": "two ends of {code} joined",
-    "route.laid_out_again": "{code} laid out again",
-    "route.end_moved": "an end of {code} moved",
-    "route.sent_via": "{code} sent another way",
-    "route.code_changed": "the code of {code} changed",
-    "route.renamed": "{code} renamed",
-    "route.described": "the description of {code} changed",
-    "route.on_utno": "the page of {code} on UT.no noted",
-    "route.maintainers_changed": "who maintains {code} changed",
-    "route.grading_changed": "the grading of {code} changed",
-    "route.stretch_maintainers": "who maintains a stretch of {code} changed",
-    "edge.bent": "a line pulled",
-    "edge.snapped": "a stretch laid on a path or road",
-    "edge.laid_on_track": "a stretch laid on a GPX track",
-    "route.laid_beside": "{code} laid on the paths and roads beside it",
-    "edge.laid_beside": "a stretch laid on the path or road beside it",
-    "edge.redrawn": "a stretch drawn by hand",
-    "edge.restored": "a stretch given its earlier line",
-    "edge.split": "a stretch divided",
-    "edge.changed": "what a stretch is changed",
-    "edge.taken_away": "a stretch no route uses taken away",
-    "node.moved": "a junction moved",
-    "node.merged": "two junctions joined",
-    "place.merged": "two places made one",
-    "place.merged_into": "two places made one",
-    "place.adopted": "{name} made a place",
-    "place.retired": "a place withdrawn",
-    "place.renamed": "a place renamed",
-    "place.reviewed": "a place reviewed",
-    "place.moved": "the building mark of a place moved",
-    "place.kind_changed": "the kind of a place changed",
-    "place.primary_changed": "another arrival point of a place made the primary one",
-    "place.access_point_removed": "an arrival point taken out of a place",
-    "place.access_point_added": "an arrival point added to a place",
+    "route.made": later("{code} made yours"),
+    "route.retired": later("{code} withdrawn"),
+    "route.reviewed": later("{code} said to be done"),
+    "route.discontinued": later("{code} said to be discontinued"),
+    "route.unpublished": later("{code} said not to be published"),
+    "route.published": later("{code} published after all"),
+    "route.taken_up_again": later("{code} said to be in use again"),
+    "route.reopened": later("{code} said not to be done"),
+    "route.leg_removed": later("a stretch taken out of {code}"),
+    "route.stretch_added": later("{code} carried on along a stretch"),
+    "route.piece_added": later("a part added to {code}"),
+    "route.joined_into": later("{code} taken into another route"),
+    "route.crossing_added": later("two ends of {code} joined"),
+    "route.laid_out_again": later("{code} laid out again"),
+    "route.end_moved": later("an end of {code} moved"),
+    "route.sent_via": later("{code} sent another way"),
+    "route.code_changed": later("the code of {code} changed"),
+    "route.renamed": later("{code} renamed"),
+    "route.described": later("the description of {code} changed"),
+    "route.on_utno": later("the page of {code} on UT.no noted"),
+    "route.maintainers_changed": later("who maintains {code} changed"),
+    "route.grading_changed": later("the grading of {code} changed"),
+    "route.stretch_maintainers": later("who maintains a stretch of {code} changed"),
+    "edge.bent": later("a line pulled"),
+    "edge.snapped": later("a stretch laid on a path or road"),
+    "edge.laid_on_track": later("a stretch laid on a GPX track"),
+    "route.laid_beside": later("{code} laid on the paths and roads beside it"),
+    "edge.laid_beside": later("a stretch laid on the path or road beside it"),
+    "edge.redrawn": later("a stretch drawn by hand"),
+    "edge.restored": later("a stretch given its earlier line"),
+    "edge.split": later("a stretch divided"),
+    "edge.changed": later("what a stretch is changed"),
+    "edge.taken_away": later("a stretch no route uses taken away"),
+    "node.moved": later("a junction moved"),
+    "node.merged": later("two junctions joined"),
+    "place.merged": later("two places made one"),
+    "place.merged_into": later("two places made one"),
+    "place.adopted": later("{name} made a place"),
+    "place.retired": later("a place withdrawn"),
+    "place.renamed": later("a place renamed"),
+    "place.reviewed": later("a place reviewed"),
+    "place.moved": later("the building mark of a place moved"),
+    "place.kind_changed": later("the kind of a place changed"),
+    "place.primary_changed": later("another arrival point of a place made the primary one"),
+    "place.access_point_removed": later("an arrival point taken out of a place"),
+    "place.access_point_added": later("an arrival point added to a place"),
 }
 _STATUS = ("route", "node", "edge", "place")     # tables whose added rows are marked undone
 
@@ -102,14 +103,14 @@ def _describe(conn, txid: int) -> str:
         FROM history.event e WHERE e.txid = %(t)s ORDER BY e.seq""", {"t": txid})
     told = []
     for e in events:
-        text = _WHAT.get(e["type"], e["type"].replace(".", " ").replace("_", " ")).format(
-            code=e["code"] or e["payload"].get("code") or "a route", name=e["payload"].get("name") or "a spot")
+        text = tx(_WHAT.get(e["type"], e["type"].replace(".", " ").replace("_", " ")),
+                 code=e["code"] or e["payload"].get("code") or tx("a route"), name=e["payload"].get("name") or tx("a spot"))
         if text not in told:
             told.append(text)
     if not told:
-        return "a change"
-    return told[0] if len(told) == 1 else f"{told[0]}, and {len(told) - 1} more with it" if len(
-        told) > 2 else f"{told[0]} and {told[1]}"
+        return tx("a change")
+    return told[0] if len(told) == 1 else tx("{0}, and {1} more with it", told[0], len(told) - 1) if len(
+        told) > 2 else tx("{0} and {1}", told[0], told[1])
 
 
 MAP = "viewer"      # how a change came in when nothing else is said
@@ -163,12 +164,12 @@ def undo(conn, author: str, txid: int | None = None) -> dict:
     mine = whose(author)
     latest = last(conn, mine)
     if not latest:
-        raise Conflict("there is nothing of yours to undo" if mine else "there is nothing to undo")
+        raise Conflict(tx("there is nothing of yours to undo") if mine else tx("there is nothing to undo"))
     if txid is not None and txid != latest["txid"]:
-        raise Conflict("something else has been changed since: look again at what would be undone")
+        raise Conflict(tx("something else has been changed since: look again at what would be undone"))
     if latest["in_the_way"]:
-        raise Conflict(f"{latest['in_the_way']} came after, and touches the same stretches or junctions: it would "
-                       "be lost. Take that back first, or put the route back from its own history")
+        raise Conflict(tx("{0} came after, and touches the same stretches or junctions: it would be lost. Take that "
+                         "back first, or put the route back from its own history", latest['in_the_way']))
     touched = _touched(conn, [latest["txid"]])
     _take_back(conn, author, latest["txid"], latest["what"])
     if mine:
@@ -185,6 +186,8 @@ def _image(conn, table: str, cols: list[str], where: str, params: dict):
 
 def _take_back(conn, author: str, txid: int, what: str) -> None:
     """Put the rows of one action back as they were before it."""
+    with speaking("en"):       # what is kept is in the code's language, whoever asked
+        what = _describe(conn, txid)
     latest = {"txid": txid, "what": what}
     rows = _rows(conn, """SELECT id, tbl, op, key, old FROM core.undo_log
                           WHERE txid = %(t)s AND undone_at IS NULL ORDER BY id DESC FOR UPDATE""",
@@ -278,12 +281,11 @@ def back(conn, author: str, route_id: str, txid: int) -> dict:
     """
     mine = _rows(conn, _OF_ROUTE, {"r": str(route_id)})
     if txid not in [m["txid"] for m in mine]:
-        raise Conflict("that change is not among those that can be taken back for this route: look again")
+        raise Conflict(tx("that change is not among those that can be taken back for this route: look again"))
     going = [m["txid"] for m in mine if m["txid"] >= txid]      # newest first
     late = _in_the_way(conn, going)
     if late:
-        raise Conflict(f"{_describe(conn, late)} came after, and touches the same stretches or junctions: "
-                       "take that back first")
+        raise Conflict(tx("{0} came after, and touches the same stretches or junctions: take that back first", _describe(conn, late)))
     touched = _touched(conn, going)
     told = []
     for t in going:
@@ -351,10 +353,15 @@ def save(conn, author: str) -> dict:
         return {"saved": 0}
     now = item(conn, mine)
     n = len(now["changes"])
-    title = (", ".join(r["code"] for r in now["routes"][:6]) or "Changes") + f": {n} change{'' if n == 1 else 's'}"
+    codes = ", ".join(r["code"] for r in now["routes"][:6])
+
+    def title() -> str:
+        return f"{codes or tx('Changes')}: {many(n, 'change', 'changes')}"
+    with speaking("en"):       # what is kept is in the code's language, whoever asked
+        kept = title()
     conn.execute("UPDATE core.changeset SET state = 'closed', closed_at = now(), title = %s WHERE id = %s",
-                 (title, found[0]))
-    return {"saved": n, "title": title}
+                 (kept, found[0]))
+    return {"saved": n, "title": title()}
 
 
 def discard(conn, author: str) -> dict:
@@ -362,10 +369,9 @@ def discard(conn, author: str) -> dict:
     mine = whose(author) or (str(author), "")
     now = item(conn, mine)
     if not now["changes"]:
-        raise Conflict("there is nothing that is not saved")
+        raise Conflict(tx("there is nothing that is not saved"))
     if now["in_the_way"]:
-        raise Conflict(f"{now['in_the_way']} came after, and touches the same stretches or junctions: "
-                       "it cannot be discarded as a whole")
+        raise Conflict(tx("{0} came after, and touches the same stretches or junctions: it cannot be discarded as a whole", now['in_the_way']))
     return back_to(conn, author, now["changes"][-1]["txid"])
 
 
@@ -396,12 +402,11 @@ def back_to(conn, author: str, txid: int) -> dict:
     mine = whose(author)
     going = [f["txid"] for f in _standing(conn, mine, SITTING)]
     if txid not in going:
-        raise Conflict("that change is not among your latest: look again")
+        raise Conflict(tx("that change is not among your latest: look again"))
     going = going[:going.index(txid) + 1]      # newest first
     late = _in_the_way(conn, going)
     if late:
-        raise Conflict(f"{_describe(conn, late)} came after, and touches the same stretches or junctions: "
-                       "take that back first")
+        raise Conflict(tx("{0} came after, and touches the same stretches or junctions: take that back first", _describe(conn, late)))
     touched = _touched(conn, going)
     told = []
     for t in going:
@@ -440,8 +445,8 @@ def undone_last(conn, mine: tuple[str, str] | None = None) -> dict | None:
         FROM core.undo_log s JOIN core.undo_log o ON o.tbl = s.tbl AND o.key = s.key
         WHERE s.txid = %(t)s AND o.txid <> s.txid""", {"t": found[0]["txid"]}).fetchone()
     return {**found[0], "what": _describe(conn, found[0]["txid"]),
-            "in_the_way": f"{_describe(conn, late)} came after it was taken back" if late
-            else f"{_describe(conn, earlier)} was taken back after it" if earlier else None}
+            "in_the_way": tx("{0} came after it was taken back", _describe(conn, late)) if late
+            else tx("{0} was taken back after it", _describe(conn, earlier)) if earlier else None}
 
 
 def redo(conn, author: str, txid: int | None = None) -> dict:
@@ -449,19 +454,20 @@ def redo(conn, author: str, txid: int | None = None) -> dict:
     mine = whose(author)
     again = undone_last(conn, mine)
     if not again:
-        raise Conflict("there is nothing to bring back: only what you took back last can be, "
-                       "until you change something else")
+        raise Conflict(tx("there is nothing to bring back: only what you took back last can be, until you change "
+                         "something else"))
     if txid is not None and txid != again["txid"]:
-        raise Conflict("something else has been changed since: look again at what would be brought back")
+        raise Conflict(tx("something else has been changed since: look again at what would be brought back"))
     if again["in_the_way"]:
-        raise Conflict(f"{again['in_the_way']}, and touches the same stretches or junctions: "
-                       "it cannot be brought back over that")
+        raise Conflict(tx("{0}, and touches the same stretches or junctions: it cannot be brought back over that", again['in_the_way']))
     _bring_back(conn, author, again["txid"], again["what"])
     return {"redone": again["what"], "next": last(conn, mine), "again": undone_last(conn, mine)}
 
 
 def _bring_back(conn, author: str, txid: int, what: str) -> None:
     """Put the rows of one action as they stood when it was taken back, in the order they were changed."""
+    with speaking("en"):       # what is kept is in the code's language, whoever asked
+        what = _describe(conn, txid)
     rows = _rows(conn, """SELECT id, tbl, op, key, new FROM core.undo_log
                           WHERE txid = %(t)s AND undone_at IS NOT NULL ORDER BY id FOR UPDATE""", {"t": txid})
     changeset = current_changeset(conn, author)
@@ -501,7 +507,7 @@ def _bring_back(conn, author: str, txid: int, what: str) -> None:
                 WHERE l.route_id = ANY(%(r)s::uuid[]) AND e.status = 'undone')""",
         {"e": edges, "r": routes}).fetchone()[0]
     if hanging:
-        raise Conflict("it stands on a stretch or junction that has been taken back since: bring that back first")
+        raise Conflict(tx("it stands on a stretch or junction that has been taken back since: bring that back first"))
     conn.execute("""
         INSERT INTO history.event (changeset_id, author, type, subject_type, subject_id, payload)
         SELECT DISTINCT ON (e.subject_type, e.subject_id) %s, %s, 'redone', e.subject_type, e.subject_id,
@@ -527,5 +533,5 @@ def _nothing_left_hanging(conn, touched: list[dict]) -> None:
                 WHERE e.status = 'active' AND n.id = ANY(%(n)s::uuid[]) AND n.status = 'undone')""",
         {"e": edges, "n": nodes}).fetchone()[0]
     if hanging:
-        raise Conflict("a later change to another route uses a stretch or junction that this would take away: "
-                       "take that back first")
+        raise Conflict(tx("a later change to another route uses a stretch or junction that this would take away: take "
+                         "that back first"))

@@ -18,6 +18,7 @@ from datetime import date
 from psycopg.rows import dict_row
 
 from stiflyt2.domain import identity
+from stiflyt2.say import tx
 
 KINDS = ("hut", "parking", "glacier_edge", "other")
 # The author of places made by default. A place it made stays "not reviewed"
@@ -94,9 +95,9 @@ def _place(conn, place_id: str, version: int | None = None) -> dict:
     found = _rows(conn, """SELECT id, name, kind, primary_node_id, status, version
                            FROM core.place WHERE id = %(id)s FOR UPDATE""", {"id": place_id})
     if not found or found[0]["status"] != "confirmed":
-        raise NotFound("no such place")
+        raise NotFound(tx("no such place"))
     if version is not None and found[0]["version"] != version:
-        raise Conflict("the place has been changed since you loaded it")
+        raise Conflict(tx("the place has been changed since you loaded it"))
     return found[0]
 
 
@@ -194,13 +195,13 @@ def adopt(conn, anchor_id: str, author: str, name: str | None = None) -> str:
     anchor = _rows(conn, "SELECT id, kind, name FROM source_index.anchor WHERE id = %(id)s",
                    {"id": anchor_id})
     if not anchor:
-        raise NotFound("no such anchor")
+        raise NotFound(tx("no such anchor"))
     if conn.execute(
             """SELECT 1 FROM core.source_reference sr JOIN core.place p ON p.id = sr.subject_id
                WHERE sr.subject_type = 'place' AND sr.ref_type = 'adopted_from'
                  AND sr.detail->>'anchor_id' = %s AND p.status = 'confirmed'""",
             (anchor_id,)).fetchone():
-        raise Conflict("this anchor has already been adopted")
+        raise Conflict(tx("this anchor has already been adopted"))
     a = anchor[0]
     kind = a["kind"] if a["kind"] in ("hut", "parking") else "other"
     name = ((name or "").strip() or a["name"]
@@ -318,8 +319,8 @@ def glacier_edge(conn, node_id: str) -> dict | None:
     east, north = found[0]["east"], found[0]["north"]
     side = _SIDES[0][north < 0] if abs(north) >= abs(east) else _SIDES[1][east < 0]
     return {"name": f"{found[0]['glacier']} brekant {side}", "kind": "glacier_edge", "stedsnavn_id": None,
-            "type": "glacier edge", "metres": 0, "what": "the edge of the glacier",
-            "after": f"the edge of {found[0]['glacier']}, on its {side} side as the route crosses"}
+            "type": "glacier edge", "metres": 0, "what": tx("the edge of the glacier"),
+            "after": tx("the edge of {0}, on its {1} side as the route crosses", found[0]["glacier"], side)}
 
 
 def suggest(conn, node_id: str) -> dict | None:
@@ -332,7 +333,7 @@ def suggest(conn, node_id: str) -> dict | None:
     hut = name_near(conn, node_id)
     if hut:
         return {"name": hut["name"], "kind": "hut", "stedsnavn_id": hut["place_id"], "type": "hut",
-                "metres": hut["metres"], "what": "the hut", "after": f"the hut, {hut['metres']} m away"}
+                "metres": hut["metres"], "what": tx("the hut"), "after": tx("{0}, {1} m away", tx("the hut"), hut["metres"])}
     ice = glacier_edge(conn, node_id)
     if ice:
         return ice
@@ -348,8 +349,8 @@ def suggest(conn, node_id: str) -> dict | None:
     if thing:
         t = thing[0]
         return {"name": t["name"], "kind": "other", "stedsnavn_id": t["place_id"], "type": t["word"],
-                "metres": t["metres"], "what": f"the {t['word']}",
-                "after": f"the {t['word']}, {t['metres']} m away"}
+                "metres": t["metres"], "what": tx(f"the {t['word']}"),       # "the summit": each is in the table
+                "after": tx("{0}, {1} m away", tx(f"the {t['word']}"), t["metres"])}
     road = _rows(conn, """
         SELECT r.name, r.category,
                EXISTS (SELECT 1 FROM core.place p WHERE p.status = 'confirmed' AND lower(p.name) = lower(r.name)) AS taken,
@@ -363,8 +364,8 @@ def suggest(conn, node_id: str) -> dict | None:
         r = road[0]
         apart = r["by"] and (r["category"] in LONG_ROADS or r["taken"])
         return {"name": f"{r['name']} ved {r['by']}" if apart else r["name"], "kind": "other",
-                "stedsnavn_id": None, "type": "road", "metres": 0, "what": "the road",
-                "after": "the road it ends on"}
+                "stedsnavn_id": None, "type": "road", "metres": 0, "what": tx("the road"),
+                "after": tx("the road it ends on")}
     return None
 
 
@@ -389,9 +390,9 @@ def at_node(conn, node_id: str, author: str, name: str | None = None) -> str:
     node = conn.execute("SELECT place_id FROM core.node WHERE id = %s AND status = 'active' FOR UPDATE",
                         (node_id,)).fetchone()
     if not node:
-        raise NotFound("no such junction")
+        raise NotFound(tx("no such junction"))
     if node[0]:
-        raise Conflict("that junction is already an arrival point of a place")
+        raise Conflict(tx("that junction is already an arrival point of a place"))
     given = (name or "").strip()
     after = suggest(conn, node_id)
     if given and after and after["kind"] == "other" and given.lower() != after["name"].lower():
@@ -399,9 +400,9 @@ def at_node(conn, node_id: str, author: str, name: str | None = None) -> str:
     kind = after["kind"] if after else "other"      # a hut or the edge of a glacier is that whatever it is called
     name = given or (after["name"] if after else "")
     if not name:
-        raise Invalid("a place needs a name")
+        raise Invalid(tx("a place needs a name"))
     if not given and _named(conn, name, after["stedsnavn_id"]):
-        raise Conflict(f"there is already a place called {name}: name this one by hand")
+        raise Conflict(tx("there is already a place called {0}: name this one by hand", name))
     hut = after if after and after["kind"] == "hut" else None
     place_id = str(conn.execute(
         """INSERT INTO core.place (name, kind, geom, reviewed, primary_node_id)
@@ -432,9 +433,9 @@ def take_in(conn, place_id: str, node_id: str, author: str) -> None:
     node = conn.execute("SELECT place_id FROM core.node WHERE id = %s AND status = 'active' FOR UPDATE",
                         (node_id,)).fetchone()
     if not node:
-        raise NotFound("no such junction")
+        raise NotFound(tx("no such junction"))
     if node[0]:
-        raise Conflict("that junction is already an arrival point of a place")
+        raise Conflict(tx("that junction is already an arrival point of a place"))
     conn.execute("UPDATE core.node SET place_id = %s, version = version + 1 WHERE id = %s", (place_id, node_id))
     if place["primary_node_id"] is None:
         conn.execute("UPDATE core.place SET primary_node_id = %s WHERE id = %s", (node_id, place_id))
@@ -451,14 +452,14 @@ def update(conn, place_id: str, version: int, author: str, *, name: str | None =
     place = _place(conn, place_id, version)
     if name is not None and name.strip() != place["name"]:
         if not name.strip():
-            raise Invalid("a place needs a name")
+            raise Invalid(tx("a place needs a name"))
         conn.execute("UPDATE core.place SET name = %s WHERE id = %s", (name.strip(), place_id))
         identity.remember(conn, "place", place_id, "name", place["name"])
         _event(conn, author, "place.renamed", place_id,
                {"from": place["name"], "to": name.strip()})
     if kind is not None and kind != place["kind"]:
         if kind not in KINDS:
-            raise Invalid(f"kind must be one of {', '.join(KINDS)}")
+            raise Invalid(tx("kind must be one of {0}", ', '.join(KINDS)))
         conn.execute("UPDATE core.place SET kind = %s WHERE id = %s", (kind, place_id))
         _event(conn, author, "place.kind_changed", place_id, {"from": place["kind"], "to": kind})
     if lon is not None and lat is not None:
@@ -472,7 +473,7 @@ def update(conn, place_id: str, version: int, author: str, *, name: str | None =
         if not conn.execute(
                 "SELECT 1 FROM core.node WHERE id = %s AND place_id = %s AND status = 'active'",
                 (primary_node_id, place_id)).fetchone():
-            raise Invalid("the primary access point must be one of the place's own")
+            raise Invalid(tx("the primary access point must be one of the place's own"))
         conn.execute("UPDATE core.place SET primary_node_id = %s WHERE id = %s",
                      (primary_node_id, place_id))
         _event(conn, author, "place.primary_changed", place_id,
@@ -569,9 +570,9 @@ def remove_access_point(conn, place_id: str, node_id: str, author: str) -> None:
     if not conn.execute(
             "SELECT 1 FROM core.node WHERE id = %s AND place_id = %s AND status = 'active'",
             (node_id, place_id)).fetchone():
-        raise NotFound("no such access point at this place")
+        raise NotFound(tx("no such access point at this place"))
     if node_id == str(place["primary_node_id"]):
-        raise Invalid("choose another primary access point before removing this one")
+        raise Invalid(tx("choose another primary access point before removing this one"))
     conn.execute("UPDATE core.node SET place_id = NULL, version = version + 1 WHERE id = %s",
                  (node_id,))
     _retire_connectors(conn, node_id)
@@ -614,7 +615,7 @@ def merge(conn, place_id: str, version: int, other_id: str, author: str) -> None
     What pointed at the other is led on to this one (`core.succession`).
     """
     if str(place_id) == str(other_id):
-        raise Invalid("that is the same place")
+        raise Invalid(tx("that is the same place"))
     place, other = _place(conn, place_id, version), _place(conn, other_id)
     nodes = [str(n) for (n,) in conn.execute(
         "SELECT id FROM core.node WHERE place_id = %s AND status = 'active' ORDER BY id", (other_id,))]
@@ -646,7 +647,7 @@ def around(conn, place_id: str) -> dict:
     Measured from where the routes arrive (the primary arrival point).
     """
     if not conn.execute("SELECT 1 FROM core.place WHERE id = %s AND status = 'confirmed'", (place_id,)).fetchone():
-        raise NotFound("no such place")
+        raise NotFound(tx("no such place"))
     here = """(SELECT p.id, p.name, coalesce(n.geom, p.geom) AS at FROM core.place p
                LEFT JOIN core.node n ON n.id = p.primary_node_id WHERE p.id = %(id)s) here"""
     ends = _rows(conn, f"""
@@ -688,7 +689,7 @@ def detail(conn, place_id: str) -> dict:
                   AND sr.ref_type = 'adopted_from' LIMIT 1) AS adopted_from
         FROM core.place p WHERE p.id = %(id)s AND p.status = 'confirmed'""", {"id": place_id})
     if not found:
-        raise NotFound("no such place")
+        raise NotFound(tx("no such place"))
     place = found[0]
     place["access_points"] = _rows(conn, f"""
         SELECT n.id, n.id = p.primary_node_id AS is_primary, n.name,

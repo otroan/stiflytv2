@@ -10,6 +10,7 @@ import heapq
 from collections import defaultdict
 
 from stiflyt2 import seasons
+from stiflyt2.say import num, tx
 
 NEAR_M = 50   # a loose end this close to another stretch was probably meant to meet it
 TOUCH_M = 1   # as near as two points may be and still count as the same spot
@@ -26,12 +27,14 @@ _USED = """(SELECT e.id, r.a_node, r.b_node, r.kind, r.geom
 def _listed(codes) -> str:
     codes = sorted(codes, key=lambda c: (len(c), c))
     if len(codes) > 3:
-        return f"{', '.join(codes[:2])} and {len(codes) - 2} more"
-    return " and ".join([", ".join(codes[:-1]), codes[-1]] if len(codes) > 1 else codes) or "a stretch"
+        return tx("{0} and {1} more", ", ".join(codes[:2]), len(codes) - 2)
+    if len(codes) > 1:
+        return tx("{0} and {1}", ", ".join(codes[:-1]), codes[-1])
+    return codes[0] if codes else tx("a stretch")
 
 
 def _metres(d: float) -> str:
-    return f"{d:.0f} m" if round(d, 1) >= 10 else f"{d:.1f} m"
+    return f"{d:.0f} m" if round(d, 1) >= 10 else f"{num(d, 1)} m"
 
 
 def validate(conn, route_ids: list[str], *, season: str = seasons.SUMMER) -> dict:
@@ -118,14 +121,15 @@ def validate(conn, route_ids: list[str], *, season: str = seasons.SUMMER) -> dic
         other = a if along < 1e-6 else b if along > 1 - 1e-6 else None
         here, there = _listed(codes_at(node)), _listed(codes)
         if d <= TOUCH_M:
-            what = "An end" if loose else "A junction"
-            kind, text = "touch", (f"{what} of {here} lies on {there}, which is not divided "
-                                   "at this point, so they are not joined")
+            kind, text = "touch", (
+                tx("An end of {0} lies on {1}, which is not divided at this point, so they are not joined", here, there)
+                if loose else
+                tx("A junction of {0} lies on {1}, which is not divided at this point, so they are not joined", here, there))
         elif other and len(reach[other]) == 1:
-            kind, text = "near", f"An end of {here} and an end of {there} are {_metres(d)} apart"
+            kind, text = "near", tx("An end of {0} and an end of {1} are {2} apart", here, there, _metres(d))
             flagged.add(other)
         else:
-            kind, text = "near", f"An end of {here} stops {_metres(d)} short of {there}"
+            kind, text = "near", tx("An end of {0} stops {1} short of {2}", here, _metres(d), there)
         lon, lat, _ = where[node]
         findings.append({"kind": kind, "label": here, "text": text, "lon": lon, "lat": lat,
                          "key": f"{kind}:{node}:{edge}"})
@@ -163,11 +167,15 @@ def validate(conn, route_ids: list[str], *, season: str = seasons.SUMMER) -> dic
             crossed[one, two].append((lon, lat))
     for (one, two), spots in crossed.items():
         here, there = _listed(edges[one][4]), _listed(edges[two][4])
-        text = (f"Two stretches of {here} cross" if here == there
-                else f"A stretch of {here} crosses a stretch of {there}")
-        times = f" at {len(spots)} spots" if len(spots) > 1 else ""
+        n = len(spots)
+        if here == there:
+            text = (tx("Two stretches of {0} cross at {1} spots without a junction", here, n) if n > 1
+                    else tx("Two stretches of {0} cross without a junction", here))
+        else:
+            text = (tx("A stretch of {0} crosses a stretch of {1} at {2} spots without a junction", here, there, n) if n > 1
+                    else tx("A stretch of {0} crosses a stretch of {1} without a junction", here, there))
         findings.append({"kind": "crossing", "label": here, "lon": spots[0][0], "lat": spots[0][1],
-                         "text": f"{text}{times} without a junction", "key": f"crossing:{one}:{two}"})
+                         "text": text, "key": f"crossing:{one}:{two}"})
 
     # Parts that hang together. Everything owned counts, so two routes of this
     # area may be joined by a route of another.
@@ -203,10 +211,12 @@ def validate(conn, route_ids: list[str], *, season: str = seasons.SUMMER) -> dic
                  LATERAL (SELECT ST_Transform(ST_Envelope(a.g), 4326) AS g) x""",
             (island, by_length[0])).fetchone()
         codes = {c for e in island for c in edges[e][4]}
-        gap = ("it touches or crosses it without a junction" if d <= TOUCH_M
-               else f"the nearest stretch is {_metres(d) if d < 1000 else f'{d / 1000:.1f} km'} away")
+        text = (tx("Not joined to the largest part of the area's network: it touches or crosses it without a junction")
+                if d <= TOUCH_M else
+                tx("Not joined to the largest part of the area's network: the nearest stretch is {0} away",
+                   _metres(d) if d < 1000 else f"{num(d / 1000, 1)} km"))
         finding = {"kind": "island", "label": _listed(codes), "lon": lon, "lat": lat,
-                   "text": f"Not joined to the largest part of the area's network: {gap}",
+                   "text": text,
                    "key": "island:" + ",".join(sorted(codes))}
         if d > APART_M:
             # Far from the rest there is no spot where it should have been joined: the finding is
@@ -233,9 +243,9 @@ def validate(conn, route_ids: list[str], *, season: str = seasons.SUMMER) -> dic
         here, (lon, lat, _) = _listed(codes_at(node)), where[node]
         if node in onward:
             kind = "open end"
-            text = f"Ends where {_listed(onward[node])} carries on, which is not yours yet"
+            text = tx("Ends where {0} carries on, which is not yours yet", _listed(onward[node]))
         else:
-            kind, text = "dead end", "Ends at no place and no other route"
+            kind, text = "dead end", tx("Ends at no place and no other route")
         findings.append({"kind": kind, "label": here, "text": text, "lon": lon, "lat": lat,
                          "key": f"end:{node}"})
     return result

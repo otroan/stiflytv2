@@ -28,41 +28,42 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2.domain.places import Conflict
+from stiflyt2.say import later, many, speaking, tx
 
 # What an action is called, by the first kind of event it left.
 _WHAT = {
-    "site.changed": "what was said of a sign site",
-    "site.put": "a sign site put on a route",
-    "site.taken_away": "a sign site taken away",
-    "site.forgotten": "what was kept about a sign site that is gone, forgotten",
-    "post.moved": "a post moved",
-    "post.put_back": "a post put back where it is assumed to stand",
-    "post.taken_out": "a post taken out",
-    "post.back_in": "a post put back",
-    "post.name_sign": "a name sign on a post",
-    "post.forgotten": "what was kept about a post that is gone, forgotten",
-    "sign.changed": "what was said of a sign",
-    "sign.added": "a destination added to a post",
-    "sign.up": "a sign said to be up",
-    "sign.not_up": "a sign said not to be up after all",
-    "sign.moved": "a decision moved to the sign it is about now",
-    "sign.forgotten": "what was decided about a sign that is gone, forgotten",
-    "entry.reported": "an issue reported",
-    "entry.changed": "what was said of an issue",
-    "entry.taken_away": "an issue taken away",
-    "photo.added": "a photo added",
-    "photo.changed": "what was said of a photo",
-    "photo.taken_away": "a photo taken away",
-    "track.added": "a track added",
-    "track.changed": "what was said of a track",
-    "track.cut": "a part cut out of a track",
-    "track.put_back": "a part put back in a track",
-    "track.taken_away": "a track taken away",
-    "report.added": "a report added",
-    "report.changed": "what was said in a report",
-    "report.taken_away": "a report taken away",
-    "area.route_added": "a route added to an area",
-    "area.route_taken_out": "a route taken out of an area",
+    "site.changed": later("what was said of a sign site"),
+    "site.put": later("a sign site put on a route"),
+    "site.taken_away": later("a sign site taken away"),
+    "site.forgotten": later("what was kept about a sign site that is gone, forgotten"),
+    "post.moved": later("a post moved"),
+    "post.put_back": later("a post put back where it is assumed to stand"),
+    "post.taken_out": later("a post taken out"),
+    "post.back_in": later("a post put back"),
+    "post.name_sign": later("a name sign on a post"),
+    "post.forgotten": later("what was kept about a post that is gone, forgotten"),
+    "sign.changed": later("what was said of a sign"),
+    "sign.added": later("a destination added to a post"),
+    "sign.up": later("a sign said to be up"),
+    "sign.not_up": later("a sign said not to be up after all"),
+    "sign.moved": later("a decision moved to the sign it is about now"),
+    "sign.forgotten": later("what was decided about a sign that is gone, forgotten"),
+    "entry.reported": later("an issue reported"),
+    "entry.changed": later("what was said of an issue"),
+    "entry.taken_away": later("an issue taken away"),
+    "photo.added": later("a photo added"),
+    "photo.changed": later("what was said of a photo"),
+    "photo.taken_away": later("a photo taken away"),
+    "track.added": later("a track added"),
+    "track.changed": later("what was said of a track"),
+    "track.cut": later("a part cut out of a track"),
+    "track.put_back": later("a part put back in a track"),
+    "track.taken_away": later("a track taken away"),
+    "report.added": later("a report added"),
+    "report.changed": later("what was said in a report"),
+    "report.taken_away": later("a report taken away"),
+    "area.route_added": later("a route added to an area"),
+    "area.route_taken_out": later("a route taken out of an area"),
 }
 
 
@@ -79,16 +80,16 @@ def _describe(conn, txid: int) -> str:
     events = _rows(conn, """SELECT type, payload FROM ops.event
                             WHERE txid = %(t)s AND type NOT LIKE '%%.followed' ORDER BY seq""", {"t": txid})
     if not events:
-        return "a change"
+        return tx("a change")
     first = events[0]
     on_order = [e for e in events if e["type"] in ("sign.changed", "post.name_sign") and "to_order" in e["payload"]]
     if on_order and len(on_order) == len(events):
         n = len(on_order)
-        word = "put on the order" if on_order[0]["payload"]["to_order"] else "taken off the order"
-        return f"{n} {'sign' if n == 1 else 'signs'} {word}"
-    what = _WHAT.get(first["type"], first["type"])
+        signs = many(n, "sign", "signs")
+        return tx("{0} put on the order", signs) if on_order[0]["payload"]["to_order"] else tx("{0} taken off the order", signs)
+    what = tx(_WHAT.get(first["type"], first["type"]))
     same = sum(1 for e in events if e["type"] == first["type"])
-    return what if same == 1 else f"{what}, {same} times over"
+    return what if same == 1 else tx("{0}, {1} times over", what, same)
 
 
 def last(conn, author) -> dict | None:
@@ -114,11 +115,11 @@ def undo(conn, author, txid: int | None = None) -> dict:
     """Take the latest action of the one who asks back. Given a txid, only if that is it."""
     latest = last(conn, author)
     if not latest:
-        raise Conflict("there is nothing of yours to undo here")
+        raise Conflict(tx("there is nothing of yours to undo here"))
     if txid is not None and txid != latest["txid"]:
-        raise Conflict("something else has been decided since: look again at what would be undone")
+        raise Conflict(tx("something else has been decided since: look again at what would be undone"))
     if latest["in_the_way"]:
-        raise Conflict(f"{latest['in_the_way']} came after, and is about the same thing: it would be lost")
+        raise Conflict(tx("{0} came after, and is about the same thing: it would be lost", latest['in_the_way']))
     rows = _rows(conn, """SELECT id, tbl, op, key::text AS key, old FROM ops.undo_log
                           WHERE txid = %(t)s AND undone_at IS NULL ORDER BY id DESC FOR UPDATE""",
                  {"t": latest["txid"]})
@@ -142,9 +143,11 @@ def undo(conn, author, txid: int | None = None) -> dict:
                          {"old": json.dumps(row["old"])})
     conn.execute("UPDATE ops.undo_log SET undone_at = now() WHERE txid = %s", (latest["txid"],))
     conn.execute("SELECT set_config('stiflyt2.undoing', 'off', true)")
+    with speaking("en"):       # what is kept is in the code's language, whoever asked
+        kept = _describe(conn, latest["txid"])
     conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
                     VALUES (%(who)s, %(how)s, 'action', %(id)s, 'undone', %(said)s)""",
-                 {**_whose(author), "id": str(latest["txid"]), "said": Jsonb({"what": latest["what"]})})
+                 {**_whose(author), "id": str(latest["txid"]), "said": Jsonb({"what": kept})})
     return {"undone": latest["what"], "next": last(conn, author)}
 
 
@@ -184,10 +187,9 @@ def discard(conn, author) -> dict:
     """Take back all that was decided since the last save, in one go, newest first."""
     now = item(conn, author)
     if not now["changes"]:
-        raise Conflict("there is nothing that is not saved")
+        raise Conflict(tx("there is nothing that is not saved"))
     if now["in_the_way"]:
-        raise Conflict(f"{now['in_the_way']} came after, and is about the same thing: "
-                       "it cannot be discarded as a whole")
+        raise Conflict(tx("{0} came after, and is about the same thing: it cannot be discarded as a whole", now['in_the_way']))
     told = [undo(conn, author, c["txid"])["undone"] for c in now["changes"]]
     return {"undone": told, "next": last(conn, author)}
 

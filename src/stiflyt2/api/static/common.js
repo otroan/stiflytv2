@@ -81,7 +81,7 @@ function el(tag, attrs = {}, ...children) {
 // The role switch: one who may change things can look at the pages as one who may do less. The choice is
 // this tab's, and is sent with every request, so that the server answers and refuses as it would that one.
 const LOOKING_AS = sessionStorage.getItem("stiflyt2.as");
-const THROUGH = { "X-Stiflyt-Through": "viewer", ...(LOOKING_AS ? { "X-Stiflyt-As": LOOKING_AS } : {}) };
+const THROUGH = { "X-Stiflyt-Through": "viewer", "X-Stiflyt-Lang": TEXTS ? "nb" : "en", ...(LOOKING_AS ? { "X-Stiflyt-As": LOOKING_AS } : {}) };
 const ONE_WHO = { reader: tx("a reader"), operations: tx("someone in operations"), editor: tx("an editor") };
 const ROLE_SAYS = { reader: tx("reader: looks"), operations: tx("operations: changes signs, not routes"), editor: tx("editor: changes routes and signs") };
 function lookAs(role) {

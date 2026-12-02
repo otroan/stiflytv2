@@ -8,20 +8,37 @@ correction is no longer in the list.
 """
 from __future__ import annotations
 
+import re
+
 from psycopg.rows import dict_row
 
 from stiflyt2 import height, seasons
 from stiflyt2.domain import routes
+from stiflyt2.say import later, listed, tx
 
 OFFSET_M = 1.0    # a line that has moved less than this is not reported
 COVERED = 0.95    # a withdrawn route this much of which other routes of yours run over was one number too many
 STRAY_M = 100     # and so was a withdrawn route shorter than this: a number on a stray bit of line, never a route
 
-_LAID_ON = {"fkb_wfs": "the mapped path (FKB)", "vegnett": "the road centre line (NVDB)"}
+_LAID_ON = {"fkb_wfs": later("the mapped path (FKB)"), "vegnett": later("the road centre line (NVDB)")}
 _FOLLOWS = {"water": "VV"}      # where a kind of ours has a value of rutefolger
-_KIND = {"trail": "path", "tractor_road": "tractor road", "road": "road", "glacier": "glacier",
-         "water": "water", "off_trail": "no path, in terrain", "connector": "short link on foot",
-         "other": "other"}
+_KIND = {"trail": later("path"), "tractor_road": later("tractor road"), "road": later("road"), "glacier": later("glacier"),
+         "water": later("water"), "off_trail": later("no path, in terrain"), "connector": later("short link on foot"),
+         "other": later("other")}
+
+
+def _why(said: str | None) -> str | None:
+    """Why a number comes off, which the question to the database words, in the language asked."""
+    since = said and re.fullmatch(r"discontinued since (\S+): (.*)", said, flags=re.DOTALL)
+    hidden = said and re.fullmatch(r"not published: (.*)", said, flags=re.DOTALL)
+    return (tx("discontinued since {0}: {1}", *since.groups()) if since
+            else tx("not published: {0}", hidden.group(1)) if hidden else said)
+
+
+def _loop(metres, place) -> str:
+    return (tx("Remove the segment: it is {0} m long and it begins and ends at the same junction, the arrival point of {1}",
+               metres, place) if place else
+            tx("Remove the segment: it is {0} m long and it begins and ends at the same junction", metres))
 _YES = {True: "JA", False: "NEI"}
 
 
@@ -108,17 +125,17 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         if not s["live"] and s["was_m"] >= 2 * routes.ACCESS_M:
             continue        # a real stretch no route of yours uses any more: told per route below
         if s["loop"] or not s["live"]:
-            where = f", the arrival point of {s['place']}" if s["place"] else ""
-            add("delete", f"Remove the segment: it is {s['was_m']} m long and it begins and ends "
-                          f"at the same junction{where}",
+            add("delete", _loop(s["was_m"], s["place"]),
                 geometry=s["was_geometry"], was={"length_m": s["was_m"]}, **about)
             gone.add(s["lokalid"])
             continue
         if s["moved"] > OFFSET_M:
-            onto = " and ".join(_LAID_ON.get(k, k) for k in sorted(s["laid_on"] or []))
+            onto = listed(tx(_LAID_ON.get(k, k)) for k in sorted(s["laid_on"] or []))
             add("geometry",
-                f"Move the line: it lies up to {s['moved']:.0f} m from where it should, and becomes "
-                f"{s['now_m']} m from {s['was_m']} m" + (f". Laid on {onto}" if onto else ""),
+                tx("Move the line: it lies up to {0} m from where it should, and becomes {1} m from {2} m. Laid on {3}",
+                   format(s["moved"], ".0f"), s["now_m"], s["was_m"], onto) if onto else
+                tx("Move the line: it lies up to {0} m from where it should, and becomes {1} m from {2} m",
+                   format(s["moved"], ".0f"), s["now_m"], s["was_m"]),
                 geometry=s["geometry"], was_geometry=s["was_geometry"], offset_m=round(s["moved"], 1),
                 was={"length_m": s["was_m"]}, now={"length_m": s["now_m"]}, **about)
         if len(s["kinds"]) > 1 or len(s["marked"]) > 1 or len(s["signed"]) > 1:
@@ -130,11 +147,11 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                 WHERE sr.subject_type = 'edge' AND sr.source_key = 'turrutebasen'
                   AND sr.ref_type = 'adopted_from' AND sr.external_id = %(id)s
                 ORDER BY (sr.detail->>'from')::float8 NULLS FIRST""", {"id": s["lokalid"]})
-            told = "; ".join(f"{p['metres']} m {_KIND.get(p['kind'], p['kind'])}"
+            told = "; ".join(f"{p['metres']} m {tx(_KIND.get(p['kind'], p['kind']))}"
                              + ("" if p["marked"] is None else ", merking " + _merking(p["marked"], T.marks))
                              + ("" if p["signed"] is None else ", skilting " + _YES[p["signed"]])
                              for p in parts)
-            add("attributes", f"Divide the segment, its parts are not alike: {told}",
+            add("attributes", tx("Divide the segment, its parts are not alike: {0}", told),
                 geometry=s["geometry"], now={"parts": told}, **about)
             continue
         kind, marked, signed = s["kinds"][0], s["marked"][0], s["signed"][0]
@@ -146,10 +163,10 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         follows = _FOLLOWS.get(kind)
         if (kind != "trail" and follows != s["rutefolger"]) or (
                 s["rutefolger"] == "VV" and kind != "water"):
-            was["rutefolger"], now["rutefolger"] = s["rutefolger"], follows or f"({_KIND[kind]})"
+            was["rutefolger"], now["rutefolger"] = s["rutefolger"], follows or f"({tx(_KIND[kind])})"
         if now:
-            add("attributes", "Change " + "; ".join(
-                f"{k} from {was[k] or 'nothing'} to {now[k]}" for k in now),
+            add("attributes", tx("Change {0}", "; ".join(
+                tx("{0} from {1} to {2}", k, was[k] or tx("nothing"), now[k]) for k in now)),
                 geometry=s["geometry"], was=was, now=now, **about)
 
     # Routes: which segments they run over, and what they are called.
@@ -196,8 +213,8 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             together = lacking.pop(leg["edge"], None)
             if together:
                 add("new segment",
-                    f"Add a segment for {', '.join(sorted(together))}: {leg['metres']} m, "
-                    f"{_KIND.get(leg['kind'], leg['kind'])}",
+                    tx("Add a segment for {0}: {1} m, {2}", ", ".join(sorted(together)), leg["metres"],
+                       tx(_KIND.get(leg["kind"], leg["kind"]))),
                     rutenummer=together, geometry=leg["geometry"], at=leg["at"],
                     now={"length_m": leg["metres"], "rutefolger": _FOLLOWS.get(leg["kind"])})
             continue
@@ -206,7 +223,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         if leg["lokalid"] not in gone and not codes & set(leg["codes"] or []) and (
                 leg["lokalid"], tuple(sorted(codes))) not in added:
             added.add((leg["lokalid"], tuple(sorted(codes))))
-            add("add to route", f"Add rutenummer {', '.join(sorted(codes))} to the segment: the route runs here",
+            add("add to route", tx("Add rutenummer {0} to the segment: the route runs here", ", ".join(sorted(codes))),
                 lokalid=leg["lokalid"], versjonid=leg["versjonid"], rutenummer=leg["codes"] or [],
                 geometry=leg["geometry"], at=leg["at"], now={"rutenummer": sorted(codes)})
     dropped = _rows(conn, f"""
@@ -230,15 +247,13 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         if d["lokalid"] in gone or d["lokalid"] in used.get(d["rutenummer"], set()):
             continue
         if d["inside"] is not None:
-            where = f", the arrival point of {d['inside']}" if d["inside"] else ""
-            add("delete", f"Remove the segment: it is {d['metres']} m long and it begins and ends "
-                          f"at the same junction{where}",
+            add("delete", _loop(d["metres"], d["inside"]),
                 lokalid=d["lokalid"], versjonid=d["versjonid"], rutenummer=d["codes"],
                 geometry=d["geometry"], at=d["at"], was={"length_m": d["metres"]})
             gone.add(d["lokalid"])
             continue
         add("remove from route",
-            f"Take rutenummer {d['rutenummer']} off the segment ({d['metres']} m): the route does not run here",
+            tx("Take rutenummer {0} off the segment ({1} m): the route does not run here", d["rutenummer"], d["metres"]),
             lokalid=d["lokalid"], versjonid=d["versjonid"], rutenummer=d["codes"],
             geometry=d["geometry"], at=d["at"], was={"rutenummer": d["rutenummer"]})
     # A route a person has withdrawn, where other routes of yours run over what it ran over: a
@@ -299,12 +314,12 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             if s["lokalid"] in gone:
                 continue
             others = [o for o in (s["others"] or []) if o.lower() != code.lower()]
-            named = others[0] if len(others) == 1 else ", ".join(others[:-1]) + " and " + others[-1] if others else ""
-            runs = f", and {named} {'runs' if len(others) == 1 else 'run'} here" if others else ""
+            runs = (tx(", and {0} runs here", others[0]) if len(others) == 1
+                    else tx(", and {0} run here", listed(others)) if others else "")
             add("remove from route",
-                f"Take rutenummer {code} off the segment ({round(s['metres'])} m): {code} is "
-                + (why if why else f"withdrawn as no route of its own{runs}"
-                   + (f": all of it is {round(whole)} m" if whole < STRAY_M else "")),
+                tx("Take rutenummer {0} off the segment ({1} m): {0} is {2}", code, round(s["metres"]), _why(why)) if why else
+                tx("Take rutenummer {0} off the segment ({1} m): {0} is withdrawn as no route of its own", code, round(s["metres"]))
+                + runs + (tx(": all of it is {0} m", round(whole)) if whole < STRAY_M else ""),
                 lokalid=s["lokalid"], versjonid=s["versjonid"], rutenummer=s["codes"],
                 geometry=s["geometry"], at=s["at"], was={"rutenummer": code})
     # Who maintains: Turrutebasen keeps it per route on each segment. A change is told once for
@@ -333,13 +348,13 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             GROUP BY sr.external_id, rs.maintainers, coalesce(l.maintainers, r.maintainers), r.id
             ORDER BY 1""", {**params, "ids": ids}):
         n = len(change["lokalids"])
-        where = "all its segments" if n >= change["legs"] else f"{n} of its segments"
+        where = tx("all its segments") if n >= change["legs"] else tx("{0} of its segments", n)
         add("route attribute",
-            f"Change vedlikeholdsansvarlig for {change['rutenummer']} from "
-            f"{'; '.join(sorted(change['was'])) or 'nothing'} to {'; '.join(sorted(change['now']))}, on {where}"
+            tx("Change vedlikeholdsansvarlig for {0} from {1} to {2}, on {3}", change["rutenummer"],
+               "; ".join(sorted(change["was"])) or tx("nothing"), "; ".join(sorted(change["now"])), where)
             if change["now"] else
-            f"Take {'; '.join(sorted(change['was']))} off as vedlikeholdsansvarlig for {change['rutenummer']}, "
-            f"on {where}: nobody is said to maintain it there",
+            tx("Take {0} off as vedlikeholdsansvarlig for {1}, on {2}: nobody is said to maintain it there",
+               "; ".join(sorted(change["was"])), change["rutenummer"], where),
             rutenummer=[change["rutenummer"]], geometry=change["geometry"],
             was={"vedlikeholdsansvarlig": sorted(change["was"])},
             now={"vedlikeholdsansvarlig": sorted(change["now"])}, lokalids=change["lokalids"])
@@ -350,24 +365,26 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         ours = m["name"] or (m["reviewed"] and routes.name_from_ends(conn, m["id"])) or None
         same = ours and all(part.strip().lower() in theirs.lower() for part in ours.split(" – "))
         if ours and ours != theirs and not same:
-            add("route name", f"Call {m['rutenummer']} “{ours}”: Turrutebasen has “{theirs}”",
+            add("route name", tx("Call {0} “{1}”: Turrutebasen has “{2}”", m["rutenummer"], ours, theirs),
                 rutenummer=[m["rutenummer"]], was={"rutenavn": theirs}, now={"rutenavn": ours})
         # A grading a person has set is asked for as it is. Where nobody has set one, the grading the
         # route's length and climb give is asked for, once a person has looked at the route: worked
         # out for a line nobody has checked, it is a guess like the name. The ski trails keep none.
-        grading, how = (m["grading"] if T.grades else None), ""
+        grading, worked_out = (m["grading"] if T.grades else None), False
         if T.grades and m["candidate"] and m["reviewed"] and (not grading or grading == "I"):
             high = height.of_route(conn, m["id"])
             by_numbers = height.harder(high["there"]["at_least"], high["back"]["at_least"]) if high["there"] else None
             if by_numbers:
-                grading, how = by_numbers, ", by its length and climb"
+                grading, worked_out = by_numbers, True
         if m["candidate"] and (grading or None) != (m["gradering"] or None) and grading:
-            add("route attribute", f"Change gradering for {m['rutenummer']} from "
-                                   f"{m['gradering'] or 'nothing'} to {grading}{how}",
+            add("route attribute",
+                tx("Change gradering for {0} from {1} to {2}, by its length and climb", m["rutenummer"],
+                   m["gradering"] or tx("nothing"), grading) if worked_out else
+                tx("Change gradering for {0} from {1} to {2}", m["rutenummer"], m["gradering"] or tx("nothing"), grading),
                 rutenummer=[m["rutenummer"]], was={"gradering": m["gradering"]},
                 now={"gradering": grading})
         if not m["code_provisional"] and m["code"].lower() != m["rutenummer"].lower():
-            add("route code", f"Number {m['rutenummer']} as {m['code']}",
+            add("route code", tx("Number {0} as {1}", m["rutenummer"], m["code"]),
                 rutenummer=[m["rutenummer"]], was={"rutenummer": m["rutenummer"]},
                 now={"rutenummer": m["code"]})
 

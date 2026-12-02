@@ -5,6 +5,7 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import seasons
 from stiflyt2.domain import corrections, kept, network, routes
+from stiflyt2.say import day, tx
 
 LOW_SHARE = 0.5   # a route with less than this within 20 m of a mapped path is listed
 
@@ -128,10 +129,13 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                 JOIN core.route_leg l ON l.edge_id = ad.subject_id
                 JOIN core.route y ON y.id = l.route_id AND y.status = 'active' AND y.season = %s
                 WHERE rs.route_id = %s ORDER BY 1""", (season, c["id"]))]
-            named = over[0] if len(over) == 1 else ", ".join(over[:-1]) + " and " + over[-1] if over else ""
-            row["problems"] = [f"Taken out of {taken_out[c['label']]}, which was made from it"
-                               + (f": {named} {'runs' if len(over) == 1 else 'run'} there" if over else "")
-                               + ". Kartverket is asked to take the number off"]
+            out = taken_out[c["label"]]
+            row["problems"] = [
+                tx("Taken out of {0}, which was made from it: {1} runs there. Kartverket is asked to take the number off",
+                   out, over[0]) if len(over) == 1
+                else tx("Taken out of {0}, which was made from it: {1} run there. Kartverket is asked to take the number off",
+                        out, tx("{0} and {1}", ", ".join(over[:-1]), over[-1])) if over
+                else tx("Taken out of {0}, which was made from it. Kartverket is asked to take the number off", out)]
             continue
         if c["shape"] in ("line", None):
             if c["label"] in withdrawn:
@@ -148,22 +152,22 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                     FROM source_index.{tables.route_segment} rs
                     JOIN source_index.{tables.segment} t ON t.id = rs.segment_id
                     WHERE rs.route_id = %s""", (season, c["id"])).fetchone()[0] or 0
-                row["problems"] = ["You withdrew it: other routes of yours run there, and Kartverket is asked "
-                                   "to take the number off" if covered >= corrections.COVERED
-                                   else "You withdrew it: a number on a stray bit of line, which Kartverket is asked "
-                                        "to take off" if c["length_km"] * 1000 < corrections.STRAY_M
-                                   else "You withdrew it: it is left as a candidate"]
+                row["problems"] = [tx("You withdrew it: other routes of yours run there, and Kartverket is asked "
+                                      "to take the number off") if covered >= corrections.COVERED
+                                   else tx("You withdrew it: a number on a stray bit of line, which Kartverket is asked "
+                                           "to take off") if c["length_km"] * 1000 < corrections.STRAY_M
+                                   else tx("You withdrew it: it is left as a candidate")]
             elif c["shape"] is None:
-                row["problems"] = ["Not made yours yet"]
+                row["problems"] = [tx("Not made yours yet")]
             else:
                 clean += 1
-                row["problems"] = ["One clean line, not made yours yet"]
+                row["problems"] = [tx("One clean line, not made yours yet")]
             continue
-        what = (f"in {c['pieces']} pieces" if c["shape"] == "pieces"
-                else "a loop" if c["shape"] == "loop" else f"{c['ends']} ends")
-        row["problems"] = [f"Not one line: {what}"]
+        what = (tx("in {0} pieces", c["pieces"]) if c["shape"] == "pieces"
+                else tx("a loop") if c["shape"] == "loop" else tx("{0} ends", c["ends"]))
+        row["problems"] = [tx("Not one line: {0}", what)]
         items.append({"about": "candidate", "id": c["id"], "label": c["label"],
-                      "problem": "shape", "text": f"Not yours yet: {what}"})
+                      "problem": "shape", "text": tx("Not yours yet: {0}", what)})
 
     mine = routes_of(conn, area, season=season)
     made_from: dict[str, list] = {}
@@ -194,22 +198,23 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
 
         if r["shape"] == "pieces":
             gap = max(g["metres"] for g in r["gaps"])
-            add("shape", f"In {r['pieces']} pieces, the widest gap {gap} m")
+            add("shape", tx("In {0} pieces, the widest gap {1} m", r["pieces"], gap))
         elif r["shape"] == "branched":
-            add("shape", f"{len(r['ends'])} ends: a spur or a fork")
+            add("shape", tx("{0} ends: a spur or a fork", len(r["ends"])))
         elif r["shape"] == "doubled":
             twice = [g["metres"] for d in r["doubles"] for g in d["stretches"][1:]]
-            add("shape", f"Two stretches between the same two junctions ({max(twice)} m): one too many"
-                if twice else "It goes round a loop on its way: more stretches than one line has")
+            add("shape", tx("Two stretches between the same two junctions ({0} m): one too many", max(twice))
+                if twice else tx("It goes round a loop on its way: more stretches than one line has"))
         if not r["name"] and not r["generated_name"]:
             loose = sum(1 for e in r["ends"] if not e["place"])
-            add("name", "No name: " + ("a round trip is not named after its ends" if r["shape"] == "loop"
-                                       else "it does not run between two places" if r["shape"] != "line"
-                                       else f"{loose} of its ends {'is' if loose == 1 else 'are'} not at a place"))
+            add("name", tx("No name: a round trip is not named after its ends") if r["shape"] == "loop"
+                else tx("No name: it does not run between two places") if r["shape"] != "line"
+                else tx("No name: {0} of its ends is not at a place", loose) if loose == 1
+                else tx("No name: {0} of its ends are not at a place", loose))
         if share.get(route_id) is not None and share[route_id] < LOW_SHARE and r["length"]["on_foot_m"] > 500:
-            add("geometry", f"Only {round(share[route_id] * 100)} % lies within 20 m of a mapped path or road")
+            add("geometry", tx("Only {0} % lies within 20 m of a mapped path or road", round(share[route_id] * 100)))
         if r["code_provisional"]:
-            add("code", "Has a temporary code")
+            add("code", tx("Has a temporary code"))
 
     for p in _rows(conn, """
             SELECT p.id, p.name, (SELECT count(*) FROM core.node n
@@ -223,7 +228,7 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
             ORDER BY 3 DESC, 2""", {"a": area}):
         if p["points"] > 1:
             items.append({"about": "place", "id": str(p["id"]), "label": p["name"], "problem": "place",
-                          "text": f"Routes arrive at {p['points']} spots: check which belong"})
+                          "text": tx("Routes arrive at {0} spots: check which belong", p["points"])})
     net = network.validate(conn, mine, season=season)
     # A finding a person has looked at and found right is kept apart, and can be brought back.
     settled = {key for (key,) in conn.execute("SELECT key FROM core.accepted_finding")}
@@ -241,7 +246,7 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                      "km": round(r["length"]["on_foot_m"] / 1000, 1), "done": r["reviewed"], "discontinued": True,
                      "maintainers": _who(r), "dnt": dnt(made_from.get(str(r["id"]), []), _who(r)),
                      "unpublished": r["unpublished"] and r["unpublished"]["why"],
-                     "problems": [f"Discontinued since {r['discontinued']['since']:%-d %b %Y}: {r['discontinued']['why']}"]})
+                     "problems": [tx("Discontinued since {0}: {1}", day(r["discontinued"]["since"]), r["discontinued"]["why"])]})
     for r in yours:
         rows.append({"kind": "yours", "id": r["id"], "code": r["code"], "name": r["name"], "km": r["km"],
                      "done": r["reviewed"], "unpublished": r["unpublished"], "maintainers": r["maintainers"], "dnt": r["dnt"],

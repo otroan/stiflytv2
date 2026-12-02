@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
-from stiflyt2 import seasons
+from stiflyt2 import say, seasons
 from stiflyt2.api import auth as auth_api
 from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import issues as issues_api
@@ -91,6 +91,8 @@ def create_app() -> FastAPI:
     # Level 5, not the 9 by default: all the summer's lines (7.5 MB) take a tenth of the time to pack, and are 2 %
     # larger packed.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    # Outermost: whatever is said while a request is answered, also a refusal by the gate, is in its language.
+    app.add_middleware(say.Language)
 
     @app.exception_handler(psycopg.errors.QueryCanceled)
     def too_slow(request: Request, exc: Exception) -> JSONResponse:

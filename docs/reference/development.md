@@ -49,7 +49,8 @@ A further part of operations gets a file of its own under `front/`.
 ([glossary](norwegian-glossary.md)). A text that a person reads is marked
 where it stands, and what the table lacks is shown in English, so a page can
 come into Norwegian part by part: the front page and the route editor have,
-what the server says has not yet. The ways of marking, all in `common.js`:
+and what the server says is on its way (below). The ways of marking, all in
+`common.js`:
 
 | In the code | In the table | For |
 |---|---|---|
@@ -77,6 +78,31 @@ put back. The marking misses a template of one small word and a value
 (`${n} pieces`), and takes an address or a class that reads like words for a
 text: both lists it prints are gone through by hand, and the page is looked at
 in Norwegian afterwards, since a text that was never marked is in no list.
+
+**What the server says** in whole sentences (what a change was, a finding, a
+correction for Kartverket, a refusal) it says in the language of the one who
+asked, the same way (`stiflyt2/say.py`): English is the text in the code, and
+`src/stiflyt2/lang/nb.json` has what each is in Norwegian.
+
+| In the code | In the table | For |
+|---|---|---|
+| `tx("no such place")`, `tx("{0} stops {1} short of {2}", a, d, b)` | the text itself, `{0}` where a value goes | what is said while a request is answered |
+| `later("a stretch divided")` … `tx(_WHAT[kind])` | the text itself | a text set where a module is read (a list of phrases): marked there, said by `tx` where it is used |
+| `many(n, "stretch", "stretches")` | `"stretch|stretches": "strekning|strekninger"` | a number of things |
+| `listed(names)`, `num(18.8, 1)`, `day(date)` | | a, b and c; a decimal number; a day, as the language writes them |
+
+The pages name their language with every request (the header
+`X-Stiflyt-Lang`, sent with `THROUGH`); a file fetched by a link names it in
+its address (`lang=nb`). An assistant and a script name none and are answered
+in English, and what is kept in the database (what was taken back, the title
+of an item of work) is kept in English whoever asked. A sentence is one whole
+text here too: "{0} runs there" and "{0} run there" are two, not one with a
+piece put in. `tests/test_say.py` reads the code and fails when a marked text
+is not in the table or the table has one that is used nowhere.
+`tools/lang/mark.py` marks a module (what a refusal is raised with by itself,
+the rest named by line) and `tools/lang/keys.py` lists what is then to be
+translated; both read the code as Python 3.12 has it, so they are run on the
+server.
 
 **A walk through both pages in a real browser**, with real clicks, is
 `tests/browser/smoke.mjs` (Node 22 and Chrome on your own machine, nothing to

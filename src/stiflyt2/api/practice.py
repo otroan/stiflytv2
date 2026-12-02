@@ -17,7 +17,7 @@ from stiflyt2 import practice
 from stiflyt2.api import auth
 from stiflyt2.config import settings
 
-SENT_ON = ("content-type", "accept", "x-stiflyt-as", "if-none-match", "if-modified-since", "range",
+SENT_ON = ("content-type", "accept", "x-stiflyt-as", "x-stiflyt-lang", "if-none-match", "if-modified-since", "range",
            "mcp-session-id", "mcp-protocol-version", "last-event-id")
 GIVEN_BACK = ("content-type", "cache-control", "content-disposition", "etag", "last-modified", "location",
               "mcp-session-id", "content-range", "accept-ranges")

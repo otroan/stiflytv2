@@ -16,6 +16,7 @@ from psycopg.rows import dict_row
 from stiflyt2 import seasons
 from stiflyt2.domain import kept, places, routes, worklist
 from stiflyt2.domain.places import AUTOMATIC
+from stiflyt2.say import listed, num, tx
 
 TWIG_M = 100        # an extra end no longer than this is proposed taken out
 GAP_M = 150         # pieces no further apart than this are proposed joined on foot
@@ -30,7 +31,7 @@ def _rows(conn, sql: str, params: dict) -> list[dict]:
 
 
 def _metres(m: float) -> str:
-    return f"{m / 1000:.1f} km" if m >= 1000 else f"{round(m)} m"
+    return f"{num(m / 1000, 1)} km" if m >= 1000 else f"{round(m)} m"
 
 
 def _version(conn, route_id: str) -> int:
@@ -86,10 +87,9 @@ def _repair(conn, route_id: str, author: str) -> dict | None:
             for edge in twig["edges"]:
                 routes.remove_leg(conn, route_id, _version(conn, route_id), edge, author)
         at = place[extra[0]["end"]]
-        ends = " and ".join(f"{_metres(t['metres'])} end"
-                            + (f" at {place[t['end']]['place']}" if place[t["end"]]["place"] else "")
-                            for t in extra)
-        done = {"kind": "twig", "what": f"its {ends}", "lon": at["lon"], "lat": at["lat"],
+        ends = listed(tx("{0} end at {1}", _metres(t["metres"]), place[t["end"]]["place"]) if place[t["end"]]["place"]
+                      else tx("{0} end", _metres(t["metres"])) for t in extra)
+        done = {"kind": "twig", "what": ends, "lon": at["lon"], "lat": at["lat"],
                 "metres": max(t["metres"] for t in extra)}
     elif route["shape"] == "doubled":
         if not route["doubles"]:
@@ -99,9 +99,10 @@ def _repair(conn, route_id: str, author: str) -> dict | None:
             routes.remove_leg(conn, route_id, _version(conn, route_id), g["edge"], author)
         at = route["doubles"][0]
         done = {"kind": "double", "lon": at["lon"], "lat": at["lat"], "metres": max(g["metres"] for g in extra),
-                "what": " and ".join(f"the {_metres(g['metres'])} stretch" for g in extra)
-                        + (" that runs" if len(extra) == 1 else " that run")
-                        + " between two junctions another stretch of it joins already"}
+                "what": tx("the {0} stretch that runs between two junctions another stretch of it joins already",
+                           _metres(extra[0]["metres"])) if len(extra) == 1 else
+                        tx("{0} that run between two junctions another stretch of it joins already",
+                           listed(tx("the {0} stretch", _metres(g["metres"])) for g in extra))}
     elif route["shape"] == "pieces":
         where = {e["id"]: e for e in route["ends"]}
         how = []
@@ -114,15 +115,15 @@ def _repair(conn, route_id: str, author: str) -> dict | None:
                 return None
             if way:
                 routes.add_stretch(conn, route_id, _version(conn, route_id), author, **way[0])
-                how.append(f"along the stretch of {_metres(way[1])} that runs between them")
+                how.append(tx("along the stretch of {0} that runs between them", _metres(way[1])))
             else:
                 routes.add_crossing(conn, route_id, _version(conn, route_id),
                                     gap["from_node"], gap["to_node"], "connector", author)
-                how.append(f"on foot across {_metres(gap['metres'])}")
+                how.append(tx("on foot across {0}", _metres(gap["metres"])))
         at = where.get(route["gaps"][0]["from_node"]) or route["ends"][0]
         done = {"kind": "gap", "lon": at["lon"], "lat": at["lat"],
                 "metres": max(g["metres"] for g in route["gaps"]),
-                "what": f"its {route['pieces']} pieces joined " + " and ".join(how)}
+                "what": tx("its {0} pieces joined {1}", route["pieces"], listed(how))}
     else:
         return None
     if routes.detail(conn, route_id)["shape"] != "line":
@@ -177,8 +178,9 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             continue
         done = _try(conn, lambda c=c: _repair(conn, routes.make(conn, c["id"], AUTOMATIC), AUTOMATIC))
         if done:
-            text = (f"Make {c['label']} yours without {done['what']}" if done["kind"] == "twig"
-                    else f"Make {c['label']} yours with {done['what']}")
+            text = (tx("Make {0} yours without its {1}", c["label"], done["what"]) if done["kind"] == "twig"
+                    else tx("Make {0} yours without {1}", c["label"], done["what"]) if done["kind"] == "double"
+                    else tx("Make {0} yours with {1}", c["label"], done["what"]))
             out.append({**done, "label": c["label"], "text": text,
                         "action": {"kind": done["kind"], "candidate": c["id"]}})
 
@@ -189,9 +191,10 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
                        {"ids": mine}):
         done = _try(conn, lambda route=route: _repair(conn, route["id"], AUTOMATIC))
         if done:
-            text = (f"Take {done['what']} out of {route['code']}" if done["kind"] in ("twig", "double")
-                    else f"Give {route['code']} {done['what']}")
-            out.append({**done, "label": route["code"], "text": text.replace("Take its", "Take the"),
+            text = (tx("Take the {0} out of {1}", done["what"], route["code"]) if done["kind"] == "twig"
+                    else tx("Take {0} out of {1}", done["what"], route["code"]) if done["kind"] == "double"
+                    else tx("Give {0} {1}", route["code"], done["what"]))
+            out.append({**done, "label": route["code"], "text": text,
                         "action": {"kind": done["kind"], "route": route["id"]}})
 
     # A few metres that begin and end at the same junction: nothing to walk.
@@ -206,11 +209,12 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             JOIN core.node n ON n.id = r.a_node
             WHERE l.route_id = ANY(%(ids)s::uuid[]) AND r.a_node = r.b_node AND e.status = 'active'
             GROUP BY e.id, r.id, n.id""", {"ids": mine}):
-        where = f" at {loop['place']}" if loop["place"] else ""
         out.append({"kind": "loop", "label": loop["codes"], "lon": loop["lon"], "lat": loop["lat"],
                     "metres": loop["metres"],
-                    "text": f"Take the {loop['metres']} m{where} that begin and end at the same "
-                            f"junction out of {loop['codes']}",
+                    "text": tx("Take the {0} m at {1} that begin and end at the same junction out of {2}",
+                               loop["metres"], loop["place"], loop["codes"]) if loop["place"] else
+                            tx("Take the {0} m that begin and end at the same junction out of {1}",
+                               loop["metres"], loop["codes"]),
                     "action": {"kind": "loop", "edge": loop["edge"]}})
 
     # A route that ends at a place, one stretch short of where the place's routes meet.
@@ -237,8 +241,8 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
         if _try(conn, lambda action=action: approve(conn, AUTOMATIC, action)):
             out.append({"kind": "reach", "label": short["code"], "lon": short["lon"], "lat": short["lat"],
                         "metres": short["metres"], "action": action,
-                        "text": f"Carry {short['code']} on to where the routes of {short['name']} meet, "
-                                f"along the {_metres(short['metres'])} stretch that runs there"})
+                        "text": tx("Carry {0} on to where the routes of {1} meet, along the {2} stretch that runs there",
+                                   short["code"], short["name"], _metres(short["metres"]))})
 
     # A route that ends at no place, where something there has a name: a hut, a summit, a farm,
     # a bridge, the road it ends on. A place of that name, or one more way in to the place that has it.
@@ -260,7 +264,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
         after = places.suggest(conn, end["node"])
         if not after:
             continue        # nothing there has a name: a person names it
-        ends = f"{end['codes']} {'end' if ', ' in end['codes'] else 'ends'}"
+        several = ", " in end["codes"]
         about = {"label": end["codes"], "lon": end["lon"], "lat": end["lat"], "metres": after["metres"]}
         existing = places._named(conn, after["name"], after["stedsnavn_id"])
         if existing:
@@ -268,15 +272,19 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             if after["stedsnavn_id"] and after["metres"] <= places.ARRIVAL_M:
                 out.append({**about, "kind": "arrival",
                             "action": {"kind": "arrival", "node": end["node"], "place": existing},
-                            "text": f"Make where {ends} an arrival point of {after['name']}: "
-                                    f"it is {after['metres']} m from {after['what']}"})
+                            "text": tx("Make where {0} end an arrival point of {1}: it is {2} m from {3}",
+                                       end["codes"], after["name"], after["metres"], after["what"]) if several else
+                                    tx("Make where {0} ends an arrival point of {1}: it is {2} m from {3}",
+                                       end["codes"], after["name"], after["metres"], after["what"])})
             continue
         key = after["stedsnavn_id"] or after["name"].lower()
         if key in seen:
             continue        # two ends beside the same thing: one place first
         seen.add(key)
         out.append({**about, "kind": "place", "action": {"kind": "place", "node": end["node"]},
-                    "text": f"Make {after['name']} a place where {ends}: named after {after['after']}"})
+                    "text": tx("Make {0} a place where {1} end: named after {2}", after["name"], end["codes"], after["after"])
+                            if several else
+                            tx("Make {0} a place where {1} ends: named after {2}", after["name"], end["codes"], after["after"])})
 
     # Where a route steps onto the ice or off it, and no place is: the edge of a glacier is somewhere
     # a sign points to. Named after the glacier and the side of the crossing.
@@ -291,11 +299,12 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
         after = places.glacier_edge(conn, edge["node"])
         if not after or places._named(conn, after["name"]):
             continue
-        steps = f"{edge['codes']} {'step' if ', ' in edge['codes'] else 'steps'}"
         out.append({"kind": "place", "label": edge["codes"], "lon": edge["lon"], "lat": edge["lat"], "metres": 0,
                     "action": {"kind": "place", "node": edge["node"]},
-                    "text": f"Make {after['name']} a place where {steps} onto the ice: "
-                            f"somewhere a sign can point to"})
+                    "text": tx("Make {0} a place where {1} step onto the ice: somewhere a sign can point to",
+                               after["name"], edge["codes"]) if ", " in edge["codes"] else
+                            tx("Make {0} a place where {1} steps onto the ice: somewhere a sign can point to",
+                               after["name"], edge["codes"])})
 
     # An arrival point of a place that your routes only pass: left from when the place was made
     # from where Turrutebasen's routes ended, before the routes were mended. Not one where a route
@@ -330,13 +339,13 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
                                       AND sr.external_id = s.id))
             ORDER BY p.name, 4 DESC""", {"ids": mine, "near": routes.ACCESS_M}):
         codes = spot["codes"]
-        named = codes[0] if len(codes) == 1 else ", ".join(codes[:-1]) + " and " + codes[-1]
         out.append({"kind": "passed", "label": spot["name"], "lon": spot["lon"], "lat": spot["lat"],
                     "metres": spot["metres"],
                     "action": {"kind": "passed", "place": spot["place"], "node": spot["node"]},
-                    "text": f"Take the arrival point {_metres(spot['metres'])} from where the routes of "
-                            f"{spot['name']} meet out of the place: {named} only "
-                            f"{'passes' if len(codes) == 1 else 'pass'} it"})
+                    "text": tx("Take the arrival point {0} from where the routes of {1} meet out of the place: {2} only "
+                               "passes it", _metres(spot["metres"]), spot["name"], codes[0]) if len(codes) == 1 else
+                            tx("Take the arrival point {0} from where the routes of {1} meet out of the place: {2} only "
+                               "pass it", _metres(spot["metres"]), spot["name"], listed(codes))})
 
     # Stretches Turrutebasen says follow a road or track: lay them on the mapped line. What comes of
     # trying is kept for the stretch as it is now: finding the way over the mapped lines is slow.
@@ -362,8 +371,8 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
         if snap:
             out.append({"kind": "snap", "label": stretch["codes"], "lon": snap["lon"], "lat": snap["lat"],
                         "metres": snap["was_m"], "moves_m": snap["moves_m"],
-                        "text": f"Lay {_metres(snap['was_m'])} of {stretch['codes']} on the mapped path or road: "
-                                f"it moves up to {snap['moves_m']} m and becomes {_metres(snap['length_m'])}",
+                        "text": tx("Lay {0} of {1} on the mapped path or road: it moves up to {2} m and becomes {3}",
+                                   _metres(snap["was_m"]), stretch["codes"], snap["moves_m"], _metres(snap["length_m"])),
                         "geometry": snap["geometry"],
                         "action": {"kind": "snap", "edge": stretch["edge"]}})
 
@@ -399,12 +408,12 @@ def approve(conn, author: str, action: dict) -> str | None:
         routes.add_stretch(conn, action["route"], _version(conn, action["route"]), author,
                            edge_id=action["edge"])
         if routes.detail(conn, action["route"])["shape"] != "line":
-            raise places.Conflict("this no longer applies: the route would not be one line")
+            raise places.Conflict(tx("this no longer applies: the route would not be one line"))
         return action["route"]
     route_id = action.get("route") or routes.make(conn, action["candidate"], author)
     done = _repair(conn, route_id, author)
     if not done or done["kind"] != kind:
-        raise places.Conflict("this no longer applies: the route has changed since it was proposed")
+        raise places.Conflict(tx("this no longer applies: the route has changed since it was proposed"))
     return route_id
 
 

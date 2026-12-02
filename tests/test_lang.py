@@ -9,15 +9,13 @@ import re
 from html import unescape
 from pathlib import Path
 
-from stiflyt2.ops import undo
-
 STATIC = Path(__file__).resolve().parents[1] / "src/stiflyt2/api/static"
 SCRIPTS = [STATIC / "common.js", STATIC / "basemap.js", STATIC / "profile.js", *sorted((STATIC / "front").glob("*.js"))]
 PAGES = [STATIC / "drift.html", STATIC / "index.html"]
 # Words that come from the server and are shown as they are (`txOf`), and the two forms of nouns that the code
-# keeps in a list of its own and counts with `many`.
-FROM_THE_SERVER = {"over water", "over ice", "text", "colour", "direction", "distance", "post", "taken_out", "a change",
-                   "put on the order", "taken off the order", "{0}, {1} times over", *undo._WHAT.values()}
+# keeps in a list of its own and counts with `many`. What the server says in whole sentences it says in the
+# language asked for itself (`stiflyt2.say`, tests/test_say.py).
+FROM_THE_SERVER = {"over water", "over ice", "text", "colour", "direction", "distance", "post", "taken_out"}
 COUNTED_ELSEWHERE = {"hut|huts", "parking place|parking places", "glacier edge|glacier edges", "other place|other places"}
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "b": "\b", "f": "\f", "v": "\v"}
 

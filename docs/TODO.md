@@ -66,9 +66,11 @@ step is still started on their word; the details of each are further down.
    position taken in. **Object storage: built 2026-11-30**
    (`stiflyt2/filestore.py`, [reference](reference/photos.md), "Where the
    files are"), tried against a bucket of its own making in the tests.
-   **Left, and to be reminded of: a bucket** (an account, preferably in
-   DNT's name, and a key in the server's `.env`), then `stiflyt2 files try`
-   and `files push`: until then the photo files are in no backup.
+   **In use since 2026-12-02:** a bucket is set up, every photo and track
+   is in it (`stiflyt2 files check`), the originals of the photos are
+   fetched from it, and the nightly copies of the database go there too.
+   The practice copy has no bucket, so it shows the photos without their
+   originals.
    Also left: photos in the route editor. v1's 49 photos without a position
    (placed by hand in v1, which only its database says) are not carried
    over (decided 2026-11-30).
@@ -137,7 +139,8 @@ page per route.
 
 The second nightly copy (`tool.dump`: access, feedback and all of `ops`) is
 put back with `stiflyt2 overlay restore` since 2026-11-23, as the overlay's
-copy is. Not in any copy until a bucket is set up: the photo files (step 3).
+copy is. The photo files are in the bucket since 2026-12-02 (step 3), and so
+are the newest nightly copies.
 
 ## The pages in Norwegian (asked 2026-12-02)
 
@@ -176,19 +179,22 @@ In this order, each started on the route responsible's word:
    35 sentences that were put together from English pieces are whole now.
    One word that is two in Norwegian ("Done": a route gone through is
    "ferdig", an issue dealt with is "gjort") says which it is (`txAs`).
-4. What the server says: the 375 refusals and failures (the language told
-   to the server with each request), the steps of a trip for work, why
-   something about a sign is adrift; the route card, the guide, the pages
-   for signing an assistant in. The words for what a change to a sign, an
-   issue, a photo, a track or a report was (the line that offers to undo it)
-   are translated in the page already, as the server has them in a list.
-   In the route editor this is what still shows in English, and it shows
-   often: what a change to a route was ("an end of bre52v moved", in the
-   Undo button, the unsaved line and the list of latest changes), the
-   findings and the odd things of an area, each correction for Kartverket,
-   and why a route was withdrawn. They are sentences the server makes with
-   codes and lengths in them, so they are for this step and not for a list
-   in the page.
+4. What the server says, in three parts
+   ([development](reference/development.md), "What the server says"):
+   - *Built 2026-12-02:* the way of it (the pages name their language with
+     each request, `stiflyt2/say.py` looks a text up, a table of its own),
+     and what shows most in the route editor: what a change was (to a route,
+     a place, a sign, an issue, a photo, a track, a report), the things to do
+     and the findings of an area, the odd things, the proposed repairs, each
+     correction for Kartverket (the file for Kartverket follows the page it
+     is fetched from), and the refusals of those modules. 260 texts.
+   - The other refusals and failures, some 350 of them, most in the routes
+     and the signs.
+   - The steps of a trip for work, why something about a sign is adrift; the
+     route card, the guide, the pages for signing an assistant in.
+   Kept in English whoever asked: what the database keeps in words (what was
+   taken back, in a route's history; the title of an item of work), and what
+   an assistant is told.
 
 About 80 places put a sentence together from English pieces ("3 photos",
 "Junction of … by …") and have to become whole sentences with places for
@@ -268,8 +274,9 @@ owner's to run; the commands are in `SERVER.md`.
 3. v1's service is stopped and left as it is for some weeks, so that going
    back is one command and one line in the proxy. *Stopped 2026-11-30.*
 4. Then removed: v1's database, its directories, its database roles and its
-   sign-in client. Not before v2's photos are in a bucket: until then v1's
-   photo directory is the only second copy of them.
+   sign-in client. v2's photos are in a bucket since 2026-12-02, so v1's
+   photo directory is no longer the only second copy of them: what is left
+   to wait for is the weeks, and the route responsible's word.
 
 ## Practising (built 2026-11-30)
 

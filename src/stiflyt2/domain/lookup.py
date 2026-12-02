@@ -21,6 +21,7 @@ from psycopg.rows import dict_row
 from stiflyt2 import seasons
 from stiflyt2.domain import routes, worklist
 from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.say import listed, num, tx
 from stiflyt2.seasons import WINTER_CODE
 
 HERE_M = 200            # how far around a point is looked, unless said
@@ -80,7 +81,7 @@ def turrutebasen(conn, code: str) -> dict:
         FROM source_index.route r LEFT JOIN source_index.route_shape s ON s.route_id = r.id
         WHERE r.code = %(c)s ORDER BY r.label""", {"c": code})
     if not candidates:
-        raise NotFound(f"nothing in the loaded Turrutebasen carries the number {code}")
+        raise NotFound(tx("nothing in the loaded Turrutebasen carries the number {0}", code))
     aside = routes.withdrawn_by_a_person(conn) | set(routes.taken_out_by_a_person(conn))
     for c in candidates:
         yours = routes.owner_of(conn, c["id"])
@@ -120,7 +121,7 @@ def _winter(conn, code: str) -> dict:
                extract(year FROM r.captured_from)::int AS drawn_from, extract(year FROM r.captured_to)::int AS drawn_to
         FROM source_index.winter_route r WHERE r.code = %(c)s ORDER BY r.label""", {"c": code})
     if not candidates:
-        raise NotFound(f"nothing in the loaded Turrutebasen carries the number {code}, among the winter routes either")
+        raise NotFound(tx("nothing in the loaded Turrutebasen carries the number {0}, among the winter routes either", code))
     for c in candidates:
         yours = routes.owner_of(conn, c["id"])
         c["yours"] = yours and {"id": yours, "code": conn.execute(
@@ -145,7 +146,7 @@ def here(conn, lon: float, lat: float, radius_m: float = HERE_M, *, season: str 
     else every stretch, and Turrutebasen's summer segments.
     """
     if not 0 < radius_m <= HERE_MAX_M:
-        raise Invalid(f"look between 1 and {HERE_MAX_M} m around the point")
+        raise Invalid(tx("look between 1 and {0} m around the point", HERE_MAX_M))
     if season is not None:
         season = seasons.known(season)
     at = {"lon": lon, "lat": lat, "r": radius_m, "most": HERE_MOST, "season": season}
@@ -207,7 +208,7 @@ def mapped_way(conn, points: list[tuple[float, float]], route_id: str | None = N
     a route of yours is named, how much of the way that route already follows.
     """
     if len(points) < 2:
-        raise Invalid("give at least two points")
+        raise Invalid(tx("give at least two points"))
     xy = [tuple(conn.execute(
         f"SELECT ST_X(p), ST_Y(p) FROM (SELECT {POINT} AS p) x", {"lon": lon, "lat": lat}).fetchone())
         for lon, lat in points]
@@ -217,14 +218,14 @@ def mapped_way(conn, points: list[tuple[float, float]], route_id: str | None = N
                                        (SELECT ST_SetSRID(ST_MakePoint(%s, %s), 25833) AS g) p
                                 WHERE ST_DWithin(m.geom, p.g, %s)""", (x, y, reach_m)).fetchone()[0]
         if near is None:
-            raise Invalid(f"no mapped path or road lies within {reach_m:.0f} m of point {n}")
+            raise Invalid(tx("no mapped path or road lies within {0} m of point {1}", format(reach_m, '.0f'), n))
     coords, by, legs = [], {"path": 0.0, "road": 0.0}, []
     for n, (a, b) in enumerate(itertools.pairwise(xy), start=1):
         paths = routes._Paths.near(conn, f"SRID=25833;LINESTRING({a[0]:.1f} {a[1]:.1f},{b[0]:.1f} {b[1]:.1f})",
                                    margin=max(WAY_MARGIN_M, WAY_MARGIN * math.dist(a, b)))
         found = paths.parts(paths.attach(a, reach_m), paths.attach(b, reach_m))
         if found is None:
-            raise Invalid(f"the mapped paths and roads do not join between point {n} and point {n + 1}")
+            raise Invalid(tx("the mapped paths and roads do not join between point {0} and point {1}", n, n + 1))
         metres = 0.0
         for part, (source, _) in found:
             along = routes._Paths.along(part)
@@ -244,7 +245,7 @@ def mapped_way(conn, points: list[tuple[float, float]], route_id: str | None = N
             WHERE y.id = %(id)s AND y.status = 'active' GROUP BY y.code, w.g""",
             {"id": route_id, "wkt": line["wkt"], "near": routes.BESIDE_M}).fetchone()
         if along is None:
-            raise NotFound("no such route")
+            raise NotFound(tx("no such route"))
         way["route"] = {"id": route_id, "code": along[0], "follows_m": along[1],
                         "share": round(along[1] / line["planar"], 2) if line["planar"] else 0.0}
     return way
@@ -261,7 +262,7 @@ def shared(conn, a: str, b: str) -> dict:
     known = dict(conn.execute(
         "SELECT id::text, code FROM core.route WHERE id = ANY(%s::uuid[]) AND status = 'active'", ([a, b],)).fetchall())
     if len(known) < 2:
-        raise NotFound("no such route" if a != b else "give two different routes")
+        raise NotFound(tx("no such route") if a != b else tx("give two different routes"))
     one, other, both, stretches = conn.execute(f"""
         WITH legs AS ({_LEGS})
         SELECT coalesce(sum(m) FILTER (WHERE route_id = %(a)s), 0), coalesce(sum(m) FILTER (WHERE route_id = %(b)s), 0),
@@ -355,10 +356,12 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
 
     for pair in same_line(conn, area, season=season):
         a, b = pair["routes"]
-        tell("same line", f"{a['code']} and {b['code']} are the same line for {pair['shared_m'] / 1000:.1f} km"
-             + (" in Turrutebasen" if pair["of"] == "turrutebasen" else "")
-             + f", of {a['length_m'] / 1000:.1f} and {b['length_m'] / 1000:.1f} km: one of them goes another way,"
-               " or is a number too many",
+        said = (a["code"], b["code"], num(pair["shared_m"] / 1000, 1), num(a["length_m"] / 1000, 1), num(b["length_m"] / 1000, 1))
+        tell("same line",
+             tx("{0} and {1} are the same line for {2} km in Turrutebasen, of {3} and {4} km: one of them goes another way, "
+                "or is a number too many", *said) if pair["of"] == "turrutebasen" else
+             tx("{0} and {1} are the same line for {2} km, of {3} and {4} km: one of them goes another way, "
+                "or is a number too many", *said),
              [{"id": r["id"], "code": r["code"], "yours": pair["of"] == "yours"} for r in (a, b)])
 
     lines = _rows(conn, """
@@ -388,45 +391,43 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
             else:
                 parts.append(list(leg))
         if r["metres"] < SHORT_M:
-            tell("short", f"{r['code']} is {r['metres']:.0f} m long: a route, or a number on a stray bit of line?",
+            tell("short", tx("{0} is {1} m long: a route, or a number on a stray bit of line?", r['code'], format(r['metres'], '.0f')),
                  about, lonlat(*parts[0][0][:2]))
         for part in parts:
             for at, metres in _doubles_back([tuple(c[:2]) for c in part]):
-                tell("out and back", f"{r['code']} goes {metres} m out and the same way back", about, lonlat(*at))
+                tell("out and back", tx("{0} goes {1} m out and the same way back", r['code'], metres), about, lonlat(*at))
         odd = sorted({m for m in r["maintainers"] if NOT_A_MAINTAINER.search(m)})
         if odd:
-            tell("maintainer", f"{r['code']} is said to be maintained by {' and '.join(odd)}", about,
+            tell("maintainer", tx("{0} is said to be maintained by {1}", r['code'], listed(odd)), about,
                  lonlat(*parts[0][0][:2]))
         twin = _PADDED.match(r["code"].lower())
         if twin and "".join(twin.groups()) in codes:
-            tell("code", f"{r['code']} looks like a misspelling of {''.join(twin.groups())}, which is a route too",
+            tell("code", tx("{0} looks like a misspelling of {1}, which is a route too", r['code'], ''.join(twin.groups())),
                  about, lonlat(*parts[0][0][:2]))
         # A winter route goes with the summer route of its number: there is one, and the two go between the same
         # places. Where they do not, one of the numbers may be wrong.
         if season == seasons.WINTER:
             other = routes.twin(conn, r["id"])
             if other is None:
-                tell("twin", f"{r['code']} has no summer route {seasons.twin(r['code'])} of ours: a winter route has "
-                             "the number of the summer route it goes with", about, lonlat(*parts[0][0][:2]))
+                tell("twin", tx("{0} has no summer route {1} of ours: a winter route has the number of the summer route it "
+                               "goes with", r['code'], seasons.twin(r['code'])), about, lonlat(*parts[0][0][:2]))
             else:
                 mine_at, theirs_at = routes.ends_named(conn, r["id"]), other["places"]
                 if None not in mine_at + theirs_at and set(mine_at) != set(theirs_at):
-                    tell("twin", f"{r['code']} goes between {' and '.join(sorted(set(mine_at)))}, and "
-                                 f"{other['code']} between {' and '.join(sorted(set(theirs_at)))}",
+                    tell("twin", tx("{0} goes between {1}, and {2} between {3}", r['code'], listed(sorted(set(mine_at))), other['code'], listed(sorted(set(theirs_at)))),
                          [*about, {"id": other["id"], "code": other["code"], "yours": True}],
                          lonlat(*parts[0][0][:2]))
     for c in waiting:
         about, at = [{"id": c["id"], "code": c["label"], "yours": False}], (c["lon"], c["lat"])
         if c["length_m"] < SHORT_M:
-            tell("short", f"{c['label']} is {c['length_m']:.0f} m long in Turrutebasen: a route, or a number on a"
-                          " stray bit of line?", about, at)
+            tell("short", tx("{0} is {1} m long in Turrutebasen: a route, or a number on a stray bit of line?", c['label'], format(c['length_m'], '.0f')), about, at)
         odd = sorted(m for m in c["maintainers"] if NOT_A_MAINTAINER.search(m))
         if odd:
-            tell("maintainer", f"{c['label']} is said to be maintained by {' and '.join(odd)} in Turrutebasen",
+            tell("maintainer", tx("{0} is said to be maintained by {1} in Turrutebasen", c['label'], listed(odd)),
                  about, at)
         twin = _PADDED.match(c["code"])
         if twin and "".join(twin.groups()) in codes:
-            tell("code", f"{c['label']} looks like a misspelling of {''.join(twin.groups())}, which is a route too",
+            tell("code", tx("{0} looks like a misspelling of {1}, which is a route too", c['label'], ''.join(twin.groups())),
                  about, at)
 
     # A stretch that Turrutebasen has in terrain or unmarked, by a glacier's name, and that is not held as glacier.
@@ -447,8 +448,7 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
             WHERE l.route_id = ANY(%(ids)s::uuid[]) AND y.season = %(summer)s AND r.kind NOT IN ('glacier', 'water')
               AND ST_Length(r.geom) > %(near)s
             ORDER BY e.id, y.code""", {"ids": mine, "near": BY_GLACIER_M, "summer": seasons.SUMMER}):
-        tell("glacier", f"{row['metres']} m of {row['code']} is unmarked or in terrain by {row['name']} and is not "
-                        "said to be glacier", [{"id": row["id"], "code": row["code"], "yours": True}],
+        tell("glacier", tx("{0} m of {1} is unmarked or in terrain by {2} and is not said to be glacier", row['metres'], row['code'], row['name']), [{"id": row["id"], "code": row["code"], "yours": True}],
              (row["lon"], row["lat"]))
     # A stretch that stops short of the junction it hangs in: the line of the route has a hole there.
     for row in _rows(conn, """
@@ -464,8 +464,7 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                  LATERAL (SELECT ST_Transform(d.g, 4326) AS p) c
             WHERE l.route_id = ANY(%(ids)s::uuid[]) AND d.m > %(gap)s
             ORDER BY e.id, y.code""", {"ids": mine, "gap": GAP_AT_JUNCTION_M}):
-        tell("gap at a junction", f"A stretch of {row['code']} stops {row['metres']} m short of the junction it "
-                                  "hangs in: the line has a hole there",
+        tell("gap at a junction", tx("A stretch of {0} stops {1} m short of the junction it hangs in: the line has a hole there", row['code'], row['metres']),
              [{"id": row["id"], "code": row["code"], "yours": True}], (row["lon"], row["lat"]))
 
     # Two places with one name, on the routes of the area: the same place made twice, or two to tell apart.
@@ -480,8 +479,7 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                    ST_X(ST_Transform(h.geom, 4326)) AS lon, ST_Y(ST_Transform(h.geom, 4326)) AS lat
             FROM here h JOIN core.place o ON o.status = 'confirmed' AND lower(o.name) = lower(h.name) AND o.id <> h.id
             ORDER BY lower(h.name), h.id""", {"ids": mine}):
-        tell("place name", f"Two places are called {row['name']}, {row['metres']} m apart: one place made twice, "
-                           "or two to tell apart by name?", [], (row["lon"], row["lat"]))
+        tell("place name", tx("Two places are called {0}, {1} m apart: one place made twice, or two to tell apart by name?", row['name'], row['metres']), [], (row["lon"], row["lat"]))
     order = ("same line", "short", "code", "twin", "maintainer", "out and back", "glacier", "gap at a junction", "place name")
     found.sort(key=lambda f: order.index(f["kind"]))
     return {"area": area, "checks": found, "counts": {k: sum(f["kind"] == k for f in found) for k in order}}

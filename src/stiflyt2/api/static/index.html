@@ -947,7 +947,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
     const kartverket = el("li", {});
     // The winter's routes are told against Turrutebasen's ski trails, the summer's against its foot routes.
     get("corrections", { area, season }).then(found => {
-      const file = srid => new URL(`corrections.geojson?area=${area}&srid=${srid}&season=${season}`, API).href;
+      const file = srid => new URL(`corrections.geojson?area=${area}&srid=${srid}&season=${season}${TEXTS ? "&lang=nb" : ""}`, API).href;
       const layer = season === "winter" ? tx("ski trails (skiloype)") : tx("foot routes (fotrute)");
       kartverket.replaceChildren(el("details", {},
         el("summary", {}, tx`For Kartverket (${found.length})`),

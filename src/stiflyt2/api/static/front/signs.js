@@ -26,15 +26,6 @@ const postSwitch = el("button", { type: "button", class: "post-switch", onclick:
   svg("path", { d: "M3.5 3.5h8.2l3 2.7-3 2.7H3.5z", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" })));
 const postControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, postSwitch); return this.box; }, onRemove() { this.box.remove(); } };
 map.addControl(postControl, "top-right");
-// What a change was, as the server says it (in English, from a list of its own), in the language chosen: its
-// phrases are in the table, and so are the two it puts together ("3 signs put on the order", "…, 2 times over").
-function changeSaid(what) {
-  if (!TEXTS || typeof what !== "string") return what;
-  const order = what.match(/^(\d+) signs? (put on|taken off) the order$/);
-  if (order) return `${many(Number(order[1]), "sign", "signs")} ${order[2] === "put on" ? tx("put on the order") : tx("taken off the order")}`;
-  const times = what.match(/^(.*), (\d+) times over$/);
-  return times ? tx`${txOf(times[1])}, ${times[2]} times over` : txOf(what);
-}
 // What hangs at a site, in a line: for the map's tip and for an issue reported by it.
 function signsSaid(s, most = 5) {
   if (s.no_signs) return tx("No signs here");
@@ -187,20 +178,20 @@ function renderUndo() {
     const last = view === "issues" ? entryUndo : view === "reports" ? reportUndo : trackUndo;
     undoBar.hidden = !last;
     undoBar.replaceChildren(last ? el("button", { class: "link", title: last.in_the_way ? tx`${last.in_the_way} came after, and is about the same thing` : tx("Takes back your latest decision"),
-      onclick: view === "issues" ? undoEntry : view === "reports" ? undoReport : undoTrack }, tx`Undo: ${changeSaid(last.what)}`) : "");
+      onclick: view === "issues" ? undoEntry : view === "reports" ? undoReport : undoTrack }, tx`Undo: ${last.what}`) : "");
     return;
   }
   const n = pending.changes.length;
   undoBar.hidden = !(view === "signs" && me.operates && (undoable || n));
   if (undoBar.hidden) { undoBar.replaceChildren(); return; }
   const box = n ? el("div", { class: pendingGrew ? "unsaved new" : "unsaved", role: "status" },
-    el("strong", {}, tx`${countOf(n)} not saved`), el("span", { class: "sub" }, tx`latest: ${changeSaid(pending.changes[0].what)}`),
+    el("strong", {}, tx`${countOf(n)} not saved`), el("span", { class: "sub" }, tx`latest: ${pending.changes[0].what}`),
     el("button", { class: "btn main", title: tx("Says these decisions are to stay, and ends this item of work. They are kept already, for others too."), onclick: saveSigns }, tx("Save")),
     pending.in_the_way ? el("span", { class: "sub" }, tx`Cannot be discarded as a whole: ${pending.in_the_way} came after.`)
       : el("button", { class: "btn", title: tx("Takes all of them back, in one go"), onclick: discardSigns }, tx("Discard"))) : "";
   pendingGrew = false;
   undoBar.replaceChildren(box, undoable ? el("button", { class: "link", title: undoable.in_the_way ? tx`${undoable.in_the_way} came after, and is about the same sign` : tx("Takes back your latest decision about signs"),
-    onclick: undoLast }, tx`Undo: ${changeSaid(undoable.what)}`) : "");
+    onclick: undoLast }, tx`Undo: ${undoable.what}`) : "");
 }
 async function saveSigns() {
   try { await send("POST", "signs/work/save"); pending = { changes: [], in_the_way: null }; problem = null; }
@@ -220,7 +211,7 @@ function beforeLeavingSite(go) {
   const n = pending.changes.length, site = found && found.sites.find(s => s.key === open), left = (site && site.name) || tx("this sign site"), close = () => leaveBox.close();
   leaveBox.replaceChildren(
     el("h2", { style: "margin:0 0 4px;font-size:17px" }, tx`${countOf(n)} not saved`),
-    el("div", { class: "sub" }, tx`You are leaving ${left}. The latest: ${changeSaid(pending.changes[0].what)}.`),
+    el("div", { class: "sub" }, tx`You are leaving ${left}. The latest: ${pending.changes[0].what}.`),
     el("div", { class: "actions", style: "display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:12px" },
       el("button", { class: "btn main", title: tx("The decisions stay, and this item of work is done"), onclick: async () => { close(); if (await saveSigns()) go(); } }, tx("Save, and go on")),
       pending.in_the_way ? "" : el("button", { class: "btn", title: tx("All of them are taken back, in one go"), onclick: async () => { close(); if (await discardSigns()) go(); } }, tx("Discard, and go on")),
