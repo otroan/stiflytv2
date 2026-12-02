@@ -832,11 +832,24 @@ for (const [what, pick] of [["with routes of yours", kinds.find(k => k[1])], ["w
 }
 
 // The list of an area follows the choice of whose routes: with a maintainer chosen, only theirs, the rest a click away.
-const whoIs = await js(`(async () => { const all = [...whoSelect.options].map(o => o.value).filter(Boolean); if (!all.length || !areaSelect.value) return null;
+// An area the one chosen looks after nothing in is let go of, and is not among the areas to choose then.
+const whoIs = await js(`(async () => { const all = [...whoSelect.options].map(o => o.value).filter(Boolean), area = areaSelect.value; if (!all.length || !area) return null;
   await chooseWho(""); await loadArea(true); const every = document.querySelectorAll("#routelist li.hit").length;
-  for (const w of all) { await chooseWho(w); await loadArea(true); const n = document.querySelectorAll("#routelist li.hit").length; if (n && n < every) return JSON.stringify({ w, n, every }); }
-  return JSON.stringify({ w: all[0], n: document.querySelectorAll("#routelist li.hit").length, every }); })()`);
+  let gone = null, found = null;
+  for (const w of all) {
+    await chooseWho(w);
+    if (!areaSelect.value) {        // nothing of theirs here
+      gone = gone || { w, listed: [...areaSelect.options].some(o => o.value === area), rows: document.querySelectorAll("#routelist li.hit").length };
+      await chooseWho(""); areaSelect.value = area; await loadArea(false); continue; }
+    await loadArea(true); const n = document.querySelectorAll("#routelist li.hit").length;
+    if (n && n < every) { found = { w, n }; break; } }
+  if (!found) { await chooseWho(""); areaSelect.value = area; await loadArea(false); await chooseWho(all.find(w => !gone || w !== gone.w) || all[0]); if (areaSelect.value) await loadArea(true); }
+  return JSON.stringify({ w: found ? found.w : all[0], n: found ? found.n : document.querySelectorAll("#routelist li.hit").length, every, gone, area }); })()`);
 if (whoIs) {
+  const { gone, area: wasArea } = JSON.parse(whoIs);
+  if (gone) check("an area the chosen maintainer looks after nothing in is let go of, and is not offered", !gone.listed && gone.rows === 0, JSON.stringify(gone));
+  else console.log("    (every maintainer that can be chosen has routes in the open area: letting go of an area is not tried)");
+  if (await js("!areaSelect.value")) { await js(`(async () => { await chooseWho(""); areaSelect.value = ${JSON.stringify(wasArea)}; await loadArea(false); })()`); }
   const { w, n, every } = JSON.parse(whoIs), more = `[...document.querySelectorAll("#arearoutes button.link")].find(b => /List them too|Leave them out/.test(b.textContent))`;
   if (n < every) {
     check(`with a maintainer chosen, the list of the area has only their routes (${n} of ${every})`, await js(`/not maintained by .*not listed/.test(document.getElementById("arearoutes").textContent) && Boolean(${more})`), w);
@@ -846,7 +859,8 @@ if (whoIs) {
     check("and the others are listed too when asked for", await until(`document.querySelectorAll("#routelist li.hit").length === ${every} && (${more} || {}).textContent === "Leave them out"`, 30), await js(`document.querySelectorAll("#routelist li.hit").length + " listed, of " + ${every} + "; the button says: " + ((${more} || {}).textContent || "nothing") + "; others too: " + othersToo`));
     if (held) { await js(`openOwnedRoute(${JSON.stringify(held)})`); await until(`Boolean(openRoute) && openRoute.id === ${JSON.stringify(held)}`, 20); }
   } else console.log(`    (every route of the area is maintained by each who can be chosen: the narrowing of the list is not tried)`);
-  await js(`chooseWho(${JSON.stringify(await js("localStorage.getItem(WHOSE) || ''"))})`);
+  // On with the area open, whoever is chosen: with everybody's routes where the one chosen has none here.
+  await js(`(async () => { if (!areaSelect.value) { await chooseWho(""); areaSelect.value = ${JSON.stringify(wasArea)}; await loadArea(false); } })()`);
 }
 
 // Where several routes run on one line, a click asks which, by code and name.

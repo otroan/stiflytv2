@@ -619,7 +619,7 @@ const looksAfter = (r, who) => (r.maintainers || []).some(m => whoseName(m) === 
 function listAreas() {
   const chosen = areaSelect.value, mine = sideBySide && sideBySide.maintainer ? new Map(sideBySide.areas.map(a => [a.area, a.turrutebasen])) : null;
   areaSelect.replaceChildren(el("option", { value: "" }, tx("Choose an area prefix…")),
-    ...everyArea.filter(a => !mine || mine.has(a.prefix) || a.prefix === chosen).map(a => {
+    ...everyArea.filter(a => !mine || mine.has(a.prefix)).map(a => {
       const t = mine && mine.get(a.prefix);
       return el("option", { value: a.prefix }, t ? tx`${a.prefix}  (${t.routes} routes, ${Math.round(t.ground_m / 1000).toLocaleString(NUMBERS)} km of ground)`
                                                  : tx`${a.prefix}  (${a.routes} routes, ${a.km.toLocaleString(NUMBERS)} km)`); }));
@@ -638,9 +638,12 @@ async function chooseWho(name) {
     sideBySide = r; listAreas();
     if (!reportBox.hidden) showReport();
   });
+  // An area the one chosen looks after nothing in is let go of: it is not among theirs, and its list would be empty.
+  if (areaSelect.value && sideBySide && sideBySide.maintainer && !sideBySide.areas.some(a => a.area === areaSelect.value)) areaSelect.value = "";
   listAreas();
   othersToo = false;
   if (areaSelect.value) loadArea(true, true);       // the list of the area that is open follows the choice
+  else loadArea(false);
   if (!reportBox.hidden) showReport();
 }
 function closeReport() { reportBox.hidden = true; document.getElementById("openreport").focus(); }
