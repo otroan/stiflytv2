@@ -2,8 +2,8 @@
 // Norway, and get a way on foot between them along DNT's routes as much as you like, with the climb, the time and
 // days that end at huts. The tab is only there for one who has the feature; the server refuses the rest.
 // What a stretch is, is told by its colour: on the map, and in the list of what the way adds up to, which is the legend.
-const PLAN_CLASSES = { dnt: ["DNT's routes", "#c8161d"], marked: ["Other marked routes", "#e8741c"], path: ["Paths", "#8a5a2b"],
-                       road: ["Roads", "#5f6b73"], ferry: ["Ferries", "#1f6fc5"], field: ["Across country", "#5b8a3c"], off: ["No path, straight", "#1f2a30"] };
+const PLAN_CLASSES = { dnt: [tx("DNT's routes"), "#c8161d"], marked: [tx("Other marked routes"), "#e8741c"], path: [tx("Paths"), "#8a5a2b"],
+                       road: [tx("Roads"), "#5f6b73"], ferry: [tx("Ferries"), "#1f6fc5"], field: [tx("Across country"), "#5b8a3c"], off: [tx("No path, straight"), "#1f2a30"] };
 const PLAN_KEY = "stiflyt2.plan";
 // The points in order, the name of each that was found by its name (null for one clicked), and whether a lone
 // point is where the walk ends (it was given as "To" before anything was given as "From"); and for each leg between
@@ -44,13 +44,13 @@ const PLAN_MOST = 100;
 let planLegCache = new Map();
 const hasPlanner = () => (me.features || []).includes("planner");
 const letter = i => String.fromCharCode(65 + i);
-const hoursAndMinutes = m => `${Math.floor(m / 60)} h ${String(Math.round(m) % 60).padStart(2, "0")}`;
+const hoursAndMinutes = m => tx`${Math.floor(m / 60)} h ${String(Math.round(m) % 60).padStart(2, "0")}`;
 
 function keepAsk() { localStorage.setItem(PLAN_KEY, JSON.stringify(planAsk)); }
 // A click on the map: the first is where the walk begins, the next where it ends, and each one after that goes on
 // further from there, so that the end before becomes a place passed on the way.
 function planAt(at) {
-  if (planAsk.points.length >= PLAN_MOST) { planProblem = `A walk goes through ${PLAN_MOST} points at the most.`; render(); return; }
+  if (planAsk.points.length >= PLAN_MOST) { planProblem = tx`A walk goes through ${PLAN_MOST} points at the most.`; render(); return; }
   const p = [Number(at.lng.toFixed(6)), Number(at.lat.toFixed(6))];
   if (planAsk.lone === "end") { planAsk.points.unshift(p); planAsk.names.unshift(null); planAsk.snap.unshift(false); planAsk.hidden.unshift(false); planAsk.modes.unshift("paths"); planAsk.lone = null; }      // where it begins
   else { planAsk.points.push(p); planAsk.names.push(null); planAsk.snap.push(false); planAsk.hidden.push(false); planAsk.modes.push("paths"); }
@@ -122,8 +122,8 @@ function keptOf(a, b, L) {
 // where the line went across country, the point stays exactly where it was let go of and the way goes to it across
 // country, over the ground (straight, where the line was straight).
 const PLAN_AROUND_M = 1500;
-const PLAN_MODES = { paths: ["Along paths", "along paths and roads"], across: ["Across country", "across country, over the ground"],
-                     straight: ["Straight", "straight, with no path"] };
+const PLAN_MODES = { paths: [tx("Along paths"), tx("along paths and roads")], across: [tx("Across country"), tx("across country, over the ground")],
+                     straight: [tx("Straight"), tx("straight, with no path")] };
 // How far a spot is from the piece of the line from k to k + 1, in metres.
 function offLine(at, k) {
   const C = plan.coords, f = Math.cos(at.lat * Math.PI / 180) * 111320, g = 110540;
@@ -190,7 +190,7 @@ function placeField(which, label, point, name, coords) {
     r.name, el("span", { class: "sub" }, ` ${[typeOf(r.type), r.municipality].filter(Boolean).join(", ")}`)))));
   let timer = null;
   const input = el("input", { type: "search", "data-plan-field": which, value: seek.text ?? name ?? "", "aria-label": label,
-    placeholder: point ? `Clicked at ${coords}` : which === "from" ? "Search for a place, or click the map" : "Search for a place",
+    placeholder: point ? tx`Clicked at ${coords}` : which === "from" ? tx("Search for a place, or click the map") : tx("Search for a place"),
     oninput: e => {
       seek.text = e.target.value; clearTimeout(timer);
       const q = e.target.value.trim();
@@ -207,7 +207,7 @@ function placeField(which, label, point, name, coords) {
   found.replaceChildren();
   const field = el("div", { class: "plan-field" },
     el("label", {}, el("span", { class: "plan-letter" + (point ? "" : " none") }, point ? point : ""), el("span", { class: "plan-label" }, label), input,
-      point ? el("button", { class: "link", type: "button", title: `Take ${label.toLowerCase()} away`, "aria-label": `Take ${label.toLowerCase()} away`,
+      point ? el("button", { class: "link", type: "button", title: tx`Take ${label.toLowerCase()} away`, "aria-label": tx`Take ${label.toLowerCase()} away`,
         onclick: () => planRemove(which === "from" ? 0 : planAsk.points.length - 1) }, "✕") : ""),
     found);
   setTimeout(list);         // once the field is in the page
@@ -279,11 +279,11 @@ async function askHeights(asked) {
 const aboutTime = t => t >= 60 ? `${Math.floor(t / 60)} min ${String(Math.round(t % 60)).padStart(2, "0")} s` : t >= 10 ? `${Math.round(t)} s` : `${t.toFixed(1)} s`;
 function planProgress() {
   const P = planPhase, gone = (Date.now() - P.began) / 1000;
-  const what = P.finding === "way" ? "Finding the way" : "Reading how high it goes";
+  const what = P.finding === "way" ? tx("Finding the way") : tx("Reading how high it goes");
   if (!P.about) return [null, `${what}… ${aboutTime(gone)}`];
   const share = Math.min(0.95, gone / Math.max(P.about, 0.1));
-  return [share, gone > P.about * 1.2 ? `${what}… ${aboutTime(gone)}: longer than the ${aboutTime(P.about)} it was thought to take`
-    : `${what}… ${Math.round(share * 100)} %, about ${aboutTime(Math.max(0, P.about - gone))} left`];
+  return [share, gone > P.about * 1.2 ? tx`${what}… ${aboutTime(gone)}: longer than the ${aboutTime(P.about)} it was thought to take`
+    : tx`${what}… ${Math.round(share * 100)} %, about ${aboutTime(Math.max(0, P.about - gone))} left`];
 }
 function progressBar() {
   const [share, says] = planProgress();
@@ -325,7 +325,7 @@ function planGpx() {
   const huts = planHeights ? planHeights.days.filter(d => d.hut) : [];
   const text = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Stiflyt" xmlns="http://www.topografix.com/GPX/1/1">\n`
     + `<metadata><copyright author="${safe(credits.join(". "))}"/></metadata>\n`
-    + huts.map(d => `<wpt lat="${d.hut.lat}" lon="${d.hut.lon}"><name>${safe(`Day ${d.day}: ${d.hut.name || "a hut"}`)}</name></wpt>`).join("\n")
+    + huts.map(d => `<wpt lat="${d.hut.lat}" lon="${d.hut.lon}"><name>${safe(tx`Day ${d.day}: ${d.hut.name || tx("a hut")}`)}</name></wpt>`).join("\n")
     + `\n<trk><name>${safe(planName())}</name><desc>${safe(plan.steps.map(s => `${s.says}, ${km(s.metres / 1000)}`).join(". "))}.</desc><trkseg>\n`
     + plan.coords.map(c => `<trkpt lat="${c[1]}" lon="${c[0]}"/>`).join("\n") + "\n</trkseg></trk>\n</gpx>\n";
   const link = el("a", { href: URL.createObjectURL(new Blob([text], { type: "application/gpx+xml" })), download: "walk.gpx" });
@@ -337,7 +337,7 @@ function planName() {
   if (N.length > 1 && N[0] && N[N.length - 1]) return `${N[0]} – ${N[N.length - 1]}`;
   const days = planHeights ? planHeights.days : [];
   const ends = days.filter(d => d.hut).map(d => d.hut.name).filter(Boolean);
-  return ends.length ? `Walk by ${ends.join(", ")}` : "A walk";
+  return ends.length ? tx`Walk by ${ends.join(", ")}` : tx("A walk");
 }
 // How high the way goes, drawn small: the days are marked where they end.
 function profileOf(H) {
@@ -349,7 +349,7 @@ function profileOf(H) {
   const pts = at.map((a, i) => z[i] === null ? null : `${X(a).toFixed(1)},${Y(z[i]).toFixed(1)}`).filter(Boolean).join(" ");
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${Ht}`); svg.setAttribute("class", "plan-profile"); svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", `Height along the way: from ${Math.round(lo)} to ${Math.round(hi)} m`);
+  svg.setAttribute("aria-label", tx`Height along the way: from ${Math.round(lo)} to ${Math.round(hi)} m`);
   const add = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); svg.append(e); return e; };
   add("polygon", { points: `${X(0)},${Ht - pad} ${pts} ${X(far)},${Ht - pad}`, fill: "#e9e4dc" });
   add("polyline", { points: pts, fill: "none", stroke: "#5f6b73", "stroke-width": 1.5 });
@@ -359,17 +359,17 @@ function profileOf(H) {
   return svg;
 }
 // Where the way crosses a river, and how: by a bridge, by a ford on a path, or wading across country; at how far.
-const CROSSING = { bridge: "Bridge over", ford: "Ford over", wade: "Wades" };
+const CROSSING = { bridge: tx("Bridge over"), ford: tx("Ford over"), wade: tx("Wades") };
 function planCrossings() {
   const C = plan.crossings || [];
   if (!C.length) return "";
   const along = [0];
   for (let k = 1; k < plan.coords.length; k++) along.push(along[k - 1] + metresOf([plan.coords[k - 1], plan.coords[k]]));
-  return el("div", { class: "plan-crossings" }, el("strong", {}, "Over rivers: "),
-    ...C.map((c, k) => el("span", { class: `crossing ${c.how}` }, `${k ? "; " : ""}${CROSSING[c.how]} ${c.river || (c.how === "bridge" ? "a river" : "a stream")}`,
-      el("span", { class: "sub" }, ` at ${km(along[c.at] / 1000)}`))),
-    !planAsk.fords && C.some(c => c.how === "ford") ? el("div", { class: "sub" }, "A ford here could not be gone round: there is no bridge within some 10 km.") : "",
-    C.some(c => c.how !== "bridge") ? el("div", { class: "sub" }, "Whether a ford or a river can be waded today, and whether a summer bridge is out, is not known here.") : "");
+  return el("div", { class: "plan-crossings" }, el("strong", {}, tx("Over rivers: ")),
+    ...C.map((c, k) => el("span", { class: `crossing ${c.how}` }, `${k ? "; " : ""}${CROSSING[c.how]} ${c.river || (c.how === "bridge" ? tx("a river") : tx("a stream"))}`,
+      el("span", { class: "sub" }, tx` at ${km(along[c.at] / 1000)}`))),
+    !planAsk.fords && C.some(c => c.how === "ford") ? el("div", { class: "sub" }, tx("A ford here could not be gone round: there is no bridge within some 10 km.")) : "",
+    C.some(c => c.how !== "bridge") ? el("div", { class: "sub" }, tx("Whether a ford or a river can be waded today, and whether a summer bridge is out, is not known here.")) : "");
 }
 // The way between each two points of yours: its legs together (a dragged line cuts one into several).
 function planSegments() {
@@ -394,87 +394,87 @@ function renderPlanner() {
   const start = P.length && !lone ? 0 : null, end = P.length > 1 ? last : lone ? 0 : null;
   // Where it begins and where it ends, each found by its name or clicked on the map; the places passed between.
   const ends = el("div", { class: "plan-ends" },
-    placeField("from", "From", start === null ? null : letterOf(0), start === null ? null : N[0], start === null ? "" : at(P[0])),
+    placeField("from", tx("From"), start === null ? null : letterOf(0), start === null ? null : N[0], start === null ? "" : at(P[0])),
     ...V.slice(1, -1).map(i => el("div", { class: "plan-field" }, el("label", {},
-      el("span", { class: "plan-letter" }, letterOf(i)), el("span", { class: "plan-label" }, "Via"),
+      el("span", { class: "plan-letter" }, letterOf(i)), el("span", { class: "plan-label" }, tx("Via")),
       el("span", { class: "grow" }, N[i] || el("span", { class: "sub" }, at(P[i]))),
-      el("button", { class: "link", type: "button", title: `Take point ${letterOf(i)} away`, "aria-label": `Take point ${letterOf(i)} away`, onclick: () => planRemove(i) }, "✕")))),
-    placeField("to", "To", end === null ? null : letterOf(end), end === null ? null : N[end], end === null ? "" : at(P[end])));
-  const slider = el("input", { type: "range", min: 0, max: 100, step: 5, value: Math.round(planAsk.prefer * 100), "aria-label": "How much DNT's routes are preferred",
+      el("button", { class: "link", type: "button", title: tx`Take point ${letterOf(i)} away`, "aria-label": tx`Take point ${letterOf(i)} away`, onclick: () => planRemove(i) }, "✕")))),
+    placeField("to", tx("To"), end === null ? null : letterOf(end), end === null ? null : N[end], end === null ? "" : at(P[end])));
+  const slider = el("input", { type: "range", min: 0, max: 100, step: 5, value: Math.round(planAsk.prefer * 100), "aria-label": tx("How much DNT's routes are preferred"),
     oninput: e => { planAsk.prefer = Number(e.target.value) / 100; replanSoon(); } });
-  const heights = el("input", { type: "range", min: -100, max: 100, step: 10, value: Math.round(planAsk.mountains * 100), "aria-label": "Whether it keeps to the valleys or up in the mountains",
+  const heights = el("input", { type: "range", min: -100, max: 100, step: 10, value: Math.round(planAsk.mountains * 100), "aria-label": tx("Whether it keeps to the valleys or up in the mountains"),
     oninput: e => { planAsk.mountains = Number(e.target.value) / 100; replanSoon(); } });
   const form = el("div", { class: "trip-ask" },
-    el("label", { class: "plan-prefer" }, el("span", {}, "Shortest"), slider, el("span", {}, "Along DNT's routes")),
-    el("label", { class: "plan-prefer" }, el("span", {}, "Valleys"), heights, el("span", {}, "Mountains")),
-    ...[["across", "Across country where there is no path (a sketch)"], ["wade", "Across country, wade rivers (each counts as 1 km more)"],
-        ["dry", "Go round fords on paths by a bridge, where there is one"], ["ferries", "Ferries may be taken"], ["ice", "Over glaciers too"],
-        ["alpine", "Demanding alpine paths and via ferratas too"]].map(([key, says]) =>
+    el("label", { class: "plan-prefer" }, el("span", {}, tx("Shortest")), slider, el("span", {}, tx("Along DNT's routes"))),
+    el("label", { class: "plan-prefer" }, el("span", {}, tx("Valleys")), heights, el("span", {}, tx("Mountains"))),
+    ...[["across", tx("Across country where there is no path (a sketch)")], ["wade", tx("Across country, wade rivers (each counts as 1 km more)")],
+        ["dry", tx("Go round fords on paths by a bridge, where there is one")], ["ferries", tx("Ferries may be taken")], ["ice", tx("Over glaciers too")],
+        ["alpine", tx("Demanding alpine paths and via ferratas too")]].map(([key, says]) =>
       // (Going round fords is fords not taken as they come.)
       el("label", {}, el("input", { type: "checkbox", checked: (key === "dry" ? !planAsk.fords : planAsk[key]) ? "" : false,
         onchange: e => { if (key === "dry") planAsk.fords = !e.target.checked; else planAsk[key] = e.target.checked; replan(); } }), ` ${says}`)),
-    el("label", {}, "A day is ", el("input", { type: "number", min: 3, max: 14, step: 0.5, value: planAsk.hours, style: "width:5em",
-      onchange: e => { planAsk.hours = Math.min(14, Math.max(3, Number(e.target.value) || 7)); keepAsk(); if (plan) { planHeights = null; askHeights(planAsked); } } }), " hours of walking, with no rests"));
+    el("label", {}, tx("A day is "), el("input", { type: "number", min: 3, max: 14, step: 0.5, value: planAsk.hours, style: "width:5em",
+      onchange: e => { planAsk.hours = Math.min(14, Math.max(3, Number(e.target.value) || 7)); keepAsk(); if (plan) { planHeights = null; askHeights(planAsked); } } }), tx(" hours of walking, with no rests")));
   const told = [];
   // Find the way: by itself when it is quick, else when asked; with how long it is thought to take.
-  const about = planEstimate && planEstimate.seconds !== null && planEstimate.seconds !== undefined ? ` (about ${aboutTime(planEstimate.seconds)})` : "";
+  const about = planEstimate && planEstimate.seconds !== null && planEstimate.seconds !== undefined ? tx` (about ${aboutTime(planEstimate.seconds)})` : "";
   told.push(el("div", { class: "actions plan-find" },
     el("button", { class: "btn main", type: "button", disabled: P.length < 2 || planBusy ? "" : false, onclick: () => askPlan() },
-      planBusy ? "Finding the way…" : `${plan && !planStale ? "Find it again" : "Find the way"}${about}`),
+      planBusy ? tx("Finding the way…") : `${plan && !planStale ? tx("Find it again") : tx("Find the way")}${about}`),
     el("label", { class: "plan-auto" }, el("input", { type: "checkbox", checked: planAsk.auto ? "" : false, onchange: e => { planAsk.auto = e.target.checked; keepAsk(); } }),
-      ` By itself when it takes under ${PLAN_AUTO_S} s`)));
+      tx` By itself when it takes under ${PLAN_AUTO_S} s`)));
   if (planBusy || heightsBusy) told.push(progressBar());
-  if (plan && planStale && !planBusy) told.push(el("div", { class: "sub stale" }, "Below is the way as it was before what you changed: find it again for the new one."));
-  if (planProblem) told.push(el("div", { class: "error", role: "alert" }, `No way was found: ${planProblem}`));
+  if (plan && planStale && !planBusy) told.push(el("div", { class: "sub stale" }, tx("Below is the way as it was before what you changed: find it again for the new one.")));
+  if (planProblem) told.push(el("div", { class: "error", role: "alert" }, tx`No way was found: ${planProblem}`));
   if (plan && !planBusy) {
     const T = plan.total, H = planHeights;
-    told.push(el("h2", { class: "next" }, `${km(T.metres / 1000)}` + (H ? `, ${H.days.length} ${H.days.length === 1 ? "day" : "days"}` : "")),
-      el("div", { class: "sub" }, H ? `${hoursAndMinutes(H.minutes)} of walking by Naismith's rule, with no rests; ${H.up_m.toLocaleString("en")} m up and ${H.down_m.toLocaleString("en")} m down, `
-          + `from ${H.lowest_m} to ${H.highest_m} m above the sea.` + (H.rough_m >= 100 ? ` ${km(H.rough_m / 1000)} of it with no path, timed half as slow again.` : "")
-          + (H.ferries.length ? ` Ferries besides: about ${hoursAndMinutes(H.ferries.reduce((t, f) => t + f.minutes, 0))} on board.` : "")
-        : heightsBusy ? "" : heightsProblem ? `The heights could not be had: ${heightsProblem}` : ""),
+    told.push(el("h2", { class: "next" }, `${km(T.metres / 1000)}` + (H ? `, ${many(H.days.length, "day", "days")}` : "")),
+      el("div", { class: "sub" }, H ? tx`${hoursAndMinutes(H.minutes)} of walking by Naismith's rule, with no rests; ${H.up_m.toLocaleString(NUMBERS)} m up and ${H.down_m.toLocaleString(NUMBERS)} m down, `
+          + tx`from ${H.lowest_m} to ${H.highest_m} m above the sea.` + (H.rough_m >= 100 ? tx` ${km(H.rough_m / 1000)} of it with no path, timed half as slow again.` : "")
+          + (H.ferries.length ? tx` Ferries besides: about ${hoursAndMinutes(H.ferries.reduce((t, f) => t + f.minutes, 0))} on board.` : "")
+        : heightsBusy ? "" : heightsProblem ? tx`The heights could not be had: ${heightsProblem}` : ""),
       H ? profileOf(H) : "",
       // A few metres from a click to the nearest way are said below, not as a kind of their own.
       el("ul", { class: "plan-by" }, ...Object.entries(PLAN_CLASSES).filter(([k]) => T.by[k] >= (k === "off" ? 100 : 1)).map(([k, [says, colour]]) =>
         el("li", {}, el("span", { class: "plan-swatch", style: `background:${colour}` }), `${says}: ${km(T.by[k] / 1000)}`))),
       planCrossings(),
-      ...plan.off.filter(o => !planAsk.hidden[o.point]).map(o => el("div", { class: "sub" }, `${letterOf(o.point)} is ${o.off_m.toLocaleString("en")} m from where the way passes: that bit is drawn straight.`)),
+      ...plan.off.filter(o => !planAsk.hidden[o.point]).map(o => el("div", { class: "sub" }, tx`${letterOf(o.point)} is ${o.off_m.toLocaleString(NUMBERS)} m from where the way passes: that bit is drawn straight.`)),
       // Each leg, between two points of yours: along paths and roads, across country alone (even where there are paths),
       // or straight. One with no way found is drawn straight and says why; one that goes far round says so. One the
       // line was dragged on is as you laid it, until it is given one of the three again.
       planStale ? "" : el("ol", { class: "plan-legs" }, ...planSegments().map(l => el("li", { class: l.unfound ? "unfound" : l.roundabout ? "roundabout" : "" },
         el("div", { class: "grow" },
           el("div", {}, `${letterOf(l.a)} → ${letterOf(l.b)}: ${km(l.metres / 1000)} `, el("span", { class: "sub" },
-            l.manual ? "as you have laid it" : l.unfound ? "drawn straight" : PLAN_MODES[l.mode][1])),
-          l.unfound ? el("div", { class: "sub" }, `No way on foot was found: ${l.unfound}. It is drawn straight over whatever lies there: add points to go round, or allow ferries or glaciers.`) : "",
-          l.roundabout ? el("div", { class: "sub" }, `${km(l.metres / 1000)} for ${km(l.crow_m / 1000)} as the crow flies: if the ground allows, it may be better across country, or straight.`) : "",
-          el("div", { class: "plan-modes", role: "group", "aria-label": `How ${letterOf(l.a)} → ${letterOf(l.b)} goes` },
+            l.manual ? tx("as you have laid it") : l.unfound ? tx("drawn straight") : PLAN_MODES[l.mode][1])),
+          l.unfound ? el("div", { class: "sub" }, tx`No way on foot was found: ${l.unfound}. It is drawn straight over whatever lies there: add points to go round, or allow ferries or glaciers.`) : "",
+          l.roundabout ? el("div", { class: "sub" }, tx`${km(l.metres / 1000)} for ${km(l.crow_m / 1000)} as the crow flies: if the ground allows, it may be better across country, or straight.`) : "",
+          el("div", { class: "plan-modes", role: "group", "aria-label": tx`How ${letterOf(l.a)} → ${letterOf(l.b)} goes` },
             ...Object.entries(PLAN_MODES).map(([mode, [says]]) => el("button", { class: "link", type: "button", "aria-pressed": String(!l.manual && l.mode === mode),
-              title: l.manual ? "As one leg again, found anew this way" : "", onclick: () => planSegmentMode(l.a, l.b, mode) }, says))))))));
+              title: l.manual ? tx("As one leg again, found anew this way") : "", onclick: () => planSegmentMode(l.a, l.b, mode) }, says))))))));
     if (H && H.days.length > 1) told.push(el("ol", { class: "trip-days" }, ...H.days.map(d => el("li", { class: planDay === d.day ? "hit current" : "hit" },
       el("span", { class: "swatch", style: "background:#1f2a30" }, String(d.day)),
       el("div", { class: "grow" },
-        el("div", {}, d.last ? "To the end" : d.hut ? `To ${d.hut.name || "a hut"}` : "To where the hours run out"),
+        el("div", {}, d.last ? tx("To the end") : d.hut ? tx`To ${d.hut.name || tx("a hut")}` : tx("To where the hours run out")),
         el("div", { class: "sub" }, `${km(d.metres / 1000)}, ${hoursAndMinutes(d.minutes)}`
-          + (d.hut ? (d.hut.operator ? `, ${d.hut.operator}` : "") : d.last ? "" : ": no hut near the way, a night in a tent"))),
+          + (d.hut ? (d.hut.operator ? `, ${d.hut.operator}` : "") : d.last ? "" : tx(": no hut near the way, a night in a tent")))),
       ))));
-    told.push(el("details", { class: "how" }, el("summary", {}, `The way, in ${plan.steps.length} ${plan.steps.length === 1 ? "step" : "steps"}`),
+    told.push(el("details", { class: "how" }, el("summary", {}, tx`The way, in ${many(plan.steps.length, "step", "steps")}`),
         el("ol", { class: "trip-steps" }, ...plan.steps.map(s => el("li", {}, el("span", { class: "plan-swatch", style: `background:${(PLAN_CLASSES[s.class] || PLAN_CLASSES.path)[1]}` }),
           `${s.says}, ${km(s.metres / 1000)}`)))),
-      el("div", { class: "actions" }, el("button", { class: "btn", onclick: planGpx }, "As a GPX file"), el("button", { class: "btn", onclick: showPlan }, "Show all of it")),
-      el("div", { class: "sub" }, `Whether a hut is open, a bridge is up or a ferry runs is not known here. ${[...plan.credits, ...(H ? H.credits : [])].join(". ")}.`));
+      el("div", { class: "actions" }, el("button", { class: "btn", onclick: planGpx }, tx("As a GPX file")), el("button", { class: "btn", onclick: showPlan }, tx("Show all of it"))),
+      el("div", { class: "sub" }, tx`Whether a hut is open, a bridge is up or a ferry runs is not known here. ${[...plan.credits, ...(H ? H.credits : [])].join(". ")}.`));
   }
   // A field being typed in stays so when the side is drawn anew (the way, or its heights, came meanwhile).
   const typing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.planField;
   const caret = typing ? document.activeElement.selectionStart : 0;
   panel.replaceChildren(
-    el("h2", { class: "area" }, "Plan a walk"),
-    el("div", { class: "sub", style: "margin-bottom:8px" }, P.length > 1 ? "Click the map to go on further from the last point. Drag a point to move it, or the line to another path to go that way."
-      : "Search for where the walk begins and ends, anywhere in Norway, or click the map. Click again to go on further; drag a point to move it."),
+    el("h2", { class: "area" }, tx("Plan a walk")),
+    el("div", { class: "sub", style: "margin-bottom:8px" }, P.length > 1 ? tx("Click the map to go on further from the last point. Drag a point to move it, or the line to another path to go that way.")
+      : tx("Search for where the walk begins and ends, anywhere in Norway, or click the map. Click again to go on further; drag a point to move it.")),
     ends,
     P.length ? el("div", { class: "actions" },
-      P.length > 1 ? el("button", { class: "btn", onclick: () => { for (const k of ["points", "names", "snap", "hidden", "modes"]) planAsk[k].reverse(); replan(); } }, "The other way") : "",
-      el("button", { class: "btn", onclick: planStartAgain }, "Start again")) : "",
+      P.length > 1 ? el("button", { class: "btn", onclick: () => { for (const k of ["points", "names", "snap", "hidden", "modes"]) planAsk[k].reverse(); replan(); } }, tx("The other way")) : "",
+      el("button", { class: "btn", onclick: planStartAgain }, tx("Start again"))) : "",
     form, ...told);
   if (typing) { const field = panel.querySelector(`[data-plan-field="${typing}"]`); if (field) { field.focus(); field.setSelectionRange(caret, caret); } }
 }
@@ -537,7 +537,7 @@ function drawPlan() {
     for (const m of planMarkers) m.remove();
     planMarkers = on ? planVisible().map(i => {
       const p = planAsk.points[i], mark = letterOf(i);
-      const dot = el("div", { class: "plan-marker", title: `${planAsk.names[i] ? `${planAsk.names[i]}. ` : ""}${mark}: drag to move` }, mark);
+      const dot = el("div", { class: "plan-marker", title: tx`${planAsk.names[i] ? `${planAsk.names[i]}. ` : ""}${mark}: drag to move` }, mark);
       const m = new maplibregl.Marker({ element: dot, draggable: true }).setLngLat(p).addTo(map);
       m.on("dragend", () => {
         const at = m.getLngLat(), last = planAsk.points.length - 1;

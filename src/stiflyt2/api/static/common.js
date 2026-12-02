@@ -1,5 +1,54 @@
 // What the pages share: making elements from data (always as text), asking the server, and moving the map.
 // A page gives `map`.
+// The language of the pages. English is the text in the code. Norwegian (bokmål) is looked up by it, in a table
+// (`lang/nb.js`): a text in the code is marked with `tx`, and what the table does not have is said in English,
+// so that a page can come into Norwegian part by part. The language is the browser's own to begin with, and the
+// one chosen once a person has chosen. A page that has not loaded the table is in English whatever is chosen.
+const LANGS = { en: "English", nb: "Norsk" };
+const LANG = (() => {
+  const kept = localStorage.getItem("stiflyt2.lang");
+  return kept in LANGS ? kept : /^(nb|nn|no)\b/i.test(navigator.language || "") ? "nb" : "en";
+})();
+const TEXTS = LANG === "nb" && typeof NB !== "undefined" ? NB : null;
+const NUMBERS = TEXTS ? "nb-NO" : "en", DATES = TEXTS ? "nb-NO" : "en-GB";      // how a number and a day are written
+document.documentElement.lang = TEXTS ? "nb" : "en";
+const untranslated = new Set();         // what was asked for and is not in the table: for whoever keeps the table
+// A text of the page, in the language chosen: tx("Cancel"), or tx`${n} of ${m} done` with what is put in kept apart
+// from the words (the table has "{0} of {1} done"). The spaces around a text are the code's, not the table's.
+function tx(text, ...put) {
+  const parts = typeof text === "string" ? [text] : text;
+  const key = parts.reduce((said, part, i) => said + (i ? `{${i - 1}}` : "") + part, ""), core = key.trim();
+  // In English, and for what has no words in it (a number, a sign), as the code has it.
+  if (!TEXTS || !/\p{L}/u.test(core.replace(/\{\d+\}/g, ""))) return parts.reduce((said, part, i) => said + (i ? put[i - 1] : "") + part, "");
+  let to = TEXTS[core];
+  if (to === undefined) { untranslated.add(core); to = core; }
+  return key.slice(0, key.length - key.trimStart().length) + to.replace(/\{(\d+)\}/g, (_, i) => put[i]) + key.slice(key.trimEnd().length);
+}
+// A word that came from the server (what kind of issue, which role), in the language chosen if the table has it.
+const txOf = word => TEXTS && typeof word === "string" && TEXTS[word] !== undefined ? TEXTS[word] : word;
+// A number of things: "1 photo", "3 photos". The table has the two forms of a noun as one entry, "photo|photos".
+function many(n, one, more) {
+  const forms = TEXTS && TEXTS[`${one}|${more}`];
+  if (TEXTS && !forms) untranslated.add(`${one}|${more}`);
+  const [single, several] = forms ? forms.split("|") : [one, more];
+  return `${n.toLocaleString(NUMBERS)} ${n === 1 ? single : several}`;
+}
+// What stands in the page as it came (the parts, the search field): put into the language chosen, once.
+function translatePage(root = document.body) {
+  if (!TEXTS) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode.closest("script, style") || !n.nodeValue.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) n.nodeValue = tx(n.nodeValue);
+  for (const e of root.querySelectorAll("[title], [placeholder], [aria-label], [alt]"))
+    for (const a of ["title", "placeholder", "aria-label", "alt"]) if (e.hasAttribute(a)) e.setAttribute(a, tx(e.getAttribute(a)));
+  if (document.title) document.title = tx(document.title);
+}
+// The choice between the languages, for the band at the top: the one in use pressed; the other chosen, the page
+// is fetched anew in it.
+function langSwitch() {
+  return el("span", { class: "lang-switch", role: "group", "aria-label": tx("Language") },
+    ...Object.entries(LANGS).map(([k, name]) => el("button", { type: "button", "aria-pressed": String((TEXTS ? "nb" : "en") === k), title: name, lang: k,
+      onclick: () => { if ((TEXTS ? "nb" : "en") !== k) { localStorage.setItem("stiflyt2.lang", k); location.reload(); } } }, k === "nb" ? "NO" : "EN")));
+}
 // Practice: for those who have it, a copy of everything where nothing done is real. It is chosen for the tab one is
 // in: what the page asks then goes to the copy (the server sends it on), and the page says so at the top. Signing
 // in and out are always the real one's.
@@ -25,8 +74,8 @@ function el(tag, attrs = {}, ...children) {
 // this tab's, and is sent with every request, so that the server answers and refuses as it would that one.
 const LOOKING_AS = sessionStorage.getItem("stiflyt2.as");
 const THROUGH = { "X-Stiflyt-Through": "viewer", ...(LOOKING_AS ? { "X-Stiflyt-As": LOOKING_AS } : {}) };
-const ONE_WHO = { reader: "a reader", operations: "someone in operations", editor: "an editor" };
-const ROLE_SAYS = { reader: "reader: looks", operations: "operations: changes signs, not routes", editor: "editor: changes routes and signs" };
+const ONE_WHO = { reader: tx("a reader"), operations: tx("someone in operations"), editor: tx("an editor") };
+const ROLE_SAYS = { reader: tx("reader: looks"), operations: tx("operations: changes signs, not routes"), editor: tx("editor: changes routes and signs") };
 function lookAs(role) {
   if (role) sessionStorage.setItem("stiflyt2.as", role); else sessionStorage.removeItem("stiflyt2.as");
   location.reload();
@@ -41,25 +90,25 @@ function practiceMark(me, footer) {
   if (!me.practice) {
     if (!me.practice_offered) return;
     const offer = words => el("button", { class: "link practise", type: "button", onclick: () => practise(true),
-      title: "A copy of everything, where you can change what you like: nothing done there is real" }, words);
+      title: tx("A copy of everything, where you can change what you like: nothing done there is real") }, words);
     if (!me.edits && !me.operates) band.after(el("div", { class: "practice-offer", role: "note" },
-      "You are here to look. To try changing things, ", offer("practise in a copy"), ": nothing done there is real."));
-    if (footer) footer.parentNode.insertBefore(el("div", { class: "practise-foot" }, offer("Practise in a copy"), ", where nothing done is real"), footer);
+      tx("You are here to look. To try changing things, "), offer(tx("practise in a copy")), tx(": nothing done there is real.")));
+    if (footer) footer.parentNode.insertBefore(el("div", { class: "practise-foot" }, offer(tx("Practise in a copy")), tx(", where nothing done is real")), footer);
     return;
   }
   document.body.classList.add("practice");
-  document.title = `Practice: ${document.title}`;
-  const made = new Date(`${me.practice}T12:00:00`), day = isNaN(made) ? me.practice : made.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  document.title = tx`Practice: ${document.title}`;
+  const made = new Date(`${me.practice}T12:00:00`), day = isNaN(made) ? me.practice : made.toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" });
   band.after(el("div", { class: "practice-says", role: "note" },
-    el("strong", {}, "Practice copy. "), `Made from the real routes on ${day}. Change what you like: nothing here is real, and it is gone when the copy is made anew. `,
-    PRACTISING ? el("button", { type: "button", class: "link", onclick: () => practise(false) }, "Back to the real routes") : ""));
+    el("strong", {}, tx("Practice copy. ")), tx`Made from the real routes on ${day}. Change what you like: nothing here is real, and it is gone when the copy is made anew. `,
+    PRACTISING ? el("button", { type: "button", class: "link", onclick: () => practise(false) }, tx("Back to the real routes")) : ""));
 }
 // Practising, and the copy does not answer (it is away, or one is not in it): back to the real routes, and told why.
 if (PRACTISING) fetch(new URL("auth/me", API), { headers: THROUGH })
   .then(async r => { if (r.ok || r.status === 401) return; let why = ""; try { why = (await r.json()).detail || ""; } catch {} throw new Error(why); })
   .catch(err => {
     sessionStorage.removeItem("stiflyt2.practice");
-    alert(`You are back among the real routes: ${err.message || "the practice copy does not answer now"}.`);
+    alert(tx`You are back among the real routes: ${err.message || tx("the practice copy does not answer now")}.`);
     location.reload();
   });
 // Put above a page's footer: which role the page is shown for, and the way to another. Nothing, for one who
@@ -68,20 +117,20 @@ function roleSwitch(me, footer) {
   for (const old of document.querySelectorAll(".role-switch")) old.remove();
   if (!me.may_look_as || !me.may_look_as.length) return;
   const holds = me.really || me.role;
-  const choose = el("select", { "aria-label": "Show the pages as", style: "width:auto;padding:2px 6px;font:inherit",
+  const choose = el("select", { "aria-label": tx("Show the pages as"), style: "width:auto;padding:2px 6px;font:inherit",
       onchange: e => lookAs(e.target.value === holds ? null : e.target.value) },
     ...[holds, ...[...me.may_look_as].reverse()].map(r => el("option", { value: r, selected: r === me.role }, ROLE_SAYS[r] || r)));
   const bar = me.really
     ? el("div", { class: "role-switch", role: "status", style: "padding:8px 16px;background:#fde8d8;color:#7a2c00;font-size:13px;font-weight:500" },
-        `Shown as ${ONE_WHO[me.role] || me.role} sees it. You are ${ONE_WHO[holds] || holds}. `, choose, " ",
-        el("button", { class: "link", style: "color:inherit", onclick: () => lookAs(null) }, `Back to ${holds}`))
+        tx`Shown as ${ONE_WHO[me.role] || me.role} sees it. You are ${ONE_WHO[holds] || holds}. `, choose, " ",
+        el("button", { class: "link", style: "color:inherit", onclick: () => lookAs(null) }, tx`Back to ${holds}`))
     : el("div", { class: "role-switch", style: "padding:6px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px" },
-        el("label", {}, "Show the pages as ", choose));
+        el("label", {}, tx("Show the pages as "), choose));
   footer.parentNode.insertBefore(bar, footer);
 }
 // The season the pages show: the summer's routes, or DNT's winter routes, which are routes of their own (ADR-006).
 // The address says it where it says one (?season=winter); else the one last chosen, on either page.
-const SEASONS = { summer: "Summer", winter: "Winter" };
+const SEASONS = { summer: tx("Summer"), winter: tx("Winter") };
 const SEASON_SIGNS = { summer: "\u2600\uFE0E", winter: "\u2744\uFE0E" };     // a sun and a snowflake, drawn as text
 // A winter route on the map: a strong blue, drawn thicker than a summer route and on a white edge, so that it is not
 // taken for a river or a mapped path. The same blue is --winter in common.css.
@@ -101,11 +150,11 @@ function seasonChosen(season) { sessionStorage.setItem("stiflyt2.season", season
 // season chosen is coming (`choose` gives a promise), its sign turns: drawn anew meanwhile, the switch still says so.
 let seasonComing = null;
 function seasonSwitch(now, choose) {
-  return el("span", { class: "season-switch", role: "group", "aria-label": "Which routes: the summer's or the winter's",
+  return el("span", { class: "season-switch", role: "group", "aria-label": tx("Which routes: the summer's or the winter's"),
                       "aria-busy": String(Boolean(seasonComing)) },
     ...Object.entries(SEASONS).map(([k, says]) => el("button", { type: "button", "aria-pressed": String(now === k),
       "aria-label": says, "data-season": k, class: seasonComing === k ? "coming" : "",
-      title: k === "winter" ? "Winter: DNT's winter routes, staked each winter, routes of their own" : "Summer: the routes of the summer",
+      title: k === "winter" ? tx("Winter: DNT's winter routes, staked each winter, routes of their own") : tx("Summer: the routes of the summer"),
       onclick: async e => {
         if (k === now || seasonComing) return;
         seasonComing = k;
@@ -166,7 +215,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Today where the person is, as a date field says it: not in UTC, which is yesterday until after midnight here.
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const km = v => `${v.toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+const km = v => `${v.toLocaleString(NUMBERS, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
 function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined && v !== false) node.setAttribute(k, v);
@@ -182,7 +231,7 @@ function go(center, zoom) {
 // who have it see this one the same way.
 function presence(me, box, where) {
   if (!box || !me || !me.name || !(me.features || []).includes("presence")) return;
-  const PAGE = { editor: "route editor", routes: "routes", signs: "signs", trips: "trips", issues: "issues", photos: "photos", reports: "reports" };
+  const PAGE = { editor: tx("route editor"), routes: "routes", signs: "signs", trips: "trips", issues: "issues", photos: "photos", reports: "reports" };
   let every = null;
   const tell = async () => {
     if (document.hidden) return;
@@ -193,8 +242,8 @@ function presence(me, box, where) {
       if (!r.ok) return;
       others = await r.json();
     } catch { return; }
-    box.replaceChildren(...(others.length ? ["Also here now: ", ...others.flatMap((o, i) => [i ? "; " : "", el("strong", {}, o.name),
-      ` (${[PAGE[o.page] || "a page", o.area, o.route || o.site].filter(Boolean).join(", ")}${o.unsaved ? `, ${o.unsaved} not saved` : ""})`])] : []));
+    box.replaceChildren(...(others.length ? [tx("Also here now: "), ...others.flatMap((o, i) => [i ? "; " : "", el("strong", {}, o.name),
+      ` (${[PAGE[o.page] || tx("a page"), o.area, o.route || o.site].filter(Boolean).join(", ")}${o.unsaved ? tx`, ${o.unsaved} not saved` : ""})`])] : []));
     box.hidden = !others.length;
   };
   every = setInterval(tell, 20000);
@@ -212,7 +261,7 @@ function utnoSearch(name, code) {
 function waysOf(walked) {
   const a = walked && walked.from, b = walked && walked.to;
   if (a && b && a !== b) return [`${a} → ${b}`, `${b} → ${a}`];
-  return a ? [`From ${a}, as the route runs`, `From ${a}, the other way round`] : ["As the route is walked", "The other way"];
+  return a ? [tx`From ${a}, as the route runs`, tx`From ${a}, the other way round`] : [tx("As the route is walked"), tx("The other way")];
 }
 function describedBoth(route, none) {
   const [there, back] = waysOf(route.walked), said = [[there, route.description], [back, route.description_back]].filter(([, t]) => t);

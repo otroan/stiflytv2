@@ -22,7 +22,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
       const site = view === "signs" && open && found && found.sites.find(s => s.key === open);
       const issue = view === "issues" && entryOpen && (entries || []).find(x => x.id === entryOpen);
       return { page: view, area, route: route || (issue && issue.routes.length ? issue.routes[0].code : null),
-               site: site ? site.name || (site.near ? `by ${site.near.name}` : null) : issue ? `${ISSUE_KINDS[issue.kind]}, ${issue.text}`.slice(0, 60) : null };
+               site: site ? site.name || (site.near ? tx`by ${site.near.name}` : null) : issue ? `${ISSUE_KINDS[issue.kind]}, ${issue.text}`.slice(0, 60) : null };
     });
     // The parts that are features of their own (ADR-005) are there only for one who has them.
     document.getElementById("tab-trips").hidden = !(me.features || []).includes("trips");
@@ -33,10 +33,10 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     document.getElementById("tab-landowners").hidden = !hasLandowners();
     document.getElementById("tab-planner").hidden = !hasPlanner();
     document.getElementById("tab-plan").hidden = !hasPlanner() && !(me.features || []).includes("trips");
-    const out = me.sign_in ? el("button", { class: "link", onclick: async () => { await send("POST", "auth/logout"); location.reload(); } }, "Sign out") : "";
+    const out = me.sign_in ? el("button", { class: "link", onclick: async () => { await send("POST", "auth/logout"); location.reload(); } }, tx("Sign out")) : "";
     // One who may connect an assistant by signing in: where those that work as them are listed, and withdrawn.
-    const assistants = me.sign_in && (me.features || []).includes("assistant") ? el("a", { href: "/oauth/connections", title: "The assistants that work as you, and how one is connected" }, "Assistants") : "";
-    document.getElementById("who").replaceChildren(me.name ? (me.operates ? `Signed in as ${me.name}. What you decide about signs is kept under that name. ` : `Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : "Read-only. ", out, assistants ? " \u00b7 " : "", assistants);
+    const assistants = me.sign_in && (me.features || []).includes("assistant") ? el("a", { href: "/oauth/connections", title: tx("The assistants that work as you, and how one is connected") }, tx("Assistants")) : "";
+    document.getElementById("who").replaceChildren(me.name ? (me.operates ? tx`Signed in as ${me.name}. What you decide about signs is kept under that name. ` : tx`Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : tx("Read-only. "), out, assistants ? " \u00b7 " : "", assistants);
     areas = areasKept[season] = await get("owned/areas", { season });
     const drawn = linesOf(season).then(all => { lines = inUse(all); whenLoaded(() => map.getSource("routes").setData(lines)); }).catch(() => {});
     get("places.geojson").then(all => whenLoaded(() => map.getSource("places").setData({ type: "FeatureCollection", features: all.features.filter(f => f.properties.type === "place") }))).catch(() => {});
@@ -46,5 +46,5 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     if (!new URLSearchParams(location.search).has("area")) at.area = (me.profile && me.profile.areas[0]) || localStorage.getItem("stiflyt2.area") || localStorage.getItem("stiflyt2.signs.area");
     await Promise.all([arrive(at, false), drawn]);
     if (!location.hash && view !== "planner") fit();
-  } catch (err) { panel.replaceChildren(el("div", { class: "error" }, `No contact with the server: ${err.message}`)); }
+  } catch (err) { panel.replaceChildren(el("div", { class: "error" }, tx`No contact with the server: ${err.message}`)); }
 })();

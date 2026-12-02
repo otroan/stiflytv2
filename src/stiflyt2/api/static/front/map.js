@@ -148,7 +148,7 @@ function drawMap() {
     map.setLayoutProperty("site-posts", "visibility", posts && postsShown ? "visible" : "none");
     postControl.box.hidden = !posts;
     postSwitch.setAttribute("aria-pressed", String(postsShown));
-    postSwitch.title = postsShown ? "Hide the sign posts on the map" : "Show the sign posts on the map";
+    postSwitch.title = postsShown ? tx("Hide the sign posts on the map") : tx("Show the sign posts on the map");
     postSwitch.setAttribute("aria-label", postSwitch.title);
     // The routes of the area stand out; those of other areas are there to be seen past.
     const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.8, 0.25] : 0.75;
@@ -180,7 +180,7 @@ function drawMap() {
       if (post.taken_out) continue;
       const number = site.posts.indexOf(post) + 1;
       const stake = el("div", { class: `stake${post.assumed ? " assumed" : ""}${me.operates ? "" : " fixed"}`,
-        title: `Post ${number}${post.assumed ? ", where it is assumed to stand" : ""}${me.operates ? ". Drag it to where it stands: the arrows follow." : ""}` },
+        title: tx`Post ${number}${post.assumed ? tx(", where it is assumed to stand") : ""}${me.operates ? tx(". Drag it to where it stands: the arrows follow.") : ""}` },
         site.posts.length > 1 ? String(number) : "");
       const marker = new maplibregl.Marker({ element: stake, draggable: me.operates }).setLngLat([post.lon, post.lat]).addTo(map);
       marker.on("dragend", () => { const at = marker.getLngLat(); change(() => send("PATCH", `signs/posts/${post.key}`, { lon: at.lng, lat: at.lat })); });
@@ -189,7 +189,7 @@ function drawMap() {
       for (const sign of post.signs) if (!sign.taken_out && sign.bearing !== null) ways.set(sign.bearing, [...(ways.get(sign.bearing) || []), sign]);
       for (const [bearing, signs] of ways) {
         const far = 28, b = bearing * Math.PI / 180, named = signs.filter(g => g.text);
-        const text = named.length ? `${named[0].text}${named[0].km === null ? "" : ` ${kmText(named[0].km)}`}${signs.length > 1 ? `, and ${signs.length - 1} more` : ""}` : `${signs.length} with no name`;
+        const text = named.length ? `${named[0].text}${named[0].km === null ? "" : ` ${kmText(named[0].km)}`}${signs.length > 1 ? tx`, and ${signs.length - 1} more` : ""}` : tx`${signs.length} with no name`;
         rays.push({ type: "Feature", properties: { text, post: post.key, bearing, hot: Boolean(hot && hot.post === post.key && hot.bearing === bearing) }, geometry: { type: "LineString", coordinates: [[post.lon, post.lat],
           [post.lon + far * Math.sin(b) / (111320 * Math.cos(post.lat * Math.PI / 180)), post.lat + far * Math.cos(b) / 111320]] } });
       }
@@ -211,7 +211,7 @@ map.on("click", e => {
     change(async () => {
       const got = await send("POST", "signs/destinations", wanted);
       if (got.needs !== "name") return;
-      const name = prompt("That is no place of yours, but a spot on a route. What is the sign to say?", "");
+      const name = prompt(tx("That is no place of yours, but a spot on a route. What is the sign to say?"), "");
       if (name && name.trim()) await send("POST", "signs/destinations", { ...wanted, name: name.trim() });
     });
     return;
@@ -242,14 +242,14 @@ map.on("click", e => {
   if (!area && at.length) visit({ area: at[0].code.slice(0, 3).toLowerCase() });
   else if (at.length === 1) showRoute(at[0].code);
   else if (at.length > 1) several = new maplibregl.Popup({ closeButton: false, maxWidth: "300px" }).setLngLat(e.lngLat).setDOMContent(el("div", {},
-    el("div", { class: "sub" }, `${at.length} routes go here.`),
+    el("div", { class: "sub" }, tx`${at.length} routes go here.`),
     el("ul", {}, ...at.map(r => el("li", {}, el("button", { class: "link", onclick: () => showRoute(r.code) }, r.code), r.name ? ` ${r.name}` : ""))))).addTo(map);
 });
 // What is under the pointer, said in a small box that follows it: the routes of a line, with their length, grading,
 // climb, and whether they are closed or have open issues, and what the stretch is; an issue; a photo.
 const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "map-tip", offset: 16, maxWidth: "320px" });
 let tipSays = "";
-const STRETCH = { trail: "path", tractor_road: "tractor road", road: "road", glacier: "glacier", water: "over water", off_trail: "no path", connector: "connector", other: "other" };
+const STRETCH = { trail: tx("path"), tractor_road: tx("tractor road"), road: tx("road"), glacier: tx("glacier"), water: tx("over water"), off_trail: tx("no path"), connector: tx("connector"), other: tx("other") };
 function showTip(e) {
   const box = [[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]];
   const visible = id => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none";
@@ -261,28 +261,28 @@ function showTip(e) {
   const post = board || (!group && !shot && !issue && !stop && !track && hit(["site-posts"]));
   if (group) {
     key = `g${group.properties.cluster_id}`;
-    body = () => el("div", {}, el("strong", {}, `${group.properties.point_count} photos`), el("div", { class: "sub" }, "Click to come nearer"));
+    body = () => el("div", {}, el("strong", {}, many(group.properties.point_count, "photo", "photos")), el("div", { class: "sub" }, tx("Click to come nearer")));
   } else if (shot) {
     const p = (photosAll || []).find(x => x.id === shot.properties.id);
     key = `p${shot.properties.id}`;
     body = () => el("div", { class: "tip-photo" }, p ? el("img", { src: photoUrl(p, "thumb"), alt: "", width: 96, height: 96 }) : "",
-      el("div", {}, el("strong", {}, p && p.caption || "A photo"), p && whenTaken(p) ? el("div", { class: "sub" }, `Taken ${whenTaken(p)}`) : ""));
+      el("div", {}, el("strong", {}, p && p.caption || tx("A photo")), p && whenTaken(p) ? el("div", { class: "sub" }, tx`Taken ${whenTaken(p)}`) : ""));
   } else if (stop) {
     key = `s${stop.properties.at}`;
-    body = () => el("div", {}, el("strong", {}, `Stood still ${lasting(stop.properties.s)}`), el("div", { class: "sub" }, `From ${clock(stop.properties.at)}`));
+    body = () => el("div", {}, el("strong", {}, tx`Stood still ${lasting(stop.properties.s)}`), el("div", { class: "sub" }, tx`From ${clock(stop.properties.at)}`));
   } else if (track) {
     const t = (tracksAll || []).find(x => x.id === track.properties.id);
     key = `t${track.properties.id}`;
-    body = () => el("div", {}, el("strong", {}, track.properties.name), t ? el("div", { class: "sub" }, [walkedOn(t), t.length_m !== null ? km(t.length_m / 1000) : null, `added by ${t.made_by}`].filter(Boolean).join(", ")) : "");
+    body = () => el("div", {}, el("strong", {}, track.properties.name), t ? el("div", { class: "sub" }, [walkedOn(t), t.length_m !== null ? km(t.length_m / 1000) : null, tx`added by ${t.made_by}`].filter(Boolean).join(", ")) : "");
   } else if (post) {
     const s = found && found.sites.find(x => x.key === post.properties.key);
     key = `post${post.properties.key}`;
-    body = () => s ? el("div", {}, el("strong", {}, siteLabel(s)), el("div", { class: "sub" }, signsSaid(s)), el("div", { class: "sub" }, "Click to open the sign site"))
-      : el("div", {}, "A sign site");
+    body = () => s ? el("div", {}, el("strong", {}, siteLabel(s)), el("div", { class: "sub" }, signsSaid(s)), el("div", { class: "sub" }, tx("Click to open the sign site")))
+      : el("div", {}, tx("A sign site"));
   } else if (issue) {
     const x = (entries || []).find(y => y.id === issue.properties.id);
     key = `e${issue.properties.id}`;
-    body = () => x ? el("div", {}, kindTag(x), " ", el("span", { class: "sub" }, placeSaid(x)), el("div", {}, x.text.length > 120 ? `${x.text.slice(0, 120)}…` : x.text)) : el("div", {}, "An issue");
+    body = () => x ? el("div", {}, kindTag(x), " ", el("span", { class: "sub" }, placeSaid(x)), el("div", {}, x.text.length > 120 ? `${x.text.slice(0, 120)}…` : x.text)) : el("div", {}, tx("An issue"));
   } else {
     const at = routesAt(e.point), line = hit(["routes", "routes-ice"]);
     if (at.length && !several) {
@@ -294,15 +294,15 @@ function showTip(e) {
           if (r.on_foot_m === undefined) return "";
           const closed = typeof inForce === "function" ? inForce(r.id) : [], open = typeof entriesOn === "function" ? entriesOn(r.id).filter(x => x.open && !x.active) : [];
           return el("div", { class: "sub" }, [km(r.on_foot_m / 1000), r.grading && GRADING[r.grading] ? GRADING[r.grading].split(",")[0].toLowerCase() : null,
-            r.up_m ? `${Math.round(r.up_m).toLocaleString("en")} m up` : null].filter(Boolean).join(", "),
-            ...closed.slice(0, 1).map(x => el("span", { class: "tip-closed" }, x.kind === "closed" ? " Closed" : " Warning")),
-            open.length ? ` ${open.length} open ${open.length === 1 ? "issue" : "issues"}` : "");
+            r.up_m ? tx`${Math.round(r.up_m).toLocaleString(NUMBERS)} m up` : null].filter(Boolean).join(", "),
+            ...closed.slice(0, 1).map(x => el("span", { class: "tip-closed" }, x.kind === "closed" ? tx(" Closed") : tx(" Warning"))),
+            open.length ? ` ${many(open.length, "open issue", "open issues")}` : "");
         };
         return el("div", {},
           ...shown.map(r => el("div", { class: "tip-route" }, el("strong", {}, r.code), r.name ? ` ${r.name}` : "", about(r))),
-          at.length > shown.length ? el("div", { class: "sub" }, `and ${at.length - shown.length} more`) : "",
-          p.kind ? el("div", { class: "sub tip-stretch" }, `This stretch: ${STRETCH[p.kind] || p.kind}, ${p.marked === true ? "marked" : p.marked === false ? "not marked" : "marking not said"}`
-            + (at.length > 1 ? `, shared by ${at.length} routes` : "")) : "");
+          at.length > shown.length ? el("div", { class: "sub" }, tx`and ${at.length - shown.length} more`) : "",
+          p.kind ? el("div", { class: "sub tip-stretch" }, tx`This stretch: ${STRETCH[p.kind] || p.kind}, ${p.marked === true ? tx("marked") : p.marked === false ? tx("not marked") : tx("marking not said")}`
+            + (at.length > 1 ? tx`, shared by ${at.length} routes` : "")) : "");
       };
     }
   }

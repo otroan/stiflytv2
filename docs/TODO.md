@@ -159,12 +159,22 @@ In this order, each started on the route responsible's word:
 
 1. **The words**: [a glossary](reference/norwegian-glossary.md), one
    Norwegian word for each thing, gone through by the route responsible
-   before anything is translated. *Proposed 2026-12-02; waiting to be gone
-   through.*
+   before anything is translated. *Gone through 2026-12-02 and taken as
+   proposed; the pages start in the browser's language.*
 2. The mechanism (looking a text up, plurals, numbers and dates, the
-   choice, the language told to the server), and the front page.
-3. The route editor.
-4. What the server says, the route card, the guide.
+   choice), and the front page. *Built 2026-12-02*
+   ([reference](reference/front-page.md), "English or Norwegian";
+   [development](reference/development.md), "The language of the pages"):
+   930 texts in the table, every part of the front page gone through in
+   Norwegian with nothing missing.
+3. The route editor: about 1 000 texts in one file, marked and translated
+   the same way.
+4. What the server says: the 375 refusals and failures (the language told
+   to the server with each request), the steps of a trip for work, why
+   something about a sign is adrift; the route card, the guide, the pages
+   for signing an assistant in. The words for what a change was (the line
+   that offers to undo it) are translated in the page already, as the
+   server has them in a list.
 
 About 80 places put a sentence together from English pieces ("3 photos",
 "Junction of … by …") and have to become whole sentences with places for

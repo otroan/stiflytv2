@@ -11,6 +11,14 @@
 .season-switch button[aria-pressed=true] { opacity: 1; background: #fff; color: #c8161d; cursor: default; }
 .season-switch button[aria-pressed=true][data-season=winter] { color: var(--winter); }
 .season-switch button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* The choice of language, beside it: the same pill, in letters. */
+.lang-switch { display: inline-flex; flex: none; border: 1px solid #ffffffa6; border-radius: 999px; overflow: hidden; }
+.lang-switch button { height: 24px; padding: 0 7px; border: 0; background: transparent; color: #fff; opacity: .8; font: 600 11px/1 var(--tight, system-ui, sans-serif);
+  letter-spacing: .04em; cursor: pointer; }
+.lang-switch button + button { border-left: 1px solid #ffffff59; }
+.lang-switch button:hover { opacity: 1; background: #ffffff26; }
+.lang-switch button[aria-pressed=true] { opacity: 1; background: #fff; color: #c8161d; cursor: default; }
+.lang-switch button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 /* A practice copy: the band is not the red of the real one, and a line under it says what this is. */
 body.practice header .top, body.practice header h1 { background: #0b5d6b; }
 .practice-says { padding: 6px 16px; background: #fff3c4; color: #5c4400; font: 13px/1.35 system-ui, sans-serif; border-bottom: 1px solid #e6d28a; }

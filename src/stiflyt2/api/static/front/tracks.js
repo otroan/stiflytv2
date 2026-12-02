@@ -13,9 +13,9 @@ let trackCompared = null;          // what the area's checked tracks come to tog
 let trackChecking = false;
 const hasTracks = () => (me.features || []).includes("tracks");
 const mayAddTracks = () => hasTracks() && (me.features || []).some(f => f === "routes" || f === "signs");
-const lasting = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
-const walkedOn = t => t.started_at ? new Date(t.started_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null;
-const clock = s => new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const lasting = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : tx`${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
+const walkedOn = t => t.started_at ? new Date(t.started_at).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" }) : null;
+const clock = s => new Date(s).toLocaleTimeString(DATES, { hour: "2-digit", minute: "2-digit" });
 
 whenLoaded(() => {
   for (const id of ["tracks", "track-came", "track-open", "track-stops", "track-pick"]) map.addSource(id, { type: "geojson", data: empty });
@@ -96,107 +96,107 @@ async function addTracks(files) {
 
 function renderTracks() {
   if (trackOpen) { renderTrack(); return; }
-  const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null }) }, "‹ Areas"));
-  const all = tracksAll || [], R = trackReport, many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null }) }, tx("‹ Areas")));
+  const all = tracksAll || [], R = trackReport;
   let drop = "";
   if (mayAddTracks()) {
     const pick = el("input", { type: "file", accept: ".gpx,application/gpx+xml", multiple: "", hidden: "", onchange: e => { const f = trackFiles(e.target.files); if (f.length) addTracks(f); } });
     drop = el("div", { class: "photo-drop", ondragover: e => { e.preventDefault(); e.currentTarget.classList.add("over"); }, ondragleave: e => e.currentTarget.classList.remove("over"),
         ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove("over"); const f = trackFiles(e.dataTransfer.files); if (f.length) addTracks(f); } },
       pick,
-      el("div", {}, trackBusy ? `Adding tracks: ${trackBusy.done} of ${trackBusy.of} done…` : "Drop GPX files here, or"),
+      el("div", {}, trackBusy ? tx`Adding tracks: ${trackBusy.done} of ${trackBusy.of} done…` : tx("Drop GPX files here, or")),
       trackBusy ? el("progress", { max: trackBusy.of, value: trackBusy.done, style: "width:100%" }) : el("div", { class: "actions", style: "justify-content:center" },
-        el("button", { class: "btn main", type: "button", onclick: () => pick.click() }, "Choose GPX files")),
-      el("div", { class: "sub" }, "Each is kept as it came, and cleaned: jumps and stops taken out. The same file is never kept twice. Up to 30 MB each."));
+        el("button", { class: "btn main", type: "button", onclick: () => pick.click() }, tx("Choose GPX files"))),
+      el("div", { class: "sub" }, tx("Each is kept as it came, and cleaned: jumps and stops taken out. The same file is never kept twice. Up to 30 MB each.")));
   }
-  const T = trackCompared, pct = r => `${Math.abs(Math.round((r - 1) * 100))} % ${r >= 1 ? "longer" : "shorter"}`;
+  const T = trackCompared, pct = r => `${Math.abs(Math.round((r - 1) * 100))} % ${r >= 1 ? tx("longer") : tx("shorter")}`;
   panel.replaceChildren(back,
-    el("h2", { class: "area" }, `Tracks in ${area}`),
-    el("div", { class: "sub", style: "margin-bottom:8px" }, "GPX tracks walked on the routes here, to compare a route with. Only those who are signed in see them."),
+    el("h2", { class: "area" }, tx`Tracks in ${area}`),
+    el("div", { class: "sub", style: "margin-bottom:8px" }, tx("GPX tracks walked on the routes here, to compare a route with. Only those who are signed in see them.")),
     T && T.tracks ? el("div", { class: "said compared", style: "margin:6px 0 10px" },
-      `Over ${T.tracks === 1 ? "the one track" : `${T.tracks} tracks`} checked (${km(T.metres / 1000)}), walking took ${lasting(T.walking_min * 60)}: ${pct(T.against_rule)} than Naismith's rule says (${lasting(T.naismith_min * 60)})`
-        + (T.tracks > 1 ? `, from ${pct(T.against_rule_least)} to ${pct(T.against_rule_most)} track by track` : "") + ". "
-        + (T.device_against_model ? `The devices climbed ${Math.round(T.device_up_m).toLocaleString("en")} m where the height model says ${Math.round(T.model_up_m).toLocaleString("en")} m along the same ways.` : "")) : "",
+      tx`Over ${T.tracks === 1 ? tx("the one track") : tx`${T.tracks} tracks`} checked (${km(T.metres / 1000)}), walking took ${lasting(T.walking_min * 60)}: ${pct(T.against_rule)} than Naismith's rule says (${lasting(T.naismith_min * 60)})`
+        + (T.tracks > 1 ? tx`, from ${pct(T.against_rule_least)} to ${pct(T.against_rule_most)} track by track` : "") + ". "
+        + (T.device_against_model ? tx`The devices climbed ${Math.round(T.device_up_m).toLocaleString(NUMBERS)} m where the height model says ${Math.round(T.model_up_m).toLocaleString(NUMBERS)} m along the same ways.` : "")) : "",
     drop,
     R ? el("div", { class: R.failed.length ? "error" : "said", role: "status", style: "margin:8px 0" },
-      [R.added && `${many(R.added, "track", "tracks")} added`, R.again && `${many(R.again, "was", "were")} here already`, R.failed.length && `${R.failed.length} not added`].filter(Boolean).join("; ") + ".",
+      [R.added && tx`${many(R.added, "track", "tracks")} added`, R.again && tx`${many(R.again, "was", "were")} here already`, R.failed.length && tx`${R.failed.length} not added`].filter(Boolean).join("; ") + ".",
       ...R.failed.map(f => el("div", { class: "sub" }, f))) : "",
     all.length ? el("ul", { style: "margin-top:8px" }, ...all.map(t => el("li", { class: "hit track", tabindex: 0, onclick: () => openTrack(t.id), onkeydown: enter(() => openTrack(t.id)) },
       el("span", { class: "grow" }, el("span", { class: "said clip" }, t.name),
-        el("span", { class: "sub" }, ` ${[walkedOn(t) || (t.origin.startsWith("v1:") ? "from v1, a line alone" : "no times"), t.moving_s ? `${lasting(t.moving_s)} walking` : null, `added by ${t.made_by}`].filter(Boolean).join(", ")}`)),
+        el("span", { class: "sub" }, ` ${[walkedOn(t) || (t.origin.startsWith("v1:") ? tx("from v1, a line alone") : tx("no times")), t.moving_s ? tx`${lasting(t.moving_s)} walking` : null, tx`added by ${t.made_by}`].filter(Boolean).join(", ")}`)),
       el("span", { class: "far" }, t.length_m === null ? "" : km(t.length_m / 1000)))))
-      : el("div", { class: "sub" }, tracksAll ? "None yet." : "Loading…"));
+      : el("div", { class: "sub" }, tracksAll ? tx("None yet.") : tx("Loading…")));
 }
 function renderTrack() {
   const listed = (tracksAll || []).find(x => x.id === trackOpen);
   if (!trackShown || trackShown.id !== trackOpen) { trackShown = { id: trackOpen }; fetchTrack(trackOpen); }
   const t = trackShown.name ? trackShown : listed;
-  const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ track: null }) }, `‹ Tracks in ${area.toUpperCase()}`));
+  const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ track: null }) }, tx`‹ Tracks in ${area.toUpperCase()}`));
   const told = problem ? el("div", { class: "error", role: "alert" }, problem) : "";
-  if (!t) { panel.replaceChildren(back, trackShown.problem ? el("div", { class: "error" }, `Could not get the track: ${trackShown.problem}`) : el("div", { class: "sub" }, "Loading…")); return; }
+  if (!t) { panel.replaceChildren(back, trackShown.problem ? el("div", { class: "error" }, tx`Could not get the track: ${trackShown.problem}`) : el("div", { class: "sub" }, tx("Loading…"))); return; }
   const can = mayAddTracks(), c = t.cleaned || {}, fact = (name, ...said) => [el("dt", {}, name), el("dd", {}, ...said)];
   const name = trackRenaming && can ? el("form", { class: "rename", onsubmit: e => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); trackRenaming = false;
       if (v && v !== t.name) trackChange(() => send("PATCH", `tracks/${t.id}`, { name: v }).then(got => { trackShown = { ...trackShown, name: got.name }; return null; })); else render(); } },
-    el("input", { type: "text", value: t.name, maxlength: 200, "aria-label": "What the track is called" }), el("button", { class: "btn main" }, "Keep"))
+    el("input", { type: "text", value: t.name, maxlength: 200, "aria-label": tx("What the track is called") }), el("button", { class: "btn main" }, tx("Keep")))
     : el("h2", {}, t.name);
-  const cleaned = [c.jumps && `${c.jumps} ${c.jumps === 1 ? "point that jumped away was" : "points that jumped away were"} taken out`,
-    c.stops && `${c.stops} ${c.stops === 1 ? "stop" : "stops"} of two minutes or more (${lasting(c.stopped_s)} in all) made one point each`,
-    c.rides && `${c.rides === 1 ? "a ride" : `${c.rides} rides`} faster than one walks (${km(c.ride_m / 1000)}: a car, a boat, a lift) left out`,
-    c.gaps && `cut in two where the device was off (${c.gaps})`, c.short && "a bit too short to be a part left out"].filter(Boolean);
+  const cleaned = [c.jumps && (c.jumps === 1 ? tx("1 point that jumped away was taken out") : tx`${c.jumps} points that jumped away were taken out`),
+    c.stops && tx`${many(c.stops, "stop", "stops")} of two minutes or more (${lasting(c.stopped_s)} in all) made one point each`,
+    c.rides && tx`${c.rides === 1 ? tx("a ride") : tx`${c.rides} rides`} faster than one walks (${km(c.ride_m / 1000)}: a car, a boat, a lift) left out`,
+    c.gaps && tx`cut in two where the device was off (${c.gaps})`, c.short && tx("a bit too short to be a part left out")].filter(Boolean);
   const cuts = trackShown.cuts || [];
   panel.replaceChildren(back, told, name,
     el("dl", { class: "facts" },
-      ...fact("Walked", t.started_at ? `${walkedOn(t)}, ${clock(t.started_at)}–${clock(t.ended_at)}` : t.origin.startsWith("v1:") ? "From v1: a line alone, with no times or heights" : "The file has no times"),
-      ...fact("Length", t.length_m === null ? "not worked out yet" : `${km(t.length_m / 1000)}${t.parts > 1 ? `, in ${t.parts} parts` : ""}`),
-      ...(t.has_time && t.total_s !== null ? fact("Time", `${lasting(t.total_s)} in all, ${lasting(t.moving_s)} walking`) : []),
-      ...(t.has_height && t.up_m !== null ? fact("Climb", `${Math.round(t.up_m).toLocaleString("en")} m up, ${Math.round(t.down_m).toLocaleString("en")} m down, from ${Math.round(t.low_m).toLocaleString("en")} to ${Math.round(t.high_m).toLocaleString("en")} m`,
-        el("div", { class: "sub" }, "By the device's own heights")) : []),
-      ...fact("Added", `${whenSaid(t.made_at)} by ${t.made_by}`)),
-    el("div", { class: "sub" }, cleaned.length ? `Cleaned: ${cleaned.join("; ")}. The track as it came is the dashed line.` : "Nothing was taken out in cleaning."),
+      ...fact(tx("Walked"), t.started_at ? `${walkedOn(t)}, ${clock(t.started_at)}–${clock(t.ended_at)}` : t.origin.startsWith("v1:") ? tx("From v1: a line alone, with no times or heights") : tx("The file has no times")),
+      ...fact(tx("Length"), t.length_m === null ? tx("not worked out yet") : `${km(t.length_m / 1000)}${t.parts > 1 ? tx`, in ${t.parts} parts` : ""}`),
+      ...(t.has_time && t.total_s !== null ? fact(tx("Time"), tx`${lasting(t.total_s)} in all, ${lasting(t.moving_s)} walking`) : []),
+      ...(t.has_height && t.up_m !== null ? fact(tx("Climb"), tx`${Math.round(t.up_m).toLocaleString(NUMBERS)} m up, ${Math.round(t.down_m).toLocaleString(NUMBERS)} m down, from ${Math.round(t.low_m).toLocaleString(NUMBERS)} to ${Math.round(t.high_m).toLocaleString(NUMBERS)} m`,
+        el("div", { class: "sub" }, tx("By the device's own heights"))) : []),
+      ...fact(tx("Added"), tx`${whenSaid(t.made_at)} by ${t.made_by}`)),
+    el("div", { class: "sub" }, cleaned.length ? tx`Cleaned: ${cleaned.join("; ")}. The track as it came is the dashed line.` : tx("Nothing was taken out in cleaning.")),
     ...checkedSaid(t, can),
-    cuts.length ? el("h2", { class: "next" }, "Cut out by hand") : "",
+    cuts.length ? el("h2", { class: "next" }, tx("Cut out by hand")) : "",
     cuts.length ? el("ul", {}, ...cuts.map(x => el("li", { class: "cut" },
-      el("span", { class: "grow" }, `From ${kmOf(x.from_m)} to ${kmOf(x.to_m)} km of the track as it came (${km((x.to_m - x.from_m) / 1000)})`),
-      can ? el("button", { class: "btn quiet", onclick: () => trackChange(() => send("DELETE", `tracks/${t.id}/cuts/${x.n}`)) }, "Put it back") : ""))) : "",
+      el("span", { class: "grow" }, tx`From ${kmOf(x.from_m)} to ${kmOf(x.to_m)} km of the track as it came (${km((x.to_m - x.from_m) / 1000)})`),
+      can ? el("button", { class: "btn quiet", onclick: () => trackChange(() => send("DELETE", `tracks/${t.id}/cuts/${x.n}`)) }, tx("Put it back")) : ""))) : "",
     el("div", { class: "actions" },
-      can ? el("button", { class: "btn", title: "A detour, or the drive home: click where it begins and where it ends", onclick: cutTrack }, "Cut out a part") : "",
-      can ? el("button", { class: "btn", onclick: () => { trackRenaming = true; render(); } }, "Rename") : "",
-      t.has_file ? el("a", { class: "btn", href: new URL(`tracks/${t.id}/gpx`, API).href }, "The file as it came") : "",
-      el("a", { class: "btn", href: new URL(`tracks/${t.id}/gpx?cleaned=true`, API).href }, "Cleaned, as GPX"),
-      can ? el("button", { class: "btn quiet", title: "Undo brings it back", onclick: () => { if (confirm("Take this track away? Undo brings it back.")) trackChange(async () => { await send("DELETE", `tracks/${t.id}`); visit({ track: null }); }); } }, "Take it away") : ""));
+      can ? el("button", { class: "btn", title: tx("A detour, or the drive home: click where it begins and where it ends"), onclick: cutTrack }, tx("Cut out a part")) : "",
+      can ? el("button", { class: "btn", onclick: () => { trackRenaming = true; render(); } }, tx("Rename")) : "",
+      t.has_file ? el("a", { class: "btn", href: new URL(`tracks/${t.id}/gpx`, API).href }, tx("The file as it came")) : "",
+      el("a", { class: "btn", href: new URL(`tracks/${t.id}/gpx?cleaned=true`, API).href }, tx("Cleaned, as GPX")),
+      can ? el("button", { class: "btn quiet", title: tx("Undo brings it back"), onclick: () => { if (confirm(tx("Take this track away? Undo brings it back."))) trackChange(async () => { await send("DELETE", `tracks/${t.id}`); visit({ track: null }); }); } }, tx("Take it away")) : ""));
   if (trackRenaming) panel.querySelector("form.rename input").focus();
 }
 // The track against Kartverket's height model along the same way, and the time Naismith's rule gives against the
 // time walking: checked at night, or at once by a button.
 function checkedSaid(t, can) {
   if (!t.has_time || !t.has_height) return [];
-  const c = t.checked, head = el("h2", { class: "next" }, "Against Naismith's rule and the height model");
-  if (!c) return [head, el("div", { class: "sub" }, trackChecking ? "Asking Kartverket's height service along the track…" : "Not checked yet: tracks are checked at night."),
+  const c = t.checked, head = el("h2", { class: "next" }, tx("Against Naismith's rule and the height model"));
+  if (!c) return [head, el("div", { class: "sub" }, trackChecking ? tx("Asking Kartverket's height service along the track…") : tx("Not checked yet: tracks are checked at night.")),
     can && !trackChecking ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: async () => {
       trackChecking = true; render();
       await trackChange(() => send("POST", `tracks/${t.id}/check`));
       trackChecking = false; render();
-    } }, "Check it now")) : ""];
+    } }, tx("Check it now"))) : ""];
   const r = c.against_rule, fact = (name, ...said) => [el("dt", {}, name), el("dd", {}, ...said)];
   return [head, el("dl", { class: "facts" },
-    ...fact("Naismith", `${lasting(c.naismith_min * 60)} for this way; walking took ${lasting(c.walking_min * 60)}`,
-      r ? el("div", { class: "sub" }, `${Math.abs(Math.round((r - 1) * 100))} % ${r >= 1 ? "longer" : "shorter"} than the rule, which counts ${km(c.metres / 1000)}, ${c.model_up_m.toLocaleString("en")} m up by the height model${c.steep_down_m ? ` and ${c.steep_down_m} m down steeply` : ""}`) : ""),
-    ...fact("Climb", `${c.device_up_m.toLocaleString("en")} m by the device, ${c.model_up_m.toLocaleString("en")} m by the height model`,
-      el("div", { class: "sub" }, `The device's heights lie ${Math.abs(c.device_above_m)} m ${c.device_above_m >= 0 ? "above" : "below"} the model's on the whole, give or take ${c.device_spread_m} m`)),
-    ...(c.ice_points ? fact("Ice", `${c.ice_points * 10} m or so over snow and ice that lies all year`) : []))];
+    ...fact("Naismith", tx`${lasting(c.naismith_min * 60)} for this way; walking took ${lasting(c.walking_min * 60)}`,
+      r ? el("div", { class: "sub" }, tx`${Math.abs(Math.round((r - 1) * 100))} % ${r >= 1 ? tx("longer") : tx("shorter")} than the rule, which counts ${km(c.metres / 1000)}, ${c.model_up_m.toLocaleString(NUMBERS)} m up by the height model${c.steep_down_m ? tx` and ${c.steep_down_m} m down steeply` : ""}`) : ""),
+    ...fact(tx("Climb"), tx`${c.device_up_m.toLocaleString(NUMBERS)} m by the device, ${c.model_up_m.toLocaleString(NUMBERS)} m by the height model`,
+      el("div", { class: "sub" }, tx`The device's heights lie ${Math.abs(c.device_above_m)} m ${c.device_above_m >= 0 ? tx("above") : tx("below")} the model's on the whole, give or take ${c.device_spread_m} m`)),
+    ...(c.ice_points ? fact(tx("Ice"), tx`${c.ice_points * 10} m or so over snow and ice that lies all year`) : []))];
 }
 // A part to cut out: where it begins, then where it ends, clicked on the track.
 function cutTrack() {
   placing = { trackCut: true, from: null };
   map.getCanvas().style.cursor = "crosshair";
   hint.hidden = false;
-  hint.replaceChildren("Click on the track where the part to cut out begins.", el("button", { class: "btn", onclick: () => { stopPlacing(); drawTracks(); } }, "Cancel"));
+  hint.replaceChildren(tx("Click on the track where the part to cut out begins."), el("button", { class: "btn", onclick: () => { stopPlacing(); drawTracks(); } }, tx("Cancel")));
 }
 function placedTrackCut(e) {
   const at = [e.lngLat.lng, e.lngLat.lat];
   if (!placing.from) {
     placing.from = at;
-    hint.replaceChildren("And where it ends.", el("button", { class: "btn", onclick: () => { stopPlacing(); drawTracks(); } }, "Cancel"));
+    hint.replaceChildren(tx("And where it ends."), el("button", { class: "btn", onclick: () => { stopPlacing(); drawTracks(); } }, tx("Cancel")));
     drawTracks();
     return;
   }

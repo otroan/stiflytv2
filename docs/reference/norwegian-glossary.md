@@ -2,7 +2,7 @@
 
 The words the pages are to use in Norwegian (bokmål), one for each thing, before any text is translated. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
 
-**Status: a proposal (2026-12-02), not yet gone through by the route responsible.** The rows marked *open* are those where there is a real choice; the rest follow what the tool says in Norwegian already (the field sheet, the sign order), what v1 called things, and what the route responsible calls them.
+**Status: gone through by the route responsible 2026-12-02, and taken as it stands.** The rows marked *open* were those where there was a real choice: each is settled as the first word given. The rest follow what the tool says in Norwegian already (the field sheet, the sign order), what v1 called things, and what the route responsible calls them. The pages start in the browser's language, Norwegian for a browser set to it, and a person can choose the other.
 
 How it is used: English stays the text in the code, and Norwegian is a table of translations with the English text as the key (see [To do](../TODO.md), "The pages in Norwegian"). A word here is used the same way everywhere: in the pages, in what the server refuses with, on the route card and in the guide. What people have written themselves (route names, descriptions, issues, what a sign says) is not translated.
 

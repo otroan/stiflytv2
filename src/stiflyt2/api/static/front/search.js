@@ -13,7 +13,7 @@ function searchShow(groups) {
     el("div", { class: "sub" }, g.title),
     el("ul", {}, ...g.hits.map(h => el("li", { role: "option", class: "hit", "data-hit": searchHits.indexOf(h), onmousedown: e => { e.preventDefault(); searchTake(h); } },
       el("span", { class: h.code ? "code" : "" }, h.title), h.sub ? el("span", { class: "sub" }, ` ${h.sub}`) : "")))))
-    : [el("li", { class: "sub none" }, "Nothing found")]));
+    : [el("li", { class: "sub none" }, tx("Nothing found"))]));
   searchMark();
   searchFound.hidden = false;
   searchBox.setAttribute("aria-expanded", "true");
@@ -31,11 +31,11 @@ async function searchFor(q) {
   if (asked !== searchAsked) return;
   const typeOf = t => (t || "").replace(/([A-ZÆØÅ])/g, " $1").toLowerCase();
   searchShow([
-    { title: "Routes", hits: found.map(r => ({ code: r.code, title: r.code, sub: [r.name, r.discontinued ? "discontinued" : null, r.passes && !(r.name || "").includes(r.passes) ? `passes ${r.passes}` : null].filter(Boolean).join(", "),
+    { title: tx("Routes"), hits: found.map(r => ({ code: r.code, title: r.code, sub: [r.name, r.discontinued ? tx("discontinued") : null, r.passes && !(r.name || "").includes(r.passes) ? tx`passes ${r.passes}` : null].filter(Boolean).join(", "),
                                                take: () => searchRoute(r) })) },
-    { title: "Areas", hits: areas.filter(a => a.area.startsWith(low)).slice(0, 4).map(a => ({ code: a.area, title: a.area, sub: `${a.routes} routes`,
+    { title: tx("Areas"), hits: areas.filter(a => a.area.startsWith(low)).slice(0, 4).map(a => ({ code: a.area, title: a.area, sub: many(a.routes, "route", "routes"),
                                                                                                take: () => visit({ ...placeFor(PARTS.routes.includes(view) ? view : lastOf("routes")), area: a.area, route: null }) })) },
-    { title: "Places", hits: named.map(p => ({ title: p.name, sub: [typeOf(p.type), p.municipality].filter(Boolean).join(", "), take: () => searchPlace(p) })) }]);
+    { title: tx("Places"), hits: named.map(p => ({ title: p.name, sub: [typeOf(p.type), p.municipality].filter(Boolean).join(", "), take: () => searchPlace(p) })) }]);
 }
 function searchTake(hit) { searchClose(); searchBox.value = ""; searchBox.blur(); hit.take(); }
 // A route, in the lens one is in: in its area, opened, and the map on it.
@@ -50,8 +50,8 @@ function searchPlace(p) {
   map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 13), essential: true, animate: !calm });
   const body = el("div", {}, el("strong", {}, p.name), el("div", { class: "sub" }, [p.type && p.type.replace(/([A-ZÆØÅ])/g, " $1").toLowerCase(), p.municipality].filter(Boolean).join(", ")));
   if (view === "planner" && hasPlanner()) body.append(el("div", { class: "actions" },
-    el("button", { class: "btn", onclick: () => { searchPin.remove(); planFrom([p.lon, p.lat], p.name); } }, "Begin here"),
-    el("button", { class: "btn", onclick: () => { searchPin.remove(); planTo([p.lon, p.lat], p.name); } }, "End here")));
+    el("button", { class: "btn", onclick: () => { searchPin.remove(); planFrom([p.lon, p.lat], p.name); } }, tx("Begin here")),
+    el("button", { class: "btn", onclick: () => { searchPin.remove(); planTo([p.lon, p.lat], p.name); } }, tx("End here"))));
   searchPin = new maplibregl.Popup({ maxWidth: "260px" }).setLngLat([p.lon, p.lat]).setDOMContent(body).addTo(map);
 }
 let searchTimer = null;

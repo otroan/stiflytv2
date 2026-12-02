@@ -38,10 +38,35 @@ names:
 | `front/signs.js` | the signs: sites, posts, the order and its basket |
 | `front/start.js` | what happens when it opens |
 | `index.html` | the route editor, still one file |
-| `common.js` | for both: elements from data, asking the server, moving the map |
+| `common.js` | for both: elements from data, asking the server, moving the map, the language |
+| `lang/nb.js` | the texts of the pages in Norwegian, by the English they are of |
 | `basemap.js`, `profile.js`, `profile.css` | for both: the base maps, and a route's height profile |
 
 A further part of operations gets a file of its own under `front/`.
+
+**The language of the pages.** English is the text in the code, and Norwegian
+(bokmål) is looked up by it in one table, `lang/nb.js`
+([glossary](norwegian-glossary.md)). A text that a person reads is marked
+where it stands, and what the table lacks is shown in English, so a page can
+come into Norwegian part by part: the front page has, the route editor and
+what the server says have not yet. The three ways of marking, all in
+`common.js`:
+
+| In the code | In the table | For |
+|---|---|---|
+| `tx("Cancel")`, ``tx`${n} of ${m} done` `` | `"Cancel"`, `"{0} of {1} done"` | a text of the page; what is put in is kept apart from the words |
+| `many(n, "photo", "photos")` | `"photo|photos": "bilde|bilder"` | a number of things, with the noun in the right form |
+| `txOf(word)` | the word itself | a word that came from the server (a kind, a phrase from a list of its own) |
+
+A sentence is marked whole, with places for its values, and not put together
+from pieces that only make sense in English. Numbers and days are written
+with `NUMBERS` and `DATES` (`n.toLocaleString(NUMBERS)`). What a person has
+written (a route's name, an issue, what a sign says) is not translated.
+`tests/test_lang.py` reads the scripts and fails when a marked text is not in
+the table, or the table has one that is used nowhere; the walk below chooses
+Norwegian in the band and fails when the pages asked for a text the table
+lacks (`untranslated`). The choice is the browser's language to begin with
+and is kept in the browser (`stiflyt2.lang`).
 
 **A walk through both pages in a real browser**, with real clicks, is
 `tests/browser/smoke.mjs` (Node 22 and Chrome on your own machine, nothing to

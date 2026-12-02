@@ -1,4 +1,7 @@
 // The front page: where one is in it, what has been fetched, and what the side shows.
+// What stands in the page as it came is put into the language chosen, and the choice is put in the band.
+translatePage();
+document.getElementById("lang").replaceChildren(langSwitch());
 let me = { operates: false }, areas = [], area = null, found = null, shown = "all", open = null, problem = null;
 let view = "routes";             // what the side shows of the area: its routes, or its signs
 let season = seasonAsked();      // the summer's routes, or the winter's: everything listed and drawn is of it
@@ -204,18 +207,18 @@ function renderParts() {
   document.getElementById("plans").hidden = part !== "plan" || PARTS.plan.filter(v => partShown(PART_TABS[v])).length < 2;
 }
 // What is only of the summer (the signs, for now; the trips for work), asked for among the winter's routes.
-function summerOnly(what) {
-  panel.replaceChildren(el("h2", {}, what), el("div", { class: "sub", style: "margin:6px 0 10px" },
-      what === "Signs" ? "The signs are worked out from the summer's routes. Signs for the winter routes, which stand at other junctions, are not built yet."
-                       : "A trip for work is planned over the summer's routes."),
-    el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => visit({ season: "summer" }) }, "Show the summer's")));
+function summerOnly(signs) {
+  panel.replaceChildren(el("h2", {}, signs ? tx("Signs") : tx("A trip for work")), el("div", { class: "sub", style: "margin:6px 0 10px" },
+      signs ? tx("The signs are worked out from the summer's routes. Signs for the winter routes, which stand at other junctions, are not built yet.")
+            : tx("A trip for work is planned over the summer's routes.")),
+    el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => visit({ season: "summer" }) }, tx("Show the summer's"))));
 }
 function render() {
   document.body.dataset.view = view;
   document.body.classList.toggle("winter", season === "winter");
   renderParts();
   if (view === "planner") renderPlanner();
-  else if (season === "winter" && (view === "signs" || view === "trips")) summerOnly(view === "signs" ? "Signs" : "A trip for work");
+  else if (season === "winter" && (view === "signs" || view === "trips")) summerOnly(view === "signs");
   else if (!area) renderAreas();
   else if (route) renderRoute();
   else if (view === "routes") renderArea();
@@ -225,7 +228,7 @@ function render() {
   else if (view === "tracks") renderTracks();
   else if (view === "reports") renderReports();
   else if (view === "landowners") renderLandowners();
-  else if (!found) panel.replaceChildren(foundProblem ? el("div", { class: "error" }, `Could not get the signs: ${foundProblem}`) : el("div", { class: "sub" }, "Working out the signs…"));
+  else if (!found) panel.replaceChildren(foundProblem ? el("div", { class: "error" }, tx`Could not get the signs: ${foundProblem}`) : el("div", { class: "sub" }, tx("Working out the signs…")));
   else if (lookingAtAdrift && !open) renderAdrift();
   else { const site = open && found.sites.find(s => s.key === open); if (site) renderSite(site); else renderList(); }
   renderUndo();

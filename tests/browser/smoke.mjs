@@ -20,7 +20,8 @@ const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/M
 const PORT = 9400 + Math.floor(Math.random() * 500);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const profile = mkdtempSync(join(tmpdir(), "stiflyt2-smoke-"));
-const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, "--window-size=1500,1050", "about:blank"], { stdio: "ignore" });
+// The walk reads the pages in English: the browser is one set to English, whatever the machine it runs on is set to.
+const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--lang=en-US", "--accept-lang=en-US", `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, "--window-size=1500,1050", "about:blank"], { stdio: "ignore" });
 let target;
 for (let i = 0; i < 60 && !target; i++) { await sleep(500); try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === "page"); } catch {} }
 if (!target) { console.error("Chrome did not start"); process.exit(2); }
@@ -1039,6 +1040,27 @@ if (EDIT) {
   } else console.log("    (no sign that can be chosen at the first sign site: the item of work among the signs is not tried)");
   editing = false;
 } else console.log("    (not asked to change anything: undo, redo, dragging, places, saving, changing route and signs are not tried)");
+
+// The pages in Norwegian: chosen in the band, the front page comes anew in it, and nothing it says there is missing
+// from the table of translations. Then English again, as the browser's own language has it.
+await open("?area=" + (await js(`typeof area !== "undefined" && area ? area : ""`) || "bre"));
+if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(document.querySelector(".lang-switch"))`, 30)) {
+  check("a browser set to English gets the pages in English", await js(`document.documentElement.lang === "en" && TEXTS === null && document.getElementById("tab-routes").textContent === "Routes"`));
+  await clickOn(`document.querySelector('.lang-switch button[lang="nb"]')`);
+  check("Norwegian is chosen in the band, and the page comes anew in it", await until(`typeof TEXTS !== "undefined" && Boolean(TEXTS) && typeof over !== "undefined" && Boolean(over)
+    && document.documentElement.lang === "nb" && document.getElementById("tab-routes").textContent === "Ruter"`, 30),
+    await js(`[...document.querySelectorAll("header nav a:not([hidden])")].map(a => a.textContent).join(" ")`));
+  for (const id of ["tab-issues", "tab-reports", "tab-photos", "tab-tracks", "lens-routes"]) {
+    if (await js(`!document.getElementById("${id}").hidden`)) { await toPart(id); await until(`view === ${JSON.stringify(LENSES[id])}`, 15); await sleep(700); }
+  }
+  await clickOn(`document.getElementById("tab-signs")`);
+  await until(`view === "signs" && Boolean(found)`, 20);
+  await sleep(700);
+  check("nothing the pages say in Norwegian is missing from the table", await js(`untranslated.size === 0`), await js(`[...untranslated].slice(0, 6).join(" | ")`));
+  check("a number and a day are written the Norwegian way", await js(`(1234.5).toLocaleString(NUMBERS).replace(/\\s/g, " ") === "1 234,5" && DATES === "nb-NO"`));
+  await clickOn(`document.querySelector('.lang-switch button[lang="en"]')`);
+  check("and English is chosen again", await until(`typeof TEXTS !== "undefined" && TEXTS === null && document.documentElement.lang === "en" && document.getElementById("tab-routes").textContent === "Routes"`, 30));
+}
 
 check("the pages threw nothing", thrown.length === 0, thrown.join(" | "));
 const boxes = said.filter(s => !/^Take .* into |^Take this (issue|photo|report) away/.test(s));       // those ask before two places are made one, or an issue is taken away, and are answered yes
