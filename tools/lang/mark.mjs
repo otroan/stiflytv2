@@ -13,8 +13,9 @@
 // wrongly (markup, a style, a file written out) is unmarked by hand. Used for the front page 2026-12-02; the
 // route editor (index.html, one inline script) is to be cut out of its page and put back for it.
 import { readFileSync, writeFileSync } from "node:fs";
-import * as acorn from "acorn";
-import * as walk from "acorn-walk";
+import { createRequire } from "node:module";
+// Found where NODE_PATH says, as these are no part of the checkout.
+const require = createRequire(import.meta.url), acorn = require("acorn"), walk = require("acorn-walk");
 
 const [mode, ...files] = process.argv.slice(2);
 const TEXT_ATTRS = new Set(["title", "placeholder", "aria-label", "alt", "label"]);

@@ -5,8 +5,9 @@
 //
 // A text listed for an earlier file is not listed again (seen.json in the folder it is run from; `[]` to begin).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import * as acorn from "acorn";
-import * as walk from "acorn-walk";
+import { createRequire } from "node:module";
+// Found where NODE_PATH says, as these are no part of the checkout.
+const require = createRequire(import.meta.url), acorn = require("acorn"), walk = require("acorn-walk");
 const S = new URL("../../src/stiflyt2/api/static/", import.meta.url).pathname;
 const files = process.argv.slice(2);
 const seen = new Set(existsSync("seen.json") ? JSON.parse(readFileSync("seen.json", "utf8")) : []);
