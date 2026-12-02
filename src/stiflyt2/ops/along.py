@@ -16,6 +16,7 @@ from psycopg.rows import dict_row
 from stiflyt2 import seasons
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import anchor
+from stiflyt2.say import tx
 
 ON_ROUTE_M = 50                         # a click this near a route's line is on it
 MOST_PARTS = 20
@@ -60,9 +61,9 @@ class Route:
     def at_metres(self, metres: float) -> dict:
         """The position along a stretch that lies this far from the route's start."""
         if not self.legs:
-            raise Invalid("the route has no stretches")
+            raise Invalid(tx("the route has no stretches"))
         if not 0 <= metres <= self.metres + 0.5:
-            raise Invalid(f"the route is {self.metres / 1000:.1f} km long: say a place on it from 0 to there")
+            raise Invalid(tx("the route is {0} km long: say a place on it from 0 to there", format(self.metres / 1000, '.1f')))
         leg = next((x for x in self.legs if x["start"] <= metres <= x["start"] + x["m"]), self.legs[-1])
         walked = min(max((metres - leg["start"]) / leg["m"], 0.0), 1.0) if leg["m"] else 0.0
         return {"edge": leg["edge"], "at": round(1 - walked if leg["reversed"] else walked, 6)}
@@ -100,7 +101,8 @@ def on(conn, routes: list[str] | None, lon: float, lat: float, *, season: str = 
         ORDER BY off, r.discontinued_since IS NOT NULL LIMIT 1""",
                   {"lon": lon, "lat": lat, "routes": routes, "near": ON_ROUTE_M, "season": season})
     if not found:
-        raise Invalid(f"that is not on {'the route' if routes else 'a route in use'}: click within {ON_ROUTE_M} m of its line")
+        raise Invalid(tx("that is not on the route: click within {0} m of its line", ON_ROUTE_M) if routes else
+                      tx("that is not on a route in use: click within {0} m of its line", ON_ROUTE_M))
     return {"edge": found[0]["edge"], "at": round(found[0]["at"], 6), "route": found[0]["route"]}
 
 
@@ -112,7 +114,7 @@ def position(conn, route: Route, said: dict, end: str = "") -> dict:
         return {"edge": pos["edge"], "at": pos["at"]}
     if metres is not None:
         return route.at_metres(float(metres))
-    raise Invalid("say where on the route: a point on it, or how far from its start")
+    raise Invalid(tx("say where on the route: a point on it, or how far from its start"))
 
 
 def edges(along: list) -> list[str]:
@@ -174,7 +176,7 @@ def in_use(conn, route: str) -> dict:
     else:
         found = _rows(conn, "SELECT id::text, code FROM core.route WHERE id = %(r)s::uuid AND status = 'active'", {"r": route})
     if not found:
-        raise NotFound("no route of ours in use has that id")
+        raise NotFound(tx("no route of ours in use has that id"))
     return found[0]
 
 
@@ -182,14 +184,14 @@ def parts_of(conn, route: Route, said: list[dict] | None) -> list[dict]:
     """Parts of a route as kept: each from where it begins to where it ends, given as points clicked on its line
     (`from_point`, `to_point`) or in metres from its start (`from_m`, `to_m`)."""
     if not said:
-        raise Invalid("say which part of the route: where it begins and where it ends")
+        raise Invalid(tx("say which part of the route: where it begins and where it ends"))
     if len(said) > MOST_PARTS:
-        raise Invalid(f"at most {MOST_PARTS} parts")
+        raise Invalid(tx("at most {0} parts", MOST_PARTS))
     kept = []
     for part in said:
         a, b = position(conn, route, part, "from_"), position(conn, route, part, "to_")
         cut = route.walked(a, b)
         if not cut or sum(hi - lo for _, lo, hi in cut) <= 0:
-            raise Invalid("a part must have a length: where it begins and where it ends are the same")
+            raise Invalid(tx("a part must have a length: where it begins and where it ends are the same"))
         kept.append({"from": a, "to": b})
     return kept

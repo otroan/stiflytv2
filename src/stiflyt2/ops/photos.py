@@ -33,6 +33,7 @@ from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.say import tx
 
 pillow_heif.register_heif_opener()
 
@@ -146,7 +147,7 @@ def _entry(conn, entry: str | None) -> dict | None:
         return None
     found = _rows(conn, "SELECT id::text, area FROM ops.entry WHERE id = %(e)s::uuid", {"e": entry}) if _uuid(entry) else []
     if not found:
-        raise NotFound("no such issue")
+        raise NotFound(tx("no such issue"))
     return found[0]
 
 
@@ -155,7 +156,7 @@ def _report(conn, report: str | None) -> dict | None:
         return None
     found = _rows(conn, "SELECT id::text, area FROM ops.report WHERE id = %(r)s::uuid", {"r": report}) if _uuid(report) else []
     if not found:
-        raise NotFound("no such report")
+        raise NotFound(tx("no such report"))
     return found[0]
 
 
@@ -166,9 +167,9 @@ def add(conn, author, data: bytes, *, lon: float | None = None, lat: float | Non
     The same file added again is the photo already kept, as it is (`again`).
     """
     if not data:
-        raise Invalid("there is no file")
+        raise Invalid(tx("there is no file"))
     if len(data) > MOST_BYTES:
-        raise Invalid(f"a photo can be at most {MOST_BYTES // 1_000_000} MB")
+        raise Invalid(tx("a photo can be at most {0} MB", MOST_BYTES // 1_000_000))
     sha = hashlib.sha256(data).hexdigest()
     kept = conn.execute("SELECT id::text FROM ops.photo WHERE sha256 = %s", (sha,)).fetchone()
     if kept:
@@ -177,10 +178,10 @@ def add(conn, author, data: bytes, *, lon: float | None = None, lat: float | Non
         img = Image.open(io.BytesIO(data))
         img.load()
     except (UnidentifiedImageError, OSError, ValueError) as e:
-        raise Invalid("that is not a photo this can read: JPEG, PNG, HEIC or WebP") from e
+        raise Invalid(tx("that is not a photo this can read: JPEG, PNG, HEIC or WebP")) from e
     ext = _EXT.get(img.format or "")
     if not ext:
-        raise Invalid(f"photos in {img.format} are not kept: JPEG, PNG, HEIC or WebP")
+        raise Invalid(tx("photos in {0} are not kept: JPEG, PNG, HEIC or WebP", img.format))
     camera = _camera(img)
     shown, thumb, width, height = _copies(img)
     linked = _entry(conn, entry)
@@ -235,19 +236,19 @@ def listing(conn, area: str | None = None, route: str | None = None, entry: str 
         params.update(area=area.lower(), added=areas_of.added_to(conn, area, season=season), near=NEAR_ROUTE_M)
     if route:
         if not _uuid(route):
-            raise NotFound("no such route")
+            raise NotFound(tx("no such route"))
         where.append("""EXISTS (SELECT 1 FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
                                 JOIN core.edge_revision v ON v.id = e.current_revision_id
                                 WHERE l.route_id = %(route)s::uuid AND ST_DWithin(v.geom, p.geom, %(near)s))""")
         params.update(route=route, near=NEAR_ROUTE_M)
     if entry:
         if not _uuid(entry):
-            raise NotFound("no such issue")
+            raise NotFound(tx("no such issue"))
         where.append("p.entry_id = %(entry)s::uuid")
         params["entry"] = entry
     if report:
         if not _uuid(report):
-            raise NotFound("no such report")
+            raise NotFound(tx("no such report"))
         where.append("p.report_id = %(report)s::uuid")
         params["report"] = report
     if unplaced:
@@ -263,7 +264,7 @@ def days(conn, area: str, routes: list[str] | None = None, *, season: str = seas
     season = seasons.known(season)
     for r in routes or []:
         if not _uuid(r):
-            raise NotFound("no such route")
+            raise NotFound(tx("no such route"))
     found = _rows(conn, _SHOWN.replace("FROM ops.photo p", """,
                ARRAY(SELECT DISTINCT r.id::text || ' ' || r.code FROM core.route_leg l
                      JOIN core.route r ON r.id = l.route_id AND r.status = 'active' AND r.season = %(season)s
@@ -290,7 +291,7 @@ def days(conn, area: str, routes: list[str] | None = None, *, season: str = seas
 def one(conn, photo: str) -> dict:
     found = _rows(conn, _SHOWN + " WHERE p.id = %(p)s::uuid", {"p": photo}) if _uuid(photo) else []
     if not found:
-        raise NotFound("no such photo")
+        raise NotFound(tx("no such photo"))
     return found[0]
 
 
@@ -332,7 +333,7 @@ def file(conn, photo: str, size: str) -> tuple[Path, str]:
     """Where the file of a photo is kept on the disk, and its type: the thumbnail, the copy to show, or the file as
     it came. Whether it is there, or in the bucket, is asked of `to_send`."""
     if size not in SIZES:
-        raise NotFound(f"a photo comes as {', '.join(SIZES)}")
+        raise NotFound(tx("a photo comes as {0}", ', '.join(SIZES)))
     p = one(conn, photo)
     return path(p["sha256"], size, p["ext"]), _TYPE[p["ext"]] if size == "original" else "image/jpeg"
 
@@ -346,6 +347,6 @@ def to_send(where: Path, size: str, kind: str) -> tuple[Path | None, str | None]
         return here, None
     link = filestore.link(where, kind) if size == "original" else None
     if not link:
-        raise NotFound("the photo's file is not on this server" if filestore.bucket() is None
-                       else "the photo's file cannot be fetched now: it is in neither place, or the bucket does not answer")
+        raise NotFound(tx("the photo's file is not on this server") if filestore.bucket() is None
+                       else tx("the photo's file cannot be fetched now: it is in neither place, or the bucket does not answer"))
     return None, link

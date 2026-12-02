@@ -26,6 +26,7 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import seasons
 from stiflyt2.config import settings
+from stiflyt2.say import tx
 
 PUNKT = "https://ws.geonorge.no/hoydedata/v1/punkt"
 SRID = 25833
@@ -81,10 +82,10 @@ def ask(http: httpx.Client, points: list, tries: int = TRIES) -> list[tuple[floa
             if attempt + 1 < tries:
                 time.sleep(0.5 * (attempt + 1))
         else:
-            raise Unavailable(f"Kartverket's height service: {why}")
+            raise Unavailable(tx("Kartverket's height service: {0}", why))
         if len(said) != len(some) or any(abs(p["x"] - x) > 0.05 or abs(p["y"] - y) > 0.05
                                          for p, (x, y) in zip(said, some, strict=True)):
-            raise Unavailable("Kartverket's height service answered about other points than it was asked about")
+            raise Unavailable(tx("Kartverket's height service answered about other points than it was asked about"))
         found.extend((p.get("z"), p.get("terreng"), p.get("datakilde")) for p in said)
     return found
 

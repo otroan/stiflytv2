@@ -70,6 +70,7 @@ from stiflyt2.domain import identity
 from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.ops import anchor, undo
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.say import tx
 
 FACTOR = 1.05               # walked against the line, as v1 measured it
 DESTINATIONS = ("hut", "parking")
@@ -560,7 +561,7 @@ def _key_parts(key: str) -> tuple[str, str, str, str, str]:
             raise ValueError(key)
         return node, edge, to_type, to_id, apart[0] if apart else ""
     except ValueError:
-        raise NotFound("no such sign") from None
+        raise NotFound(tx("no such sign")) from None
 
 
 def _said(conn, net: _Network | None = None) -> dict:
@@ -909,7 +910,7 @@ def _event(conn, author, subject: str, subject_id: str, type_: str, payload: dic
 def _site_parts(key: str) -> tuple[str, str]:
     at_type, _, at_id = key.partition(":")
     if at_type not in ("place", "node", "point") or not at_id:
-        raise NotFound("no such sign site")
+        raise NotFound(tx("no such sign site"))
     return at_type, at_id
 
 
@@ -925,12 +926,12 @@ def _current(conn, subject: str, subject_id: str) -> str:
     """The id a junction, place or stretch has now: itself, or what came instead of it."""
     if subject == "point" or (subject == "node" and _is_spot(conn, subject_id)):     # a spot is where it was put
         if not _is_spot(conn, subject_id):
-            raise NotFound("no such sign site")
+            raise NotFound(tx("no such sign site"))
         return subject_id
     table = {"node": "node", "place": "place", "edge": "edge"}[subject]
     now = identity.current(conn, table, subject_id)
     if now["state"] not in ("current", "replaced"):
-        raise NotFound(f"that {subject} is no longer there")
+        raise NotFound(tx("that {0} is no longer there", subject))
     return now["now"][0]
 
 
@@ -991,7 +992,7 @@ def _site_row(conn, at_type: str, at_id: str, area: str | None, author) -> dict:
                 {"t": at_type, "i": at_id})
     if not was:
         if not area:
-            raise Invalid("say which area the site is in")
+            raise Invalid(tx("say which area the site is in"))
         conn.execute("INSERT INTO ops.sign_site (at_type, at_id, area, updated_by) VALUES (%s, %s, %s, %s)",
                      (at_type, at_id, area.lower(), str(author)))
         was = _rows(conn, "SELECT * FROM ops.sign_site WHERE at_type = %(t)s AND at_id = %(i)s",
@@ -1059,15 +1060,15 @@ def add_site(conn, author, area: str, lon: float, lat: float, name: str | None =
                       WHERE g.edge_id = e.id)
         ORDER BY ST_Distance(r.geom, p.g) LIMIT 1""", {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "summer": seasons.SUMMER})
     if not found:
-        raise Invalid(f"a sign site stands on a route: that spot is more than {ON_ROUTE_M} m from every route in use")
+        raise Invalid(tx("a sign site stands on a route: that spot is more than {0} m from every route in use", ON_ROUTE_M))
     on, net = found[0], _Network(conn)
     length, along = on["length"], on["from_a"]
     # Moved in from an end that is near: no further than to the middle of a short stretch.
     along = min(max(along, min(OFF_END_M, length / 2)), length - min(OFF_END_M, length / 2))
     for end, off in ((on["a"], along), (on["b"], length - along)):
         if off < OFF_JUNCTION_M and end in net.at and net.has_post(end):
-            raise Invalid("that is at a junction, which has a sign site of its own: open that one, and give it another "
-                          "post if there is more than one")
+            raise Invalid(tx("that is at a junction, which has a sign site of its own: open that one, and give it another "
+                            "post if there is more than one"))
     at = conn.execute("""SELECT ST_AsEWKT(ST_LineInterpolatePoint(r.geom, %s)) FROM core.edge e
                          JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s""",
                       (along / length if length else 0.5, on["edge"])).fetchone()[0]
@@ -1085,9 +1086,10 @@ def remove_site(conn, key: str, author) -> None:
     """Take away a sign site that a person put at a spot. A site the graph gives is not taken away: it is rejected."""
     at_type, at_id = _site_parts(key)
     if at_type != "point":
-        raise Invalid("a sign site at a junction or a place is there because the routes are: say 'no signs here' instead")
+        raise Invalid(tx("a sign site at a junction or a place is there because the routes are: say 'no signs here' "
+                        "instead"))
     if not _is_spot(conn, at_id):
-        raise NotFound("no such sign site")
+        raise NotFound(tx("no such sign site"))
     conn.execute("UPDATE ops.sign_point SET removed = true WHERE id = %s", (at_id,))
     _event(conn, author, "site", key, "site.taken_away", {})
 
@@ -1095,7 +1097,7 @@ def remove_site(conn, key: str, author) -> None:
 def _post_parts(conn, key: str) -> tuple[str, int]:
     node, _, no = key.partition(":")
     if not no.isdigit() or int(no) < 1:
-        raise NotFound("no such post")
+        raise NotFound(tx("no such post"))
     return _current(conn, "node", node), int(no)
 
 
@@ -1109,7 +1111,7 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
     _same_post(conn, node, no)
     if no > 1 and not further and not conn.execute(
             "SELECT 1 FROM ops.sign_post WHERE node_id = %s AND no = %s", (node, no)).fetchone():
-        raise NotFound("no such post")
+        raise NotFound(tx("no such post"))
     conn.execute("""INSERT INTO ops.sign_post (node_id, no, updated_by) VALUES (%s, %s, %s)
                     ON CONFLICT (node_id, no) DO NOTHING""", (node, no, str(author)))
     if lon is not None and lat is not None:
@@ -1118,10 +1120,10 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
             FROM (SELECT geom FROM core.node WHERE id = %s
                   UNION ALL SELECT geom FROM ops.sign_point WHERE id = %s) n""", (lon, lat, node, node)).fetchone()
         if far is None:
-            raise NotFound("no such junction")
+            raise NotFound(tx("no such junction"))
         if far[0] > 400:
-            raise Invalid(f"a post stands by its junction: that is {round(far[0])} m from it. "
-                          "For a post at another junction, use the post there")
+            raise Invalid(tx("a post stands by its junction: that is {0} m from it. For a post at another junction, use "
+                            "the post there", round(far[0])))
         conn.execute("""UPDATE ops.sign_post SET geom = ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833),
                             updated_at = now(), updated_by = %s WHERE node_id = %s AND no = %s""",
                      (lon, lat, str(author), node, no))
@@ -1204,21 +1206,21 @@ def set_sign(conn, key: str, author, **said) -> None:
     _same_sign(conn, node, edge, to_type, to_id, apart)
     unknown = set(said) - {"direction", "colour", "text", "distance_m", "post_no", "taken_out", "to_order", "why"}
     if unknown:
-        raise Invalid(f"a sign has no {', '.join(sorted(unknown))}")
+        raise Invalid(tx("a sign has no {0}", ', '.join(sorted(unknown))))
     if said.get("direction") not in (None, "", *DIRECTIONS):
-        raise Invalid(f"an arrow points: {', '.join(DIRECTIONS)}")
+        raise Invalid(tx("an arrow points: {0}", ', '.join(DIRECTIONS)))
     if said.get("colour") not in (None, "", *COLOURS):
-        raise Invalid(f"a sign is: {', '.join(COLOURS)}")
+        raise Invalid(tx("a sign is: {0}", ', '.join(COLOURS)))
     if said.get("post_no") and not conn.execute(
             "SELECT 1 FROM ops.sign_post WHERE node_id = %s AND no = %s AND NOT taken_out", (node, said["post_no"])
             ).fetchone() and said["post_no"] != 1:
-        raise Conflict("there is no such post at that junction")
+        raise Conflict(tx("there is no such post at that junction"))
     if edge == NO_STRETCH and not conn.execute(
             """SELECT 1 FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s AND added""",
             (node, edge, to_type, to_id)).fetchone():
-        raise NotFound("no such sign")
+        raise NotFound(tx("no such sign"))
     if edge == NO_STRETCH and to_type == "point" and said.get("text") == "":
-        raise Invalid("a sign to a spot on a route says what the spot is called: give it a text, or take it out")
+        raise Invalid(tx("a sign to a spot on a route says what the spot is called: give it a text, or take it out"))
     conn.execute("""INSERT INTO ops.sign (node_id, first_edge, to_type, to_id, route, updated_by)
                     VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
                  (node, edge, to_type, to_id, apart, str(author)))
@@ -1250,7 +1252,7 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
     node, no = _post_parts(conn, post)
     if place is None:
         if lon is None or lat is None:
-            raise Invalid("say where the sign is to point: a place, or a position")
+            raise Invalid(tx("say where the sign is to point: a place, or a position"))
         near = conn.execute("""
             SELECT p.id::text FROM core.place p LEFT JOIN core.node n ON n.place_id = p.id AND n.status = 'active',
                  (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833) AS g) c
@@ -1261,7 +1263,7 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
     if place is not None:
         to_type, to_id, text = "place", _current(conn, "place", place), None
         if conn.execute("SELECT 1 FROM core.node WHERE id = %s AND place_id = %s", (node, to_id)).fetchone():
-            raise Invalid("that is the place the post stands at")
+            raise Invalid(tx("that is the place the post stands at"))
     else:
         text = (name or "").strip()
         # A spot on a summer route: the signs are the summer's, for now.
@@ -1276,8 +1278,8 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
             ORDER BY ST_Distance(r.geom, p.g) LIMIT 1""",
             {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "summer": seasons.SUMMER})
         if not found:
-            raise Invalid(f"a sign points to a place of yours or to a spot on a route: that is more than {PLACE_M} m "
-                          f"from every place and more than {ON_ROUTE_M} m from every route in use")
+            raise Invalid(tx("a sign points to a place of yours or to a spot on a route: that is more than {0} m from "
+                            "every place and more than {1} m from every route in use", PLACE_M, ON_ROUTE_M))
         if not text:
             return {"needs": "name", "why": "that is no place of yours, but a spot on a route: say what the sign is to say"}
         to_type, to_id = "point", str(conn.execute(
@@ -1286,12 +1288,12 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
     was = conn.execute("""SELECT taken_out FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s
                           AND to_id = %s AND route = ''""", (node, NO_STRETCH, to_type, to_id)).fetchone()
     if was and not was[0]:
-        raise Conflict("that destination has been added to the post already")
+        raise Conflict(tx("that destination has been added to the post already"))
     if to_type == "place":      # what the routes give the post already is not added to it
         hangs = [g for site in listing(conn)["sites"] for p in site["posts"] if p["node"] == node
                  for g in p["signs"] if g["to"]["id"] == to_id and not g["added"]]
         if hangs:
-            raise Conflict(f"a sign to {hangs[0]['to']['name']} hangs on that post already, by {', '.join(hangs[0]['routes'])}")
+            raise Conflict(tx("a sign to {0} hangs on that post already, by {1}", hangs[0]['to']['name'], ', '.join(hangs[0]['routes'])))
     conn.execute("""
         INSERT INTO ops.sign (node_id, first_edge, to_type, to_id, added, post_no, text, updated_by)
         VALUES (%s, %s, %s, %s, true, %s, %s, %s)
@@ -1345,12 +1347,12 @@ def take_out_order(conn, area: str, author, keys: list[str] | None = None, note:
     _bring_along(conn, author)
     rows = order_rows(conn, area, keys)
     if not rows:
-        raise Invalid("nothing to order: no sign is marked to be made. Choose the signs that are to be replaced "
-                      "and add them to the order")
+        raise Invalid(tx("nothing to order: no sign is marked to be made. Choose the signs that are to be replaced "
+                        "and add them to the order"))
     unnamed = [r for r in rows if not r["text"] or "?" in r["text"].split(" via ")[0]]
     if unnamed:
-        raise Invalid(f"{len(unnamed)} of the signs point to a place with no name. Name the place, give the sign "
-                      "a text, or take the sign off the order")
+        raise Invalid(tx("{0} of the signs point to a place with no name. Name the place, give the sign a text, or "
+                        "take the sign off the order", len(unnamed)))
     codes: dict[str, str] = {}
     for row in rows:            # a site gets its code, like BRE-SS-0001, the first time a sign of it is ordered
         if not row["site"]:
@@ -1469,10 +1471,10 @@ def _adrift_row(conn, some_id: str) -> dict:
     try:
         some_id = str(uuid.UUID(str(some_id)))
     except ValueError:
-        raise NotFound("nothing adrift is called that") from None
+        raise NotFound(tx("nothing adrift is called that")) from None
     found = [entry for entry in adrift(conn) if entry["id"] == some_id]
     if not found:
-        raise NotFound("that is not adrift: it finds what it is about, or it is forgotten already")
+        raise NotFound(tx("that is not adrift: it finds what it is about, or it is forgotten already"))
     return found[0]
 
 
@@ -1494,14 +1496,14 @@ def move(conn, some_id: str, key: str, author) -> dict:
     _bring_along(conn, author)
     entry = _adrift_row(conn, some_id)
     if entry["kind"] != "sign":
-        raise Invalid("only what was decided about a sign can be moved to another sign")
+        raise Invalid(tx("only what was decided about a sign can be moved to another sign"))
     node, edge, to_type, to_id, apart = _key_parts(key)
     listed = {sign["key"]: sign for site in listing(conn)["sites"] for post in site["posts"] for sign in post["signs"]}
     if key not in listed:
-        raise NotFound("no such sign")
+        raise NotFound(tx("no such sign"))
     if conn.execute("""SELECT 1 FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s
                        AND route = %s""", (node, edge, to_type, to_id, apart)).fetchone():
-        raise Conflict("something is decided about that sign already: change it there, and forget this")
+        raise Conflict(tx("something is decided about that sign already: change it there, and forget this"))
     conn.execute("""UPDATE ops.sign SET node_id = %s, first_edge = %s, to_type = %s, to_id = %s, route = %s,
                         added = false, updated_at = now(), updated_by = %s WHERE id = %s""",
                  (node, edge, to_type, to_id, apart, str(author), entry["id"]))
@@ -1517,7 +1519,7 @@ def orders(conn, area: str | None = None) -> list[dict]:
 def order(conn, order_id: int) -> dict:
     found = _rows(conn, "SELECT id, at, by, area, note, rows FROM ops.sign_order WHERE id = %(id)s", {"id": order_id})
     if not found:
-        raise NotFound("no such order")
+        raise NotFound(tx("no such order"))
     return found[0]
 
 

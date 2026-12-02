@@ -21,6 +21,7 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import features as known_features
 from stiflyt2.features import STATES
+from stiflyt2.say import tx
 
 # A reader looks. Operations changes what is kept about signs and work, and not the routes. An
 # editor, the route responsible, changes the routes, and may do what operations does.
@@ -311,10 +312,10 @@ def profile(conn, who) -> dict:
 def set_profile(conn, who, areas: list[str], maintainer: str | None) -> dict:
     key = _profile_key(who)
     if not key:
-        raise Refused("only one who is known here has a profile")
+        raise Refused(tx("only one who is known here has a profile"))
     areas = list(dict.fromkeys(a.lower() for a in areas))
     if any(len(a) != 3 or not a.isalpha() for a in areas):
-        raise Refused("an area is three letters")
+        raise Refused(tx("an area is three letters"))
     conn.execute("""INSERT INTO access.profile (who, areas, maintainer) VALUES (%s, %s, %s)
                     ON CONFLICT (who) DO UPDATE SET areas = EXCLUDED.areas, maintainer = EXCLUDED.maintainer, updated_at = now()""",
                  (key, areas, (maintainer or "").strip() or None))

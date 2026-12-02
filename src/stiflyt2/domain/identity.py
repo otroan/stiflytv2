@@ -20,6 +20,8 @@ import uuid
 
 from psycopg.rows import dict_row
 
+from stiflyt2.say import tx
+
 LIVE = {"route": "active", "node": "active", "edge": "active", "place": "confirmed"}
 
 
@@ -51,14 +53,14 @@ def current(conn, subject: str, subject_id: str) -> dict:
     from stiflyt2.domain.places import Invalid, NotFound  # places itself keeps names here
 
     if subject not in LIVE:
-        raise Invalid(f"ids are kept for {', '.join(LIVE)}")
+        raise Invalid(tx("ids are kept for {0}", ', '.join(LIVE)))
     try:
         subject_id = str(uuid.UUID(str(subject_id)))
     except ValueError:
-        raise NotFound(f"no such {subject}") from None
+        raise NotFound(tx("no such {0}", subject)) from None
     found = conn.execute(f"SELECT status FROM core.{subject} WHERE id = %s", (subject_id,)).fetchone()
     if not found:
-        raise NotFound(f"no such {subject}")
+        raise NotFound(tx("no such {0}", subject))
     if found[0] == LIVE[subject]:
         return {"type": subject, "id": subject_id, "state": "current", "now": [subject_id], "how": None}
     # Through everything that came instead and has itself been replaced since.

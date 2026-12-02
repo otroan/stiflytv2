@@ -49,6 +49,7 @@ from stiflyt2 import features, height, seasons
 from stiflyt2.domain import routes as owned
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.say import tx
 
 features.feature("trips", "plan trips that cover routes", "ask to be given the feature `trips`")
 
@@ -335,10 +336,10 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
     """
     cover = {e: codes for e, codes in cover.items() if e in stretches}
     if not cover:
-        raise Invalid("none of that can be walked: it is over water or ice, or not in use")
+        raise Invalid(tx("none of that can be walked: it is over water or ice, or not in use"))
     ways = _ways(stretches)
     if start is not None and start not in ways:
-        raise Invalid("no stretch that can be walked leads to where the trip is to begin")
+        raise Invalid(tx("no stretch that can be walked leads to where the trip is to begin"))
     said_where = start is not None          # then it begins there, whatever kind of place that is
 
     # 1. The pieces the stretches to cover lie in, joined along the shortest ways between them.
@@ -384,8 +385,9 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
             there = plan(stretches, places, cover, hours=hours, tent=tent)["days"][0]["from"]["place"]
         except Invalid:
             there = None
-        raise Invalid(f"no way on foot leads from {name} to {', '.join(left_out)}"
-                      + (f": begin at {there}, or leave where it begins empty" if there else ""))
+        raise Invalid(tx("no way on foot leads from {0} to {1}: begin at {2}, or leave where it begins empty",
+                         name, ", ".join(left_out), there) if there else
+                      tx("no way on foot leads from {0} to {1}", name, ", ".join(left_out)))
 
     # 2. The junctions where an odd number of walks meet, paired off: nearest first.
     def odd_ones() -> list[str]:
@@ -397,7 +399,7 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
 
     odd = odd_ones()
     if len(odd) > _MOST_ODD:
-        raise Invalid("that is too much for one trip to be worked out: ask for fewer routes at a time")
+        raise Invalid(tx("that is too much for one trip to be worked out: ask for fewer routes at a time"))
     reach = {n: _reach(ways, [n]) for n in {*odd, *([start] if start is not None else [])}}
     # Where it begins and ends is chosen with the pairing, as what leaves the least to walk twice: a junction
     # left over ("*") is paired with nothing, at no cost, and is where the walk begins or ends.
@@ -731,29 +733,30 @@ def for_routes(conn, *, routes: list[str] | None = None, area: str | None = None
     The summer's routes only: a trip is walked, and a winter route is not.
     """
     if not 3 <= hours <= 14:
-        raise Invalid("a day is between 3 and 14 hours of walking")
+        raise Invalid(tx("a day is between 3 and 14 hours of walking"))
     with conn.cursor(row_factory=dict_row) as cur:
         if routes:
             asked = [c.strip() for c in routes if c and c.strip()]
             winter = sorted(c for c in asked if seasons.of_code(c) == seasons.WINTER)
             if winter:
-                raise Invalid(f"{', '.join(winter)} {'is a winter route' if len(winter) == 1 else 'are winter routes'}: "
-                              "a trip is planned over the summer's routes")
+                raise Invalid(tx("{0} is a winter route: a trip is planned over the summer's routes", winter[0])
+                              if len(winter) == 1 else
+                              tx("{0} are winter routes: a trip is planned over the summer's routes", ", ".join(winter)))
             found = cur.execute("""SELECT id::text, code FROM core.route WHERE status = 'active' AND season = %s
                                    AND discontinued_since IS NULL AND lower(code) = ANY(%s)""",
                                 (seasons.SUMMER, [c.lower() for c in asked])).fetchall()
             lacking = sorted({c.lower() for c in asked} - {f["code"].lower() for f in found})
             if lacking:
-                raise NotFound(f"no route of yours in use is called {', '.join(lacking)}")
+                raise NotFound(tx("no route of yours in use is called {0}", ', '.join(lacking)))
         elif area:
             found = cur.execute("""SELECT id::text, code FROM core.route WHERE status = 'active' AND season = %s
                                    AND discontinued_since IS NULL
                                    AND (lower(left(code, 3)) = lower(%s) OR id = ANY(%s::uuid[]))""",
                                 (seasons.SUMMER, area, areas_of.added_to(conn, area, season=seasons.SUMMER))).fetchall()
             if not found:
-                raise NotFound(f"no route of yours in use begins with {area.lower()}")
+                raise NotFound(tx("no route of yours in use begins with {0}", area.lower()))
         else:
-            raise Invalid("say which routes, by their codes, or an area")
+            raise Invalid(tx("say which routes, by their codes, or an area"))
         legs = cur.execute("""SELECT l.edge_id::text AS edge, t.code, r.kind FROM core.route_leg l
                               JOIN core.route t ON t.id = l.route_id JOIN core.edge e ON e.id = l.edge_id
                               JOIN core.edge_revision r ON r.id = e.current_revision_id
@@ -765,7 +768,7 @@ def for_routes(conn, *, routes: list[str] | None = None, area: str | None = None
                                 WHERE p.status = 'confirmed' AND (p.id::text = %(s)s OR lower(p.name) = lower(%(s)s))
                                 ORDER BY n.id = p.primary_node_id DESC""", {"s": start.strip()}).fetchall()
             if not at:
-                raise NotFound(f"no place of yours is called {start}")
+                raise NotFound(tx("no place of yours is called {0}", start))
     stretches, places = network(conn, over_ice)
     cover: dict[str, set] = {}
     not_on_foot: dict[str, str] = {}
@@ -785,7 +788,8 @@ def for_routes(conn, *, routes: list[str] | None = None, area: str | None = None
     if start:
         begin = next((a["node"] for a in at if any(a["node"] in (s.a, s.b) for s in stretches.values())), None)
         if begin is None:
-            raise Invalid(f"no route{', path or road' if mapped else ''} that can be walked comes to {at[0]['name']}")
+            raise Invalid(tx("no route, path or road that can be walked comes to {0}", at[0]["name"]) if mapped else
+                          tx("no route that can be walked comes to {0}", at[0]["name"]))
     told = plan(stretches, places, cover, start=begin, hours=hours, tent=tent, back_to_start=back_to_start)
     told["notes"] = notes if any(d["off_route_m"] for d in told["days"]) or not mapped or any("only along" in n for n in notes) else []
     told["asked"] = sorted((f["code"] for f in found), key=_by_code)

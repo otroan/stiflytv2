@@ -29,10 +29,19 @@ from stiflyt2.domain.places import (
     current_changeset,
     suggest,
 )
+from stiflyt2.say import later, tx
 
 
 class NoWay(Invalid):
     """No stretch leads there. Unlike other refusals, another kind of way may still be found."""
+
+
+class _GoesThere(NoWay):
+    """The route passes the junction nearest to where the line was dropped: beside it, a mapped way is tried."""
+
+
+class _NothingMapped(NoWay):
+    """No mapped path or road lies near where the line was dropped."""
 
 
 NODE_M = 1      # segment ends this close are one node (the tolerance v1 arrived at)
@@ -66,9 +75,9 @@ def _route(conn, route_id: str, version: int | None = None) -> dict:
                                   description, description_back, unpublished_why, utno_id
                            FROM core.route WHERE id = %(id)s FOR UPDATE""", {"id": route_id})
     if not found or found[0]["status"] != "active":
-        raise NotFound("no such route")
+        raise NotFound(tx("no such route"))
     if version is not None and found[0]["version"] != version:
-        raise Conflict("the route has been changed since you loaded it")
+        raise Conflict(tx("the route has been changed since you loaded it"))
     return found[0]
 
 
@@ -82,7 +91,7 @@ def season_of(conn, route_id: str) -> str:
     """The season of a route of ours."""
     found = conn.execute("SELECT season FROM core.route WHERE id = %s", (route_id,)).fetchone()
     if not found:
-        raise NotFound("no such route")
+        raise NotFound(tx("no such route"))
     return found[0]
 
 
@@ -328,8 +337,8 @@ def _same_season(conn, route_id: str, edges: list[str]) -> None:
         (route_id, edges)).fetchone()
     if other:
         mine, theirs = other[0], seasons.WINTER if other[0] == seasons.SUMMER else seasons.SUMMER
-        raise Invalid(f"a {mine} route does not run over a {theirs} route's stretch: the seasons share junctions "
-                      "and places, never a stretch")
+        raise Invalid(tx("a {0} route does not run over a {1} route's stretch: the seasons share junctions "
+                         "and places, never a stretch", tx(mine), tx(theirs)))      # "summer", "winter": in the table
 
 
 def _add_legs(conn, route_id: str, edges: list[str]) -> int:
@@ -353,7 +362,7 @@ def _candidate(conn, candidate_id: str) -> dict:
                                 FROM source_index.{t.route} r WHERE r.id = %(id)s""", {"id": candidate_id})
         if found:
             return {**found[0], "season": season}
-    raise NotFound("no such route candidate")
+    raise NotFound(tx("no such route candidate"))
 
 
 def _refer(conn, route_id: str, candidate: dict) -> None:
@@ -465,16 +474,16 @@ def make(conn, candidate_id: str, author: str, code: str | None = None) -> str:
     """
     candidate = _candidate(conn, candidate_id)
     if owner_of(conn, candidate_id):
-        raise Conflict("this candidate is already part of one of your routes")
+        raise Conflict(tx("this candidate is already part of one of your routes"))
     code = (code or candidate["label"]).strip()
     if not code:
-        raise Invalid("a route needs a code")
+        raise Invalid(tx("a route needs a code"))
     unfit = seasons.code_fits(code.split("/")[0], candidate["season"])
     if unfit:
         raise Invalid(unfit)
     if conn.execute("SELECT 1 FROM core.route WHERE lower(code) = lower(%s) AND status = 'active'",
                     (code,)).fetchone():
-        raise Conflict(f"the code {code} is already used by another of your routes")
+        raise Conflict(tx("the code {0} is already used by another of your routes", code))
     route_id = str(conn.execute(
         "INSERT INTO core.route (code, code_provisional, reviewed, season) VALUES (%s, %s, %s, %s) RETURNING id",
         (code, "/" in code, False, candidate["season"])).fetchone()[0])
@@ -496,7 +505,7 @@ def review(conn, route_id: str, version: int, author: str, done: bool = True) ->
     """
     route = _route(conn, route_id, version)
     if done and not conn.execute("SELECT 1 FROM core.route_leg WHERE route_id = %s LIMIT 1", (route_id,)).fetchone():
-        raise Invalid(f"{route['code']} has no stretches: it is no route, and is withdrawn rather than done")
+        raise Invalid(tx("{0} has no stretches: it is no route, and is withdrawn rather than done", route['code']))
     conn.execute("UPDATE core.route SET reviewed = %s WHERE id = %s", (done, route_id))
     _event(conn, author, "route.reviewed" if done else "route.reopened", route_id, {})
     _touch(conn, route_id, author)
@@ -513,7 +522,7 @@ def discontinue(conn, route_id: str, version: int, author: str, why: str, since=
     route = _route(conn, route_id, version)
     why = (why or "").strip()
     if not why:
-        raise Invalid("say why the route is discontinued")
+        raise Invalid(tx("say why the route is discontinued"))
     since = conn.execute("SELECT coalesce(%s::date, current_date)", (since,)).fetchone()[0]
     conn.execute("UPDATE core.route SET discontinued_since = %s, discontinued_why = %s WHERE id = %s",
                  (since, why, route_id))
@@ -528,7 +537,7 @@ def take_up_again(conn, route_id: str, version: int, author: str) -> None:
     """The route is in use after all: it is no longer discontinued."""
     route = _route(conn, route_id, version)
     if not route["discontinued_since"]:
-        raise Conflict("the route is not discontinued")
+        raise Conflict(tx("the route is not discontinued"))
     conn.execute("UPDATE core.route SET discontinued_since = NULL, discontinued_why = NULL WHERE id = %s",
                  (route_id,))
     _event(conn, author, "route.taken_up_again", route_id,
@@ -547,9 +556,9 @@ def unpublish(conn, route_id: str, version: int, author: str, why: str) -> None:
     route = _route(conn, route_id, version)
     why = (why or "").strip()
     if not why:
-        raise Invalid("say why the route is not published")
+        raise Invalid(tx("say why the route is not published"))
     if why == route["unpublished_why"]:
-        raise Conflict("that is what is said of it already")
+        raise Conflict(tx("that is what is said of it already"))
     conn.execute("UPDATE core.route SET unpublished_why = %s WHERE id = %s", (why, route_id))
     _event(conn, author, "route.unpublished", route_id,
            {"why": why, **({"was": route["unpublished_why"]} if route["unpublished_why"] else {})})
@@ -560,7 +569,7 @@ def publish(conn, route_id: str, version: int, author: str) -> None:
     """The route is to be published after all: handed on like the others."""
     route = _route(conn, route_id, version)
     if not route["unpublished_why"]:
-        raise Conflict("the route is published already")
+        raise Conflict(tx("the route is published already"))
     conn.execute("UPDATE core.route SET unpublished_why = NULL WHERE id = %s", (route_id,))
     _event(conn, author, "route.published", route_id, {"was": route["unpublished_why"]})
     _touch(conn, route_id, author)
@@ -632,7 +641,7 @@ def _revise(conn, edge_id: str, author: str, origin: str | None = None, wkt: str
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id = %(id)s AND e.status = 'active' FOR UPDATE OF e""", {"id": edge_id})
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     was = found[0]
     now = {**{k: was[k] for k in ("kind", "marked", "signed", "maintainers")}, **facts}
     revision = conn.execute(
@@ -664,8 +673,8 @@ def as_seen(conn, edge_id: str, rev_no: int | None) -> None:
                           JOIN core.edge_revision r ON r.id = e.current_revision_id
                           WHERE e.id = %s AND e.status = 'active' FOR UPDATE OF e""", (edge_id,)).fetchone()
     if now and now[0] != rev_no:
-        raise Conflict(f"{now[1]} has changed that stretch since your map was drawn: look at it as it is now, "
-                       "and do it again if it is still wanted")
+        raise Conflict(tx("{0} has changed that stretch since your map was drawn: look at it as it is now, and do it "
+                         "again if it is still wanted", now[1]))
 
 
 def latest(conn) -> dict | None:
@@ -683,7 +692,7 @@ def set_stretch(conn, edge_id: str, author: str, **facts) -> None:
     """
     facts = {k: v for k, v in facts.items() if k in ("kind", "marked", "signed", "maintainers")}
     if facts.get("kind") is not None and facts["kind"] not in KINDS:
-        raise Invalid(f"a stretch is one of {', '.join(KINDS)}")
+        raise Invalid(tx("a stretch is one of {0}", ', '.join(KINDS)))
     if facts.get("kind") == "glacier":
         facts = {"marked": False, "signed": True, **facts}
     if facts.get("kind") == "water":
@@ -928,26 +937,25 @@ def _trace(conn, edge_id: str) -> dict:
         JOIN core.node a ON a.id = r.a_node JOIN core.node b ON b.id = r.b_node
         WHERE e.id = %(id)s AND e.status = 'active'""", {"id": edge_id})
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     edge = found[0]
     if edge["kind"] in ("water", "glacier"):
-        raise Invalid("a crossing has no mapped path to follow")
+        raise Invalid(tx("a crossing has no mapped path to follow"))
     paths = _Paths.near(conn, edge["geom"])
     if not paths.pieces:
-        raise Invalid("no mapped paths are loaded along this stretch")
+        raise Invalid(tx("no mapped paths are loaded along this stretch"))
     a, b = (edge["ax"], edge["ay"]), (edge["bx"], edge["by"])
     start, end = paths.attach(a, REACH_M), paths.attach(b, REACH_M)
     for tied in (start, end):
         if not tied["tied"]:
-            raise Invalid(f"no mapped path within {REACH_M} m of one end of this stretch "
-                          f"(the nearest is {round(tied['metres'])} m away)")
+            raise Invalid(tx("no mapped path within {0} m of one end of this stretch (the nearest is {1} m away)", REACH_M, round(tied['metres'])))
     way = paths.way(start, end)
     if not way:
-        raise Invalid("the mapped paths do not connect the two ends of this stretch")
+        raise Invalid(tx("the mapped paths do not connect the two ends of this stretch"))
     line = _line(conn, [a, *way[0], b])
     if line["planar"] > 3 * edge["planar"] + 500:
-        raise Invalid(f"the mapped way between the two ends is {round(line['planar'])} m, against "
-                      f"{round(edge['planar'])} m now, so it is probably not the same path")
+        raise Invalid(tx("the mapped way between the two ends is {0} m, against {1} m now, so it is probably not the "
+                        "same path", round(line['planar']), round(edge['planar'])))
     return {**line, "was_m": edge["length_m"], "paths": sorted(way[1])}
 
 
@@ -1033,7 +1041,7 @@ def snap(conn, edge_id: str, author: str) -> dict:
             """SELECT ST_HausdorffDistance(r.geom, ST_SetSRID(ST_GeomFromText(%s), 25833)) < 0.5
                FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
                WHERE e.id = %s""", (traced["wkt"], edge_id)).fetchone()[0]:
-        raise Conflict("this stretch already follows the mapped path")
+        raise Conflict(tx("this stretch already follows the mapped path"))
     before = _revise(conn, edge_id, author, origin="edited", wkt=traced["wkt"])
     for source, line in traced["paths"]:
         conn.execute(
@@ -1057,7 +1065,7 @@ def _stretch_ends(conn, edge_id: str) -> dict:
         JOIN core.node a ON a.id = r.a_node JOIN core.node b ON b.id = r.b_node
         WHERE e.id = %(id)s AND e.status = 'active'""", {"id": edge_id})
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     return found[0]
 
 
@@ -1071,11 +1079,11 @@ def on_track(conn, edge_id: str, author: str, track: str, *, dry_run: bool = Tru
 
     edge = _stretch_ends(conn, edge_id)
     if edge["kind"] in ("water", "glacier"):
-        raise Invalid("a crossing is not laid on a track")
+        raise Invalid(tx("a crossing is not laid on a track"))
     a, b = (edge["ax"], edge["ay"]), (edge["bx"], edge["by"])
     got = tracks.piece(conn, track, a, b, edge["planar"])
     if not got:
-        raise Invalid(f"the track does not pass both ends of this stretch, within {tracks.REACH_M} m and unbroken")
+        raise Invalid(tx("the track does not pass both ends of this stretch, within {0} m and unbroken", tracks.REACH_M))
     wkt = "LINESTRING(" + ",".join(f"{x:.2f} {y:.2f}" for x, y in got["coords"]) + ")"
     wkt, geometry, length, planar = conn.execute(
         """SELECT ST_AsText(g), ST_AsGeoJSON(ST_Transform(g, 4326), 6)::json,
@@ -1083,8 +1091,8 @@ def on_track(conn, edge_id: str, author: str, track: str, *, dry_run: bool = Tru
            FROM (SELECT ST_Simplify(ST_SetSRID(ST_GeomFromText(%s), 25833), %s) AS g) x""",
         (wkt, TRACK_SIMPLE_M)).fetchone()
     if planar > 3 * edge["planar"] + 500:
-        raise Invalid(f"the track's way between the two ends is {round(planar)} m, against {round(edge['planar'])} m "
-                      "now, so it is probably not the same way")
+        raise Invalid(tx("the track's way between the two ends is {0} m, against {1} m now, so it is probably not the "
+                        "same way", round(planar), round(edge['planar'])))
     named = conn.execute("""SELECT t.name, l.started_at FROM ops.track t
                             LEFT JOIN ops.track_line l ON l.track_id = t.id AND l.key = t.line_key WHERE t.id = %s::uuid""",
                          (track,)).fetchone()
@@ -1231,10 +1239,10 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False) -> dict:
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id = %s AND e.status = 'active'""", (edge_id,)).fetchone()
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     old, was_m, kind = [tuple(c[:2]) for c in found[0]["coordinates"]], found[1], found[2]
     if kind in ("water", "glacier", "connector") or len(old) < 2 or _Paths.along(old) < 1:
-        raise Invalid("a crossing has no mapped path to follow")
+        raise Invalid(tx("a crossing has no mapped path to follow"))
     # Laid once, the line meets the mapped lines a little differently, and a further look can take
     # a few metres more. It is laid again until nothing more changes, so that doing this twice
     # gives what doing it once gives.
@@ -1280,7 +1288,7 @@ def compare_with_mapped(conn, route_id: str, author: str, version: int | None = 
         route = (_rows(conn, "SELECT code FROM core.route WHERE id = %(id)s AND status = 'active'",
                        {"id": route_id}) or [None])[0]
         if not route:
-            raise NotFound("no such route")
+            raise NotFound(tx("no such route"))
     else:
         route = _route(conn, route_id, version)
     legs = conn.execute("""
@@ -1336,7 +1344,7 @@ def redraw(conn, edge_id: str, author: str, points: list[tuple[float, float]], *
     nothing. The stretch is shared, so the line shows on every route using it.
     """
     if len(points) > DRAWN_POINTS:
-        raise Invalid(f"a drawn line has at most {DRAWN_POINTS} points")
+        raise Invalid(tx("a drawn line has at most {0} points", DRAWN_POINTS))
     found = conn.execute(f"""
         SELECT ST_X(a.geom), ST_Y(a.geom), ST_X(b.geom), ST_Y(b.geom), ST_Length(r.geom),
                round({_LEN})::int
@@ -1344,7 +1352,7 @@ def redraw(conn, edge_id: str, author: str, points: list[tuple[float, float]], *
         JOIN core.node a ON a.id = r.a_node JOIN core.node b ON b.id = r.b_node
         WHERE e.id = %s AND e.status = 'active'""", (edge_id,)).fetchone()
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     a, b, was, was_m = found[:2], found[2:4], found[4], found[5]
     xy = conn.execute("""
         SELECT ST_X(p.g), ST_Y(p.g)
@@ -1356,7 +1364,7 @@ def redraw(conn, edge_id: str, author: str, points: list[tuple[float, float]], *
         xy.reverse()        # drawn from the other end
     reach = max(2000, 2 * was)
     if any(min(math.dist(q, a), math.dist(q, b)) > reach for q in xy):
-        raise Invalid("a point of the drawn line lies far from the stretch")
+        raise Invalid(tx("a point of the drawn line lies far from the stretch"))
     coords, used, followed = _follow(conn, a, b, xy) if follow else ([a, *xy, b], set(), 0)
     line = _line(conn, coords)
     result = {"geometry": line["geometry"], "length_m": line["length_m"], "was_m": was_m,
@@ -1421,17 +1429,17 @@ def bend(conn, edge_id: str, author: str, grab: tuple[float, float], drop: tuple
              LATERAL (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833) AS p) d
         WHERE e.id = %s AND e.status = 'active'""", (*grab, *drop, edge_id)).fetchone()
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     old, was_m, kind = [tuple(c[:2]) for c in found[0]["coordinates"]], found[1], found[2]
     grabbed, to = found[3:5], found[5:7]
     at = _locate(old, grabbed)
     on_line = _between(old, at, at)[0]
     pull = math.dist(on_line, to)
     if math.dist(grabbed, on_line) > max(100, 4 * corner_m):
-        raise Invalid("the stretch was not grabbed on its line")
+        raise Invalid(tx("the stretch was not grabbed on its line"))
     if kind in FREE:
         if pull > FREE_PULL_M:
-            raise Invalid(f"that is {pull / 1000:.0f} km away: a line is pulled at most {FREE_PULL_M // 1000} km at a time")
+            raise Invalid(tx("that is {0} km away: a line is pulled at most {1} km at a time", format(pull / 1000, '.0f'), FREE_PULL_M // 1000))
         line = _line(conn, _stretched(old, at, to, corner_m))
         result = {"geometry": line["geometry"], "length_m": line["length_m"], "was_m": was_m,
                   "pulled_m": round(pull, 1), "followed": False, "corners": len(old)}
@@ -1442,7 +1450,7 @@ def bend(conn, edge_id: str, author: str, grab: tuple[float, float], drop: tuple
                {"from_m": was_m, "to_m": line["length_m"], "pulled_m": round(pull, 1), "followed": False}, subject="edge")
         return result
     if pull > PULL_M:
-        raise Invalid(f"that is {pull:.0f} m away: a line is pulled at most {PULL_M} m at a time")
+        raise Invalid(tx("that is {0} m away: a line is pulled at most {1} m at a time", format(pull, '.0f'), PULL_M))
     reach = max(3 * pull, 50)
     head = _between(old, 0, max(0.0, at - reach))
     tail = _between(old, min(_Paths.along(old), at + reach), _Paths.along(old))
@@ -1479,9 +1487,9 @@ def restore(conn, edge_id: str, rev_no: int, author: str) -> None:
         JOIN core.node a ON a.id = r.a_node JOIN core.node b ON b.id = r.b_node
         WHERE e.id = %s AND e.status = 'active'""", (rev_no, edge_id)).fetchone()
     if not old:
-        raise NotFound("no such earlier line")
+        raise NotFound(tx("no such earlier line"))
     if not old[4]:
-        raise Conflict("the ends of the stretch have moved since, so the earlier line no longer fits")
+        raise Conflict(tx("the ends of the stretch have moved since, so the earlier line no longer fits"))
     _revise(conn, edge_id, author, origin="edited", wkt=old[0], kind=old[1], marked=old[2],
             signed=old[3])
     _event(conn, author, "edge.restored", edge_id, {"to_revision": rev_no}, subject="edge")
@@ -1498,13 +1506,13 @@ def merge_node(conn, node_id: str, into_id: str, author: str) -> dict:
         FROM core.node n WHERE n.id = ANY(%s::uuid[]) AND n.status = 'active' FOR UPDATE""",
         ([node_id, into_id],))}
     if node_id == into_id or len(found) != 2:
-        raise NotFound("no such pair of junctions")
+        raise NotFound(tx("no such pair of junctions"))
     if found[node_id][0] and found[node_id][0] != found[into_id][0]:
-        raise Invalid("that is an arrival point of a place: take it out of the place first")
+        raise Invalid(tx("that is an arrival point of a place: take it out of the place first"))
     apart, to = conn.execute("""SELECT ST_Distance(a.geom, b.geom), b.geom FROM core.node a, core.node b
                                 WHERE a.id = %s AND b.id = %s""", (node_id, into_id)).fetchone()
     if apart > MOVE_M:
-        raise Invalid(f"they are {apart:.0f} m apart: junctions are joined over at most {MOVE_M} m")
+        raise Invalid(tx("they are {0} m apart: junctions are joined over at most {1} m", format(apart, '.0f'), MOVE_M))
     meeting = conn.execute("""
         SELECT e.id::text, r.a_node::text, r.b_node::text, ST_AsText(
                    CASE WHEN r.b_node = %(n)s THEN ST_SetPoint(x.g, -1, %(to)s::geometry) ELSE x.g END)
@@ -1560,7 +1568,7 @@ def move_node(conn, node_id: str, author: str, lon: float, lat: float,
         WHERE n.id = %(id)s AND n.status = 'active' {"" if dry_run else "FOR UPDATE OF n"}""",
         {"lon": lon, "lat": lat, "id": node_id, "snap": reach}).fetchone()
     if not found:
-        raise NotFound("no such junction")
+        raise NotFound(tx("no such junction"))
     moved, to, snapped, clicked, was_lon, was_lat = found
     # Dropped on another junction in use: the two become one.
     other = conn.execute("""
@@ -1592,7 +1600,7 @@ def move_node(conn, node_id: str, author: str, lon: float, lat: float,
             return {"outcome": "join", "place": other[1], "drops": between}
         return {**merge_node(conn, node_id, other[0], author), "outcome": "join", "place": other[1]}
     if moved > MOVE_M:
-        raise Invalid(f"that is {moved:.0f} m away: a junction is moved at most {MOVE_M} m at a time")
+        raise Invalid(tx("that is {0} m away: a junction is moved at most {1} m at a time", format(moved, '.0f'), MOVE_M))
     if dry_run:
         return {"outcome": "snap" if snapped else "move"}
     meeting = conn.execute("""
@@ -1623,20 +1631,20 @@ def add_stretch(conn, route_id: str, version: int, author: str, *, edge_id: str 
     if segment_id:
         made = _segment_edges(conn, author, "t.id = %(id)s", segment_id, season=season_of(conn, route_id))
         if not made:
-            raise NotFound("no such segment")
+            raise NotFound(tx("no such segment"))
         edge_id = made[0]
     ends = conn.execute("""
         SELECT r.a_node::text, r.b_node::text, round(ST_Length(r.geom))::int
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id = %s AND e.status = 'active'""", (edge_id,)).fetchone()
     if not ends:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     if conn.execute("SELECT 1 FROM core.route_leg WHERE route_id = %s AND edge_id = %s",
                     (route_id, edge_id)).fetchone():
-        raise Conflict("that stretch is already part of this route")
+        raise Conflict(tx("that stretch is already part of this route"))
     on_route = _graph(conn, route_id)["at"]
     if on_route and not {ends[0], ends[1]} & set(on_route):
-        raise Invalid("that stretch does not touch this route")
+        raise Invalid(tx("that stretch does not touch this route"))
     _add_legs(conn, route_id, [edge_id])
     _event(conn, author, "route.stretch_added", route_id, {"edge_id": edge_id, "metres": ends[2]})
     _touch(conn, route_id, author)
@@ -1659,7 +1667,7 @@ def split(conn, edge_id: str, author: str, lon: float, lat: float) -> str:
              LATERAL (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833) AS g) p
         WHERE e.id = %s AND e.status = 'active' FOR UPDATE OF e""", (lon, lat, edge_id)).fetchone()
     if not found:
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     a, b, kind, origin, marked, signed, maintainers, metres, at, geom, season = found
     if at * metres < SPLIT_END_M or a == b:
         return a
@@ -1731,7 +1739,7 @@ class _Net:
         t = seasons.CANDIDATES[self.season]
         straight = sum(math.dist(a, b) for a, b in itertools.pairwise(xy))
         if straight > 150_000:
-            raise Invalid("the points lie too far apart to find a way between them in one go")
+            raise Invalid(tx("the points lie too far apart to find a way between them in one go"))
         self.around = "SRID=25833;LINESTRING(" + ",".join(
             f"{x:.1f} {y:.1f}" for x, y in (xy if len(xy) > 1 else [xy[0], xy[0]])) + ")"
         self.margin = max(1500.0, 0.5 * straight)
@@ -1750,7 +1758,7 @@ class _Net:
             for edge in _segment_edges(conn, author, "t.id = %(id)s", segment, season=self.season):
                 self.fresh[edge] = segment
 
-    def stop(self, x: float, y: float, reach: float, what: str = "that point", far: float | None = None) -> str:
+    def stop(self, x: float, y: float, reach: float, what: str = later("that point"), far: float | None = None) -> str:
         """The junction a point means: one within reach, else the spot on the nearest stretch, divided there.
 
         How far off a stretch may lie and still be meant: 300 m for a point given by its position (a hut
@@ -1772,7 +1780,7 @@ class _Net:
             WHERE {_WALKED} AND ST_DWithin(r.geom, p.g, %(far)s)
             ORDER BY r.geom <-> p.g LIMIT 1""", here).fetchone()
         if not line:
-            raise NoWay(f"no stretch within {far:.0f} m of {what}")
+            raise NoWay(tx("no stretch within {0} m of {1}", format(far, ".0f"), tx(what)))
         if line[1] > reach:
             # The point was not put on a stretch. Where a mapped path or road lies clearly nearer
             # it than any stretch does, that is what was pointed at.
@@ -1781,7 +1789,7 @@ class _Net:
                      {mapped_lines(self.conn)} m WHERE ST_DWithin(m.geom, p.g, %(near)s)""",
                 {**here, "near": min(line[1], MAPPED_REACH_M)}).fetchone()[0]
             if mapped is not None and mapped < line[1] - 20:
-                raise NoWay(f"a mapped path or road lies nearer {what} than any stretch")
+                raise NoWay(tx("a mapped path or road lies nearer {0} than any stretch", tx(what)))
         lon, lat = self.conn.execute(
             "SELECT ST_X(g), ST_Y(g) FROM ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 4326) g",
             (x, y)).fetchone()
@@ -1826,7 +1834,7 @@ class _Net:
                     best[there] = cost + metres
                     came[there] = (here, edge)
                     heapq.heappush(queue, (cost + metres, there))
-        raise NoWay("no way over your stretches and Turrutebasen's joins those points")
+        raise NoWay(tx("no way over your stretches and Turrutebasen's joins those points"))
 
     def told(self, edges: list[str], stops: list[str]) -> dict:
         """A way as it is reported: its line, its length, and what of it is new."""
@@ -1876,7 +1884,7 @@ def _way(conn, author: str, points: list[tuple[float, float]], reach_m: float | 
     500 m of each other where the mapped way between them goes far round.
     """
     if not 2 <= len(points) <= 50:
-        raise Invalid("a route is laid out between at least two points")
+        raise Invalid(tx("a route is laid out between at least two points"))
     reach = min(reach_m or WAY_NODE_M, 500)
     xy = _to_xy(conn, points)
     net = _Net(conn, author, xy, only, season=season)
@@ -1911,7 +1919,7 @@ def _way(conn, author: str, points: list[tuple[float, float]], reach_m: float | 
                 at = None
                 free.add(i)
         if at and stops and stops[-1] == at:
-            raise Invalid(f"points {i} and {i + 1} mean the same junction")
+            raise Invalid(tx("points {0} and {1} mean the same junction", i, i + 1))
         stops.append(at)
     net.load()
     steps: list[str] = []
@@ -1929,8 +1937,8 @@ def _way(conn, author: str, points: list[tuple[float, float]], reach_m: float | 
             line = _line(conn, [a, *xy[i + 1:j], b])
             longest = max(math.dist(p, q) for p, q in itertools.pairwise([a, *xy[i + 1:j], b]))
             if longest > STRAIGHT_M:
-                raise Invalid(f"nothing is mapped between points {i + 1} and {j + 1}, and they lie "
-                              f"{longest / 1000:.0f} km apart: put points between them, {STRAIGHT_M // 1000} km apart at most")
+                raise Invalid(tx("nothing is mapped between points {0} and {1}, and they lie {2} km apart: put points between "
+                                "them, {3} km apart at most", i + 1, j + 1, format(longest / 1000, '.0f'), STRAIGHT_M // 1000))
             steps.append(_new_edge(conn, author, "ST_SetSRID(ST_GeomFromText(%(wkt)s), 25833)", {"wkt": line["wkt"]},
                                    start, end, "off_trail", "drawn", None, None, season=season))
             straight += line["planar"]
@@ -1953,11 +1961,11 @@ def _way(conn, author: str, points: list[tuple[float, float]], reach_m: float | 
             steps += _draw_along(conn, author, found, start, a, end, b, season=season)
             along += metres
         elif found and gap > HOP_M:
-            raise Invalid(f"the mapped way between points {i + 1} and {j + 1} is {metres / 1000:.1f} km for "
-                          f"{gap / 1000:.1f} km as the crow flies: put a point between them on the way it is to take")
+            raise Invalid(tx("the mapped way between points {0} and {1} is {2} km for {3} km as the crow flies: put a "
+                            "point between them on the way it is to take", i + 1, j + 1, format(metres / 1000, '.1f'), format(gap / 1000, '.1f')))
         elif gap > STRAIGHT_M:
-            raise Invalid(f"nothing joins points {i + 1} and {j + 1}, and they lie {gap / 1000:.0f} km apart: "
-                          f"put points between them, {STRAIGHT_M // 1000} km apart at most")
+            raise Invalid(tx("nothing joins points {0} and {1}, and they lie {2} km apart: put points between them, {3} "
+                            "km apart at most", i + 1, j + 1, format(gap / 1000, '.0f'), STRAIGHT_M // 1000))
         else:
             line = _line(conn, [a, b])
             steps.append(_new_edge(conn, author, "ST_SetSRID(ST_GeomFromText(%(wkt)s), 25833)", {"wkt": line["wkt"]},
@@ -1965,7 +1973,7 @@ def _way(conn, author: str, points: list[tuple[float, float]], reach_m: float | 
             straight += line["planar"]
         i = j
     if len(set(steps)) != len(steps):
-        raise Invalid("that way would walk the same stretch twice: a route is one line")
+        raise Invalid(tx("that way would walk the same stretch twice: a route is one line"))
     return {**net.told(steps, [s for s in stops if s]), "mapped_m": round(along), "straight_m": round(straight)}
 
 
@@ -1990,21 +1998,21 @@ def lay_out(conn, author: str, points: list[tuple[float, float]], code: str,
     the one its code says (a v after the number: a winter route), and must be the one asked for."""
     code = (code or "").strip()
     if not code:
-        raise Invalid("a route needs a code")
+        raise Invalid(tx("a route needs a code"))
     season = seasons.known(season) if season else seasons.of_code(code)
     unfit = seasons.code_fits(code, season)
     if unfit:
         raise Invalid(unfit)
     if conn.execute("SELECT 1 FROM core.route WHERE lower(code) = lower(%s) AND status = 'active'",
                     (code,)).fetchone():
-        raise Conflict(f"the code {code} is already used by another of your routes")
+        raise Conflict(tx("the code {0} is already used by another of your routes", code))
     way = _lay(conn, author, points, reach_m, season=season)
     route_id = str(conn.execute(
         "INSERT INTO core.route (code, code_provisional, reviewed, name, season) VALUES (%s, %s, false, %s, %s) "
         "RETURNING id", (code, "/" in code, (name or "").strip() or None, season)).fetchone()[0])
     _add_legs(conn, route_id, way["edges"])
     if _graph(conn, route_id)["shape"] != "line":
-        raise Invalid("that way does not come out as one line")
+        raise Invalid(tx("that way does not come out as one line"))
     _event(conn, author, "route.made", route_id,
            {"code": code, "legs": way["stretches"], "laid_out_between": [
                s["place"] or [round(s["lon"], 5), round(s["lat"], 5)] for s in way["stops"]]})
@@ -2028,24 +2036,24 @@ def lay_out_again(conn, route_id: str, version: int, author: str,
             conn.execute("UPDATE core.route_leg SET maintainers = %s WHERE route_id = %s AND edge_id = %s",
                          (said[edge], route_id, edge))
     if _graph(conn, route_id)["shape"] != "line":
-        raise Invalid("that way does not come out as one line")
+        raise Invalid(tx("that way does not come out as one line"))
     _event(conn, author, "route.laid_out_again", route_id,
            {"from_legs": len(said), "to_legs": len(way["edges"]),
             "kept": len(set(said) & set(way["edges"])), "metres": way["length_m"]})
     _touch(conn, route_id, author)
 
 
-ROUND_TRIP = ("the route is a round trip, with no ends to lay it between: take a stretch out of it to open it, "
-              "change it, and drop its end on its start again to close it")
+ROUND_TRIP = later("the route is a round trip, with no ends to lay it between: take a stretch out of it to open it, "
+                   "change it, and drop its end on its start again to close it")
 
 
 def _in_order(conn, route_id: str) -> tuple[list[str], list[str]]:
     """A route that is one line, as its junctions in walking order and the stretches between them."""
     graph = _graph(conn, route_id)
     if graph["shape"] == "loop":
-        raise Invalid(ROUND_TRIP)
+        raise Invalid(tx(ROUND_TRIP))
     if graph["shape"] != "line":
-        raise Invalid("the route must be one line with two ends for this: mend its shape first")
+        raise Invalid(tx("the route must be one line with two ends for this: mend its shape first"))
     legs = _rows(conn, """
         SELECT l.edge_id::text AS edge, r.a_node::text AS a, r.b_node::text AS b
         FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
@@ -2077,17 +2085,17 @@ def _piece_of(conn, route_id: str, end_node: str) -> tuple[list[str], list[str],
     if graph["shape"] == "line":
         nodes, edges = _in_order(conn, route_id)
         if end_node not in (nodes[0], nodes[-1]):
-            raise Invalid("that is not an end of the route")
+            raise Invalid(tx("that is not an end of the route"))
         return (nodes, edges, [], 1) if nodes[-1] == end_node else (nodes[::-1], edges[::-1], [], 1)
     if graph["shape"] == "loop":
-        raise Invalid(ROUND_TRIP)
+        raise Invalid(tx(ROUND_TRIP))
     if graph["shape"] != "pieces":
-        raise Invalid("the route must be one line with two ends for this: mend its shape first")
+        raise Invalid(tx("the route must be one line with two ends for this: mend its shape first"))
     piece = next((p for p in graph["pieces"] if end_node in p["ends"]), None)
     if not piece:
-        raise Invalid("that is not an end of the route")
+        raise Invalid(tx("that is not an end of the route"))
     if len(piece["ends"]) != 2:
-        raise Invalid("that piece of the route has a fork: take the extra end out first")
+        raise Invalid(tx("that piece of the route has a fork: take the extra end out first"))
     mine = {edge for edge, _ in piece["order"]}
     legs = [g for g in _rows(conn, """
         SELECT l.edge_id::text AS edge, r.a_node::text AS a, r.b_node::text AS b
@@ -2119,9 +2127,9 @@ def _relay(conn, route_id: str, edges: list[str], pieces: int = 1, round_trip: b
     where that is what was asked for, as a round trip: one line that ends where it starts.
     """
     if len(set(edges)) != len(edges):
-        raise Invalid("that would walk the same stretch twice: a route is one line")
+        raise Invalid(tx("that would walk the same stretch twice: a route is one line"))
     if not edges:
-        raise Invalid("that would leave the route with no stretches")
+        raise Invalid(tx("that would leave the route with no stretches"))
     said = dict(conn.execute("DELETE FROM core.route_leg WHERE route_id = %s "
                              "RETURNING edge_id::text, maintainers", (route_id,)).fetchall())
     _add_legs(conn, route_id, edges)
@@ -2133,7 +2141,7 @@ def _relay(conn, route_id: str, edges: list[str], pieces: int = 1, round_trip: b
     if round_trip and graph["shape"] == "loop":
         return
     if graph["shape"] != "line" and not (graph["shape"] == "pieces" and len(graph["pieces"]) <= pieces):
-        raise Invalid("the route would not come out as one line")
+        raise Invalid(tx("the route would not come out as one line"))
 
 
 MAPPED_REACH_M = 150     # where an end is dropped, a mapped path or road this near is what is meant
@@ -2205,7 +2213,7 @@ def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, t
     a = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM core.node WHERE id = %s", (end_node,)).fetchone()
     straight = math.dist(a, to)
     if straight > 30_000:
-        raise Invalid("that is more than 30 km away: carry the route on in steps")
+        raise Invalid(tx("that is more than 30 km away: carry the route on in steps"))
     paths = _Paths.near(conn, f"SRID=25833;LINESTRING({a[0]:.1f} {a[1]:.1f},{to[0]:.1f} {to[1]:.1f})",
                         margin=max(400.0, 0.75 * straight))
     start, end = paths.attach(a, REACH_M), paths.attach(to, mapped_reach)
@@ -2213,19 +2221,16 @@ def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, t
     metres = sum(_Paths.along(part) for part, _ in found) if found else 0.0
     hop = not found or metres > 4 * straight + 500
     if hop and straight > HOP_M:
-        further = f": that is further than the {HOP_M} m a route goes straight where nothing leads"
+        further = tx(": that is further than the {0} m a route goes straight where nothing leads", HOP_M)
         if not start["tied"]:
-            raise NoWay(f"no stretch leads there, and no mapped path or road lies within {REACH_M} m of that end "
-                        f"of the route{further}")
+            raise NoWay(tx("no stretch leads there, and no mapped path or road lies within {0} m of that end of the "
+                          "route{1}", REACH_M, further))
         if not end["tied"]:
-            raise NoWay(f"no stretch leads there, and no mapped path or road lies within {mapped_reach:.0f} m "
-                        f"of where the end was dropped{further}. Over open ground or ice, lay the route out "
-                        f"between points instead")
+            raise NoWay(tx("no stretch leads there, and no mapped path or road lies within {0} m of where the end was "
+                          "dropped{1}. Over open ground or ice, lay the route out between points instead", format(mapped_reach, '.0f'), further))
         if not found:
-            raise NoWay("neither your stretches nor the mapped paths and roads join that end to where it was "
-                        f"dropped{further}")
-        raise Invalid(f"the mapped way there is {metres / 1000:.1f} km for {straight / 1000:.1f} km as the crow flies: "
-                      f"carry the route on in steps")
+            raise NoWay(tx("neither your stretches nor the mapped paths and roads join that end to where it was dropped{0}", further))
+        raise Invalid(tx("the mapped way there is {0} km for {1} km as the crow flies: carry the route on in steps", format(metres / 1000, '.1f'), format(straight / 1000, '.1f')))
     # Where it ends: an arrival point or a junction of yours at the spot, else the mapped line there.
     at = conn.execute("""
         SELECT n.id::text, ST_X(n.geom), ST_Y(n.geom) FROM core.node n, (SELECT ST_SetSRID(ST_MakePoint(%(x)s, %(y)s), 25833) AS g) p
@@ -2243,7 +2248,7 @@ def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, t
     if hop:
         line = _line(conn, [tuple(a), tip])
         if last == end_node or line["planar"] < NODE_M:
-            raise Invalid("the route already ends there")
+            raise Invalid(tx("the route already ends there"))
         made = [_new_edge(conn, author, "ST_SetSRID(ST_GeomFromText(%(wkt)s), 25833)", {"wkt": line["wkt"]},
                           end_node, last, "off_trail", "drawn", None, None, season=net.season)]
         _relay(conn, route_id, edges + made + rest, pieces, round_trip)
@@ -2260,13 +2265,13 @@ def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, t
                  (SELECT ST_GeomFromText(%s, 25833) AS g) w
             WHERE e.id = ANY(%s::uuid[]) GROUP BY w.g""", (BESIDE_M, way["wkt"], edges)).fetchone()
         if beside and (beside[0] or 0) > 0.5:
-            raise Invalid("the shortest mapped way back to where the route starts is the way it came: carry it on "
-                          "a bit at a time, the way round it is to go, and drop its end on its start last")
+            raise Invalid(tx("the shortest mapped way back to where the route starts is the way it came: carry it on a "
+                            "bit at a time, the way round it is to go, and drop its end on its start last"))
     made = _draw_along(conn, author, found, end_node, tuple(a), last, (at[1], at[2]) if at else None,
                        season=net.season)
     here = last
     if not made:
-        raise Invalid("the route already ends there")
+        raise Invalid(tx("the route already ends there"))
     _relay(conn, route_id, edges + made + rest, pieces, round_trip)
     told = net.told(edges + made + rest, [nodes[0], here])
     told.update(cut_m=0, added=len(made), dropped=0, segments=[], mapped_m=round(metres), round_trip=round_trip,
@@ -2295,7 +2300,7 @@ def _end(conn, route_id: str, author: str, end_node: str, lon: float, lat: float
 
 def _end_over_stretches(conn, net: _Net, route_id: str, end_node: str, x: float, y: float, reach: float,
                         far: float | None = None) -> dict:
-    to = net.stop(x, y, reach, "where the end was dropped", far)
+    to = net.stop(x, y, reach, later("where the end was dropped"), far)
     # Again: finding the spot may have divided a stretch. Walked from the end that stays; of a
     # route in pieces, the piece that has this end, with the other pieces left as they are.
     nodes, edges, rest, pieces = _piece_of(conn, route_id, end_node)
@@ -2309,8 +2314,8 @@ def _end_over_stretches(conn, net: _Net, route_id: str, end_node: str, x: float,
                       SELECT 1 FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
                       WHERE e.status = 'active' AND e.season = %(season)s AND n.id IN (r.a_node, r.b_node)))""",
                 {"end": end_node, "x": x, "y": y, "near": ALREADY_M, "season": net.season}).fetchone():
-            raise NoWay("no stretch leads to the mark the end was dropped on")
-        raise Invalid("the route already ends there")
+            raise NoWay(tx("no stretch leads to the mark the end was dropped on"))
+        raise Invalid(tx("the route already ends there"))
     net.load()
     round_trip = to == nodes[0] and pieces == 1
     if round_trip:                                   # dropped on its own start: carried on to there another way
@@ -2423,7 +2428,7 @@ def _to_places(conn, route_id: str, author: str) -> list[str]:
 
 JOINS_M = 30       # a mapped way this near the route has come back to it, where the way round is a wide one
 ALREADY_M = 5      # a spot this near the route is on it
-_GOES_THERE = "the route already goes there"
+_GOES_THERE = later("the route already goes there")
 
 
 def _via_mapped(conn, net: _Net, route_id: str, author: str, to: tuple,
@@ -2450,11 +2455,11 @@ def _via_mapped(conn, net: _Net, route_id: str, author: str, to: tuple,
     paths = _Paths.near(conn, f"SRID=25833;POINT({to[0]:.1f} {to[1]:.1f})", margin=max(600.0, 2.5 * far + 500))
     spot = paths.attach(to, mapped_reach)
     if not spot["tied"]:
-        raise NoWay(f"no stretch leads there, and no mapped path or road lies within {mapped_reach:.0f} m "
-                    f"of where the line was dropped")
+        raise _NothingMapped(tx("no stretch leads there, and no mapped path or road lies within {0} m "
+                                "of where the line was dropped", format(mapped_reach, ".0f")))
     off = math.dist(_between(own, _locate(own, spot["foot"]), _locate(own, spot["foot"]))[0], spot["foot"])
     if off <= ALREADY_M:
-        raise Invalid("the route already goes there")
+        raise Invalid(tx("the route already goes there"))
     joins = min(JOINS_M, max(ALREADY_M, 0.5 * off))
     wkt = "LINESTRING(" + ",".join(f"{x:.2f} {y:.2f}" for x, y in own) + ")"
     # Where the mapped lines come to the route: looked for every 25 m along it, around the spot.
@@ -2495,12 +2500,12 @@ def _via_mapped(conn, net: _Net, route_id: str, author: str, to: tuple,
         kept.append((upto, ref))
         arms.append({"parts": kept, "meets": meets, "at": _locate(own, meets)})
     if len(arms) < 2:
-        raise NoWay("the mapped path or road there leads to the route in one direction only, or not at all: "
-                    "it is no other way for the route to go")
+        raise NoWay(tx("the mapped path or road there leads to the route in one direction only, or not at all: it "
+                      "is no other way for the route to go"))
     arms.sort(key=lambda arm: arm["at"])
     if arms[1]["at"] - arms[0]["at"] < 2 * joins:
-        raise Invalid("the mapped paths and roads lead from there to the route at one spot only: "
-                      "that would be there and back, not another way")
+        raise Invalid(tx("the mapped paths and roads lead from there to the route at one spot only: that would be "
+                        "there and back, not another way"))
     # A junction where the way leaves the route and one where it comes back, dividing the stretches there.
     forks = []
     for arm in arms:
@@ -2514,7 +2519,7 @@ def _via_mapped(conn, net: _Net, route_id: str, author: str, to: tuple,
         forks.append(split(conn, on, author, lon, lat))
     nodes, edges = _in_order(conn, route_id)
     if nodes.index(forks[0]) >= nodes.index(forks[1]):
-        raise Invalid("the mapped way there meets the route in the wrong order: carry it on in steps instead")
+        raise Invalid(tx("the mapped way there meets the route in the wrong order: carry it on in steps instead"))
     middle = _node_at(conn, f"SRID=25833;POINT({spot['foot'][0]:.2f} {spot['foot'][1]:.2f})")
     xy = dict(conn.execute("SELECT id::text, ARRAY[ST_X(geom), ST_Y(geom)] FROM core.node WHERE id = ANY(%s::uuid[])",
                            (forks,)).fetchall())
@@ -2522,7 +2527,7 @@ def _via_mapped(conn, net: _Net, route_id: str, author: str, to: tuple,
     there = _draw_along(conn, author, out, forks[0], tuple(xy[forks[0]]), middle, None, season=net.season)
     back = _draw_along(conn, author, arms[1]["parts"], middle, None, forks[1], tuple(xy[forks[1]]), season=net.season)
     if not there or not back:
-        raise Invalid("the route already goes there")
+        raise Invalid(tx("the route already goes there"))
     head, tail = edges[:nodes.index(forks[0])], edges[nodes.index(forks[1]):]
     _relay(conn, route_id, head + there + back + tail)
     told = net.told(head + there + back + tail, [nodes[0], middle, nodes[-1]])
@@ -2536,7 +2541,7 @@ def _via(conn, route_id: str, author: str, edge_id: str, lon: float, lat: float,
          reach_m: float | None, only: list[str] | None) -> dict:
     nodes, edges = _in_order(conn, route_id)
     if edge_id not in edges:
-        raise Invalid("that stretch is not part of the route")
+        raise Invalid(tx("that stretch is not part of the route"))
     i = edges.index(edge_id)
     before, after = nodes[i], nodes[i + 1]
     (x, y), = _to_xy(conn, [(lon, lat)])
@@ -2552,14 +2557,14 @@ def _via(conn, route_id: str, author: str, edge_id: str, lon: float, lat: float,
         try:
             return _via_mapped(conn, net, route_id, author, (x, y), reach if pointed else MAPPED_REACH_M)
         except NoWay as second:
-            if str(first) == _GOES_THERE and "no mapped path or road lies within" in str(second):
-                raise Invalid(_GOES_THERE) from None
+            if isinstance(first, _GoesThere) and isinstance(second, _NothingMapped):
+                raise Invalid(tx(_GOES_THERE)) from None
             raise
 
 
 def _via_over_stretches(conn, net: _Net, route_id: str, before: str, after: str, x: float, y: float,
                         reach: float, far: float | None = None) -> dict:
-    to = net.stop(x, y, reach, "where the line was dropped", far)
+    to = net.stop(x, y, reach, later("where the line was dropped"), far)
     nodes, edges = _in_order(conn, route_id)        # again: finding the spot may have divided a stretch
     if to in nodes:
         # The nearest junction is one the route passes already. Let go right on it, there is nothing to do.
@@ -2567,8 +2572,8 @@ def _via_over_stretches(conn, net: _Net, route_id: str, before: str, after: str,
         off = conn.execute("SELECT ST_Distance(geom, ST_SetSRID(ST_MakePoint(%s, %s), 25833)) FROM core.node "
                            "WHERE id = %s", (x, y, to)).fetchone()[0]
         if off > ALREADY_M:
-            raise NoWay(_GOES_THERE)
-        raise Invalid(_GOES_THERE)
+            raise _GoesThere(tx(_GOES_THERE))
+        raise Invalid(tx(_GOES_THERE))
     head, tail = edges[:nodes.index(before)], edges[nodes.index(after):]
     net.load()
     there = net.shortest(before, {to}, frozenset(head + tail))[0]
@@ -2615,8 +2620,7 @@ def absorb(conn, route_id: str, other_id: str, author: str) -> None:
     """
     this, other = _route(conn, route_id), _route(conn, other_id)
     if season_of(conn, route_id) != season_of(conn, other_id):
-        raise Invalid(f"{this['code']} and {other['code']} are of different seasons: a summer route and a winter "
-                      "route are never one route")
+        raise Invalid(tx("{0} and {1} are of different seasons: a summer route and a winter route are never one route", this['code'], other['code']))
     legs = conn.execute("SELECT edge_id::text, maintainers FROM core.route_leg WHERE route_id = %s ORDER BY seq",
                         (other_id,)).fetchall()
     have = {str(e) for (e,) in conn.execute("SELECT edge_id FROM core.route_leg WHERE route_id = %s",
@@ -2652,13 +2656,13 @@ def add_piece(conn, route_id: str, version: int, candidate_id: str, author: str)
     candidate = _candidate(conn, candidate_id)
     owner = owner_of(conn, candidate_id)
     if owner and str(owner) == route_id:
-        raise Conflict("this candidate is already part of the route")
+        raise Conflict(tx("this candidate is already part of the route"))
     if owner:
         absorb(conn, route_id, str(owner), author)
         return
     if candidate["season"] != season_of(conn, route_id):
-        raise Invalid(f"{candidate['label']} is a {candidate['season']} route's candidate: a route takes pieces of "
-                      "its own season only")
+        raise Invalid(tx("{0} is a {1} route's candidate: a route takes pieces of its own season only",
+                         candidate["label"], tx(candidate["season"])))
     _refer(conn, route_id, candidate)
     legs = _add_legs(conn, route_id, _edges_of(conn, candidate, author))
     _event(conn, author, "route.piece_added", route_id,
@@ -2676,10 +2680,10 @@ def add_crossing(conn, route_id: str, version: int, from_node: str, to_node: str
     """
     _route(conn, route_id, version)
     if kind not in CROSSINGS:
-        raise Invalid(f"a crossing is one of {', '.join(CROSSINGS)}")
+        raise Invalid(tx("a crossing is one of {0}", ', '.join(CROSSINGS)))
     on_route = _graph(conn, route_id)["at"]
     if from_node == to_node or from_node not in on_route or to_node not in on_route:
-        raise Invalid("a crossing joins two different points of the route")
+        raise Invalid(tx("a crossing joins two different points of the route"))
     metres = round(math.dist(on_route[from_node], on_route[to_node]))
     # A crossing of that kind between the same two junctions, which another route uses: the ice is crossed
     # once, by both. A second one would lie on top of the first, and the two would be signed apart.
@@ -2725,12 +2729,13 @@ def take_away(conn, edge_id: str, author: str) -> None:
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id::text = %s FOR UPDATE OF e""", (edge_id,)).fetchone()
     if not found or found[0] != "active":
-        raise NotFound("no such stretch")
+        raise NotFound(tx("no such stretch"))
     _, metres, kind, used_by, theirs = found
     if used_by:
-        raise Conflict(f"{used_by} {'run' if ', ' in used_by else 'runs'} along that stretch: take it out of the route first")
+        raise Conflict(tx("{0} run along that stretch: take it out of the route first", used_by) if ", " in used_by else
+                       tx("{0} runs along that stretch: take it out of the route first", used_by))
     if theirs:
-        raise Invalid("that stretch came from Turrutebasen: it is not taken away here")
+        raise Invalid(tx("that stretch came from Turrutebasen: it is not taken away here"))
     conn.execute("UPDATE core.edge SET status = 'retired', version = version + 1 WHERE id = %s", (edge_id,))
     _event(conn, author, "edge.taken_away", edge_id, {"kind": kind, "metres": metres}, subject="edge")
 
@@ -2742,11 +2747,11 @@ def remove_leg(conn, route_id: str, version: int, edge_id: str, author: str) -> 
     """
     route = _route(conn, route_id, version)
     if conn.execute("SELECT count(*) FROM core.route_leg WHERE route_id = %s", (route_id,)).fetchone()[0] == 1:
-        raise Invalid(f"that is the only stretch of {route['code']}: withdraw the route instead")
+        raise Invalid(tx("that is the only stretch of {0}: withdraw the route instead", route['code']))
     gone = conn.execute("DELETE FROM core.route_leg WHERE route_id = %s AND edge_id = %s",
                         (route_id, edge_id)).rowcount
     if not gone:
-        raise NotFound("the route has no such leg")
+        raise NotFound(tx("the route has no such leg"))
     _reorder(conn, route_id)
     _event(conn, author, "route.leg_removed", route_id, {"edge_id": edge_id})
     _touch(conn, route_id, author)
@@ -2765,7 +2770,7 @@ def twin(conn, route_id: str) -> dict | None:
     use: its id, code and season, and the places at its ends."""
     me = conn.execute("SELECT code FROM core.route WHERE id = %s", (route_id,)).fetchone()
     if not me:
-        raise NotFound("no such route")
+        raise NotFound(tx("no such route"))
     found = _rows(conn, """SELECT id::text, code, season FROM core.route
                            WHERE status = 'active' AND lower(code) = lower(%(code)s) AND id <> %(id)s""",
                   {"code": seasons.twin(me[0]), "id": route_id})
@@ -2841,7 +2846,7 @@ def update(conn, route_id: str, version: int, author: str, *, code: str | None =
                    {"from": sorted(route["maintainers"]), "to": to, "exceptions_dropped": cleared})
     if grading is not None and (grading or None) != route["grading"]:
         if grading and grading not in GRADINGS:
-            raise Invalid(f"a grading is one of {', '.join(GRADINGS)}")
+            raise Invalid(tx("a grading is one of {0}", ', '.join(GRADINGS)))
         conn.execute("UPDATE core.route SET grading = %s WHERE id = %s", (grading or None, route_id))
         _event(conn, author, "route.grading_changed", route_id,
                {"from": route["grading"], "to": grading or None})
@@ -2858,7 +2863,7 @@ def update(conn, route_id: str, version: int, author: str, *, code: str | None =
     if code is not None and code.strip() != route["code"]:
         code = code.strip()
         if not code:
-            raise Invalid("a route needs a code")
+            raise Invalid(tx("a route needs a code"))
         season = season_of(conn, route_id)
         unfit = seasons.code_fits(code.split("/")[0], season)
         if unfit:
@@ -2869,8 +2874,9 @@ def update(conn, route_id: str, version: int, author: str, *, code: str | None =
             if conn.execute(
                     """SELECT 1 FROM core.route WHERE lower(code) = lower(%s) AND status = 'active'
                        AND id <> %s""", (wanted, owner)).fetchone():
-                raise Conflict(f"the code {wanted} is already used by another of your routes"
-                               + (f": {follows['code']} would follow {code} to it" if owner != route_id else ""))
+                raise Conflict(tx("the code {0} is already used by another of your routes: {1} would follow {2} to it",
+                                  wanted, follows["code"], code) if owner != route_id else
+                               tx("the code {0} is already used by another of your routes", wanted))
         conn.execute("UPDATE core.route SET code = %s, code_provisional = %s WHERE id = %s",
                      (code, "/" in code, route_id))
         identity.remember(conn, "route", route_id, "code", route["code"])
@@ -2906,7 +2912,7 @@ def set_leg(conn, route_id: str, version: int, edge_id: str, author: str,
     was = conn.execute("SELECT maintainers FROM core.route_leg WHERE route_id = %s AND edge_id = %s",
                        (route_id, edge_id)).fetchone()
     if not was:
-        raise NotFound("the route has no such stretch")
+        raise NotFound(tx("the route has no such stretch"))
     if was[0] != to:
         conn.execute("UPDATE core.route_leg SET maintainers = %s WHERE route_id = %s AND edge_id = %s",
                      (to, route_id, edge_id))
@@ -2986,7 +2992,7 @@ def detail(conn, route_id: str) -> dict:
                            FROM core.route WHERE id = %(id)s AND status = 'active'""",
                   {"id": route_id})
     if not found:
-        raise NotFound("no such route")
+        raise NotFound(tx("no such route"))
     route = found[0]
     since, why = route.pop("discontinued_since"), route.pop("discontinued_why")
     route["discontinued"] = {"since": since, "why": why} if since else None

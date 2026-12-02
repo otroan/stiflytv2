@@ -19,6 +19,7 @@ from stiflyt2.api.params import Season
 from stiflyt2.api.places import Editor
 from stiflyt2.domain import routes
 from stiflyt2.ops import tracks, undo
+from stiflyt2.say import tx
 
 V1 = "/api/v1/tracks"
 May = Annotated[str, Depends(auth.may("tracks"))]
@@ -29,7 +30,7 @@ Area = Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")]
 def _adder(who: May, request: Request):
     person = auth.person_of(request)
     if not (person.edits or person.operates):
-        raise HTTPException(403, "you may look at tracks; adding and changing them needs the editor or operations role")
+        raise HTTPException(403, tx("you may look at tracks; adding and changing them needs the editor or operations role"))
     return who
 
 

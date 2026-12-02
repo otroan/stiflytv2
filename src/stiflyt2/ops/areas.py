@@ -16,6 +16,7 @@ from psycopg.types.json import Jsonb
 from stiflyt2 import seasons
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import anchor
+from stiflyt2.say import tx
 
 _AREA = re.compile(r"^[a-z]{3}$")
 
@@ -62,7 +63,7 @@ def _route(conn, code: str) -> dict:
     found = conn.execute("""SELECT id::text, code, season FROM core.route WHERE status = 'active' AND lower(code) = lower(%s)
                             AND discontinued_since IS NULL""", (code.strip(),)).fetchone()
     if not found:
-        raise NotFound(f"no route of ours in use is called {code}")
+        raise NotFound(tx("no route of ours in use is called {0}", code))
     return {"id": found[0], "code": found[1], "season": found[2]}
 
 
@@ -70,12 +71,12 @@ def add(conn, author, area: str, code: str) -> dict:
     """Add a route of another area to this one, by its code."""
     area = (area or "").lower()
     if not _AREA.match(area):
-        raise Invalid("an area is three letters")
+        raise Invalid(tx("an area is three letters"))
     r = _route(conn, code)
     if r["code"][:3].lower() == area:
-        raise Invalid(f"{r['code']} is of {area} already, by its code")
+        raise Invalid(tx("{0} is of {1} already, by its code", r['code'], area))
     if r["id"] in added_to(conn, area, season=r["season"]):
-        raise Invalid(f"{r['code']} is added to {area} already")
+        raise Invalid(tx("{0} is added to {1} already", r['code'], area))
     conn.execute("INSERT INTO ops.area_route (area, route_id, added_by) VALUES (%s, %s::uuid, %s)", (area, r["id"], str(author)))
     _event(conn, author, area, "area.route_added", {"route": r["code"]})
     return {"area": area, "added": listing(conn).get(area, [])}
@@ -88,7 +89,7 @@ def take_out(conn, author, area: str, route: str) -> dict:
     now = anchor.stands_for(conn, "route", {r for _, r in rows})
     gone = [i for i, r in rows if route in now.get(r, [])]
     if not gone:
-        raise NotFound(f"that route is not added to {area}")
+        raise NotFound(tx("that route is not added to {0}", area))
     code = conn.execute("SELECT code FROM core.route WHERE id = %s::uuid", (route,)).fetchone()
     conn.execute("DELETE FROM ops.area_route WHERE id = ANY(%s::uuid[])", (gone,))
     _event(conn, author, area, "area.route_taken_out", {"route": code[0] if code else route})

@@ -46,6 +46,7 @@ from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.say import tx
 
 features.feature("tracks", "see GPX tracks walked on the routes, and add them where one may change routes or signs",
                  "ask to be given the feature `tracks`")
@@ -165,12 +166,12 @@ def parse(data: bytes) -> tuple[list[np.ndarray], str | None, bool, bool]:
             if tag in ("trkseg", "rte", "trk", "wpt"):
                 node.clear()
     except ET.ParseError as e:
-        raise Invalid("that is not a GPX file this can read") from e
+        raise Invalid(tx("that is not a GPX file this can read")) from e
     if not parts:
-        raise Invalid("there is no track in the file: a GPX with a track (trk) or a route (rte) is wanted")
+        raise Invalid(tx("there is no track in the file: a GPX with a track (trk) or a route (rte) is wanted"))
     arrays = [np.array(p, dtype=np.float64) for p in parts]
     if sum(len(a) for a in arrays) > MOST_POINTS:
-        raise Invalid(f"a track can have at most {MOST_POINTS:,} points")
+        raise Invalid(tx("a track can have at most {0} points", format(MOST_POINTS, ',')))
     every = np.concatenate(arrays)
     heights, has_height = _filled(every[:, 2])
     times, has_time = _filled(every[:, 3])
@@ -468,9 +469,9 @@ def add(conn, author, data: bytes, *, name: str | None = None, area: str | None 
         filename: str | None = None) -> dict:
     """Keep a track from a GPX file. The same file added again is the track already kept (`again`)."""
     if not data:
-        raise Invalid("there is no file")
+        raise Invalid(tx("there is no file"))
     if len(data) > MOST_BYTES:
-        raise Invalid(f"a track can be at most {MOST_BYTES // 1_000_000} MB")
+        raise Invalid(tx("a track can be at most {0} MB", MOST_BYTES // 1_000_000))
     sha = hashlib.sha256(data).hexdigest()
     stem = (filename or "").rsplit("/", 1)[-1].rsplit(".", 1)[0].strip() or None
     kept = conn.execute("SELECT id::text, named FROM ops.track_raw WHERE sha256 = %s", (sha,)).fetchone()
@@ -499,7 +500,7 @@ def add_line(conn, author, wkt: str, *, name: str | None, area: str | None, orig
                 FROM (SELECT ST_GeomFromText(%(wkt)s, %(srid)s) AS g) l RETURNING id::text""",
                 {"sha": sha, "name": name, "wkt": wkt, "srid": _SRID}).fetchone()[0]
     except Exception as e:      # a line PostGIS cannot read
-        raise Invalid(f"that is no line: {str(e).splitlines()[0][:200]}") from e
+        raise Invalid(tx("that is no line: {0}", str(e).splitlines()[0][:200])) from e
     return _made(conn, author, raw_id, (name or "").strip() or "A track", (area or "").lower() or None, origin)
 
 
@@ -538,7 +539,7 @@ def listing(conn, area: str | None = None, route: str | None = None, *, season: 
                       season=season)
     if route:
         if not _uuid(route):
-            raise NotFound("no such route")
+            raise NotFound(tx("no such route"))
         where.append(near.format(which="r.id = %(route)s::uuid"))
         params.update(route=route, near=NEAR_ROUTE_M)
     sql = _SHOWN + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY coalesce(l.started_at, t.made_at) DESC"
@@ -564,7 +565,7 @@ def one(conn, track: str, drawn: bool = False) -> dict:
     its stops, and what was cut out of it by hand, where along it as it came."""
     found = _rows(conn, _SHOWN + " WHERE t.id = %(t)s::uuid", {"t": track}) if _uuid(track) else []
     if not found:
-        raise NotFound("no such track")
+        raise NotFound(tx("no such track"))
     row = found[0]
     cuts, stops = row["cuts"], (row["cleaned"] or {}).get("stops", [])
     told = _said(dict(row))
@@ -639,7 +640,7 @@ def cut(conn, author, track: str, from_point: list[float], to_point: list[float]
     raw, _, _ = _raw(conn, raw_id)
     a, b = sorted((_nearest(conn, raw, from_point), _nearest(conn, raw, to_point)))
     if a == b:
-        raise Invalid("the two points are the same point of the track: click where the part begins and where it ends")
+        raise Invalid(tx("the two points are the same point of the track: click where the part begins and where it ends"))
     cuts = conn.execute("SELECT cuts FROM ops.track WHERE id = %s::uuid", (track,)).fetchone()[0]
     joined = sorted([*([c["from"], c["to"]] for c in cuts), [a, b]])
     merged: list[list[int]] = []
@@ -663,7 +664,7 @@ def put_back(conn, author, track: str, n: int) -> dict:
     raw_id = row_raw(conn, track)
     cuts = conn.execute("SELECT cuts FROM ops.track WHERE id = %s::uuid", (track,)).fetchone()[0]
     if not 0 <= n < len(cuts):
-        raise NotFound("no such cut")
+        raise NotFound(tx("no such cut"))
     new = cuts[:n] + cuts[n + 1:]
     key = _line(conn, track, raw_id, new)
     conn.execute("""UPDATE ops.track SET cuts = %s, line_key = %s, updated_at = now(), updated_by = %s WHERE id = %s::uuid""",
@@ -737,7 +738,7 @@ def piece(conn, track: str, a: tuple[float, float], b: tuple[float, float], near
     got = conn.execute("""SELECT ST_AsEWKB(l.geom) FROM ops.track t JOIN ops.track_line l ON l.track_id = t.id AND l.key = t.line_key
                           WHERE t.id = %s::uuid""", (track,)).fetchone() if _uuid(track) else None
     if not got:
-        raise NotFound("no such track")
+        raise NotFound(tx("no such track"))
     best = None
     for p in _parts_of(got[0]):
         along = np.r_[0.0, np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]
@@ -782,11 +783,11 @@ def check(conn, track: str, http=None) -> dict:
 
     t = one(conn, track)
     if not (t["has_time"] and t["has_height"]):
-        raise Invalid("only a track with the device's times and heights can be checked against them")
+        raise Invalid(tx("only a track with the device's times and heights can be checked against them"))
     got = conn.execute("""SELECT l.key, ST_AsEWKB(l.geom) FROM ops.track t JOIN ops.track_line l ON l.track_id = t.id
                           AND l.key = t.line_key WHERE t.id = %s::uuid""", (track,)).fetchone()
     if not got or not got[1]:
-        raise Invalid("nothing is left of the track to check")
+        raise Invalid(tx("nothing is left of the track to check"))
     own = http is None
     http = http or height.client()
     try:
@@ -810,7 +811,7 @@ def check(conn, track: str, http=None) -> dict:
         if own:
             http.close()
     if not diffs:
-        raise Invalid("the height model has no heights along this track")
+        raise Invalid(tx("the height model has no heights along this track"))
     gap = np.concatenate(diffs)
     rule = height.minutes(metres, up, steep_down)
     walking = (t["moving_s"] or 0) / 60
@@ -862,10 +863,10 @@ def file(conn, track: str) -> tuple[Path, str]:
     sha = conn.execute("SELECT r.sha256, r.ext FROM ops.track t JOIN ops.track_raw r ON r.id = t.raw_id WHERE t.id = %s::uuid",
                        (track,)).fetchone()
     if not sha[1]:
-        raise NotFound("this track came as a line, with no file")
+        raise NotFound(tx("this track came as a line, with no file"))
     where = filestore.local(path(sha[0]))        # on the disk; brought back from the bucket where it is not
     if where is None:
-        raise NotFound("the track's file is not on this server")
+        raise NotFound(tx("the track's file is not on this server"))
     return where, f"{_safe(t['name'])}.gpx"
 
 

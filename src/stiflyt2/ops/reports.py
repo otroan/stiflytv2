@@ -31,6 +31,7 @@ from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.say import tx
 
 features.feature("reports", "report inspections and work parties on the routes, and see when each was last done",
                  "ask to be given the feature `reports`")
@@ -66,9 +67,9 @@ def _event(conn, author, subject: str, some_id: str, type_: str, payload: dict) 
 def _covers(conn, covers: list[dict]) -> list[dict]:
     """What a report covers, as kept: for each route, the whole of it (its stretches now) or parts of it."""
     if not covers:
-        raise Invalid("say which routes it was on")
+        raise Invalid(tx("say which routes it was on"))
     if len(covers) > MOST_ROUTES:
-        raise Invalid(f"at most {MOST_ROUTES} routes in one report")
+        raise Invalid(tx("at most {0} routes in one report", MOST_ROUTES))
     kept = []
     for c in covers:
         r = on_route.in_use(conn, c.get("route"))
@@ -84,7 +85,7 @@ def _covers(conn, covers: list[dict]) -> list[dict]:
 
 def _said(kind: str, done_on, condition, persons, hours, done, link, text, year_only: bool = False) -> dict:
     if kind not in KINDS:
-        raise Invalid(f"a report is one of {', '.join(KINDS)}")
+        raise Invalid(tx("a report is one of {0}", ', '.join(KINDS)))
     if isinstance(done_on, str):
         done_on = dt.date.fromisoformat(done_on)
     if year_only and done_on:
@@ -92,15 +93,15 @@ def _said(kind: str, done_on, condition, persons, hours, done, link, text, year_
         done_on = min(dt.date(done_on.year, 7, 1), dt.date.today())
     # A day ahead is let through: the page says the day where the person is, the server where it is.
     if not done_on or done_on > dt.date.today() + dt.timedelta(days=1) or done_on.year < 1950:
-        raise Invalid("say the day it was done: not a day still to come")
+        raise Invalid(tx("say the day it was done: not a day still to come"))
     if condition is not None and condition not in CONDITIONS:
-        raise Invalid(f"the state found is one of {', '.join(CONDITIONS)}")
+        raise Invalid(tx("the state found is one of {0}", ', '.join(CONDITIONS)))
     done = list(dict.fromkeys(done or []))
     if set(done) - set(DONE):
-        raise Invalid(f"what was done is among {', '.join(DONE)}")
+        raise Invalid(tx("what was done is among {0}", ', '.join(DONE)))
     link = (link or "").strip() or None
     if link and (urlparse(link).scheme not in ("http", "https") or not urlparse(link).netloc):
-        raise Invalid("the link is to be an address beginning with https://")
+        raise Invalid(tx("the link is to be an address beginning with https://"))
     return {"kind": kind, "done_on": done_on, "year_only": bool(year_only), "condition": condition if kind == "inspection" else None,
             "persons": persons if kind == "work" else None, "hours": hours if kind == "work" else None,
             "done": done if kind == "work" else [], "link": link, "text": (text or "").strip()[:4000] or None}
@@ -112,7 +113,7 @@ def _close(conn, author, report: str, entries: list[str]) -> list[str]:
     for entry in dict.fromkeys(entries or []):
         found = _rows(conn, "SELECT id::text, state FROM ops.entry WHERE id = %(e)s::uuid", {"e": entry}) if _uuid(entry) else []
         if not found:
-            raise NotFound("no such issue")
+            raise NotFound(tx("no such issue"))
         if found[0]["state"] in ("done", "dismissed"):
             continue
         conn.execute("""UPDATE ops.entry SET state = 'done', closed_by = %s::uuid, updated_at = now(), updated_by = %s
@@ -160,7 +161,7 @@ def _keep_covers(conn, report: str, kept: list[dict]) -> None:
 def _kept(conn, report: str) -> dict:
     found = _rows(conn, "SELECT * FROM ops.report WHERE id = %(r)s::uuid", {"r": report}) if _uuid(report) else []
     if not found:
-        raise NotFound("no such report")
+        raise NotFound(tx("no such report"))
     return found[0]
 
 
@@ -331,7 +332,7 @@ def coverage(conn, area: str | None, kind: str, *, season: str = seasons.SUMMER)
     """What the reports of a kind and of the season asked for cover, as lines with the day each was done: for a map
     that shows how long since, stretch by stretch. The latest are last, to be drawn on top."""
     if kind not in ("inspection", "work"):
-        raise Invalid("coverage is of inspections or work parties")
+        raise Invalid(tx("coverage is of inspections or work parties"))
     rows = _rows(conn, "SELECT * FROM ops.report WHERE kind = %(k)s ORDER BY done_on", {"k": kind})
     return [{"report": t["id"], "done_on": t["done_on"], "line": line}
             for t in _in_area(conn, area, _shown(conn, rows), season=season) for line in t["lines"]]

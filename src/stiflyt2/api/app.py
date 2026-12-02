@@ -43,6 +43,7 @@ from stiflyt2.api.params import Season
 from stiflyt2.config import settings
 from stiflyt2.domain import routes as owned_routes
 from stiflyt2.index import query
+from stiflyt2.say import tx
 
 STATIC = Path(__file__).parent / "static"
 V1 = "/api/v1"
@@ -146,7 +147,7 @@ def create_app() -> FastAPI:
                 return query.area_routes(conn, area)
             if q:
                 return query.search_routes(conn, q, limit=limit)
-        raise HTTPException(422, "give q, area or segment")
+        raise HTTPException(422, tx("give q, area or segment"))
 
     @app.get(f"{V1}/anchors")
     def anchors(area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")]) -> list[dict]:
@@ -160,7 +161,7 @@ def create_app() -> FastAPI:
         with pool.connection() as conn:
             found = query.anchor_detail(conn, anchor_id)
             if found is None:
-                raise HTTPException(404, "no such anchor")
+                raise HTTPException(404, tx("no such anchor"))
             # The owned place made from this proposal, if it has been adopted.
             adopted = conn.execute(
                 """SELECT p.id FROM core.source_reference sr JOIN core.place p ON p.id = sr.subject_id
@@ -176,7 +177,7 @@ def create_app() -> FastAPI:
         with pool.connection() as conn:
             found = query.route_detail(conn, route_id)
             if found is None:
-                raise HTTPException(404, "no such route")
+                raise HTTPException(404, tx("no such route"))
             # Your route that this candidate has been made into or added to, if any.
             found["owned_route_id"] = owned_routes.owner_of(conn, route_id)
         return found
@@ -184,9 +185,9 @@ def create_app() -> FastAPI:
     @app.get(f"{V1}/tiles/{{layer}}/{{z}}/{{x}}/{{y}}.mvt")
     def tile(layer: str, z: int, x: int, y: int) -> Response:
         if layer not in query.TILE_LAYERS:
-            raise HTTPException(404, "no such layer")
+            raise HTTPException(404, tx("no such layer"))
         if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
-            raise HTTPException(404, "no such tile")
+            raise HTTPException(404, tx("no such tile"))
         with pool.connection() as conn:
             body = query.tile(conn, layer, z, x, y)
         return Response(body, media_type="application/vnd.mapbox-vector-tile",

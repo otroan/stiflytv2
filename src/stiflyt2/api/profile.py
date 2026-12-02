@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from stiflyt2 import access
 from stiflyt2.api import auth
 from stiflyt2.ops import areas, undo
+from stiflyt2.say import tx
 
 Editor = Annotated[str, Depends(auth.editor)]
 Area = Annotated[str, Path(pattern="^[A-Za-z]{3}$")]
@@ -39,7 +40,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def say(body: Profile, request: Request) -> dict:
         who = auth.person_of(request)
         if not who.name:
-            raise HTTPException(403, "only one who is known here has a profile")
+            raise HTTPException(403, tx("only one who is known here has a profile"))
         try:
             with write.connection() as conn:
                 return access.set_profile(conn, who, body.areas, body.maintainer)

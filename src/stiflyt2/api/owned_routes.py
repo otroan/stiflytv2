@@ -28,6 +28,7 @@ from stiflyt2.domain import (
     undo,
     worklist,
 )
+from stiflyt2.say import tx
 
 V1 = "/api/v1/owned/routes"
 HEIGHT_POINTS = 1500    # as many points as are asked of the height service while a person waits (some 8 seconds)
@@ -185,9 +186,9 @@ AreaOrAll = Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")]
 def utno_says(route: dict, address: str | None) -> dict:
     """What UT.no's page says about a route of ours, and whether it looks like the same route."""
     if not address and not route["utno_id"]:
-        raise places.Invalid(f"which page on UT.no is {route['code']}? Give the address of the route's page there, "
-                             "like https://ut.no/rutebeskrivelse/13394424: it is asked for once, and kept. A web search "
-                             f"for it: {utno.search(route.get('name'), route['code'])}")
+        raise places.Invalid(tx("which page on UT.no is {0}? Give the address of the route's page there, like "
+                               "https://ut.no/rutebeskrivelse/13394424: it is asked for once, and kept. A web search for "
+                               "it: {1}", route['code'], utno.search(route.get('name'), route['code'])))
     found = utno.fetch(utno.number(address or route["utno_id"]))
     ours = {route["code"].lower(), *(s["code"].lower() for s in route["sources"] if s["code"]),
             *(e["value"].lower() for e in route["earlier"] if e["kind"] == "code")}
@@ -369,7 +370,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def take_back_to(body: Undo, author: Editor) -> dict:
         """Take back one of your latest changes and every change of yours after it."""
         if body.txid is None:
-            raise routes.Invalid("say down to which change")
+            raise routes.Invalid(tx("say down to which change"))
         with write.connection() as conn:
             return undo.back_to(conn, author, body.txid)
 
@@ -574,7 +575,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def add_stretch(route_id: str, body: Along, author: Editor) -> dict:
         """Carry the route on along a stretch of yours or a Turrutebasen segment."""
         if (body.edge_id is None) == (body.segment_id is None):
-            raise routes.Invalid("name one stretch: yours, or a Turrutebasen segment")
+            raise routes.Invalid(tx("name one stretch: yours, or a Turrutebasen segment"))
         with write.connection() as conn:
             routes.add_stretch(conn, route_id, body.version, author, edge_id=body.edge_id,
                                segment_id=body.segment_id)
@@ -639,7 +640,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def put_back(route_id: str, body: Undo, author: Editor) -> dict:
         """Put the route back as it was before one of its changes: that change and every later one to it."""
         if body.txid is None:
-            raise routes.Invalid("say before which change")
+            raise routes.Invalid(tx("say before which change"))
         with write.connection() as conn:
             return undo.back(conn, author, route_id, body.txid)
 
@@ -668,7 +669,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def lay_out_again(route_id: str, body: Way, author: Editor) -> dict:
         """Replace the route's stretches by the shortest way through the points."""
         if body.version is None:
-            raise routes.Invalid("say which version of the route this replaces")
+            raise routes.Invalid(tx("say which version of the route this replaces"))
         with write.connection() as conn:
             routes.lay_out_again(conn, route_id, body.version, author, body.points, body.reach_m)
             return routes.detail(conn, route_id)

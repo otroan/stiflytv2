@@ -39,6 +39,7 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import features, height, seasons, terrain
 from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.say import tx
 
 features.feature("planner", "plan a walk from anywhere to anywhere in Norway",
                  "ask to be given the feature `planner`")
@@ -97,9 +98,9 @@ class Options:
     def __init__(self, prefer: float = PREFER, ferries: bool = True, ice: bool = False, alpine: bool = False,
                  mountains: float = 0.0, across: bool = False, wade: bool = False, fords: bool = True):
         if not 0 <= prefer <= 1:
-            raise Invalid("how much DNT's routes are preferred is from 0 to 1")
+            raise Invalid(tx("how much DNT's routes are preferred is from 0 to 1"))
         if not -1 <= mountains <= 1:
-            raise Invalid("how much the mountains (1) or the valleys (-1) are preferred is from -1 to 1")
+            raise Invalid(tx("how much the mountains (1) or the valleys (-1) are preferred is from -1 to 1"))
         self.prefer, self.ferries, self.ice, self.alpine = float(prefer), ferries, ice, alpine
         self.mountains, self.across = float(mountains), across
         self.wade, self.fords = wade, fords
@@ -195,8 +196,9 @@ def _snap(conn, lon: float, lat: float, o: Options, great: bool = False) -> dict
             found = field
     reach = GREAT_SNAP_M if great else SNAP_M
     if found is None or found["off_m"] > reach:
-        raise NotFound(f"no path or road {'that leads anywhere ' if great else ''}within {reach / 1000:.0f} km "
-                       f"of {lat:.5f} N {lon:.5f} E")
+        where = (format(reach / 1000, ".0f"), format(lat, ".5f"), format(lon, ".5f"))
+        raise NotFound(tx("no path or road that leads anywhere within {0} km of {1} N {2} E", *where) if great else
+                       tx("no path or road within {0} km of {1} N {2} E", *where))
     return _whole(found)
 
 
@@ -211,8 +213,8 @@ def _snap_ground(conn, lon: float, lat: float, o: Options) -> dict:
     """For a leg across country: the stretch of the lattice nearest to a point, as `_snap` gives a stretch."""
     found = _snap_field(conn, lon, lat, o)
     if found is None or found["off_m"] > SNAP_M:
-        raise NotFound(f"no open ground to cross within {SNAP_M / 1000:.0f} km of {lat:.5f} N {lon:.5f} E "
-                       "(the lattice across country is built with the height model)")
+        raise NotFound(tx("no open ground to cross within {0} km of {1} N {2} E (the lattice across country is built "
+                         "with the height model)", format(SNAP_M / 1000, '.0f'), format(lat, '.5f'), format(lon, '.5f')))
     return _whole(found)
 
 
@@ -293,10 +295,10 @@ def _leg(conn, a: dict, b: dict, o: Options, ground: bool = False) -> list[dict]
             break
     else:
         if ground:
-            raise NotFound("no way across country was found between two of the points: water, a river or cliffs in "
-                           "between, or a glacier that is left out")
-        raise NotFound("no way on foot was found between two of the points: a fjord or a border in between, "
-                       "or the way leads over a glacier or along alpine paths that are left out")
+            raise NotFound(tx("no way across country was found between two of the points: water, a river or cliffs in "
+                             "between, or a glacier that is left out"))
+        raise NotFound(tx("no way on foot was found between two of the points: a fjord or a border in between, or the "
+                         "way leads over a glacier or along alpine paths that are left out"))
     out = []
     for i, w in enumerate(walked):
         if w["kind"] is not None:
@@ -360,24 +362,24 @@ def plan(conn, points: list, o: Options | None = None, straight: list[bool] | No
     """
     o = o or Options()
     if not 2 <= len(points) <= MOST_POINTS:
-        raise Invalid(f"a way goes through 2 to {MOST_POINTS} points")
+        raise Invalid(tx("a way goes through 2 to {0} points", MOST_POINTS))
     if modes is None:
         modes = ["straight" if s else "paths" for s in (straight if straight is not None else [False] * (len(points) - 1))]
     modes = list(modes)
     if len(modes) != len(points) - 1 or any(m not in MODES for m in modes):
-        raise Invalid(f"say for each leg between two points, and only for them, how it goes: {', '.join(MODES)}")
+        raise Invalid(tx("say for each leg between two points, and only for them, how it goes: {0}", ', '.join(MODES)))
     straight = [m == "straight" for m in modes]
     snap = list(snap) if snap is not None else [False] * len(points)
     if len(snap) != len(points):
-        raise Invalid("say for each point, and only for them, whether it is moved onto the nearest stretch")
+        raise Invalid(tx("say for each point, and only for them, whether it is moved onto the nearest stretch"))
     kept = list(kept) if kept is not None else [None] * (len(points) - 1)
     if len(kept) != len(points) - 1:
-        raise Invalid("say for each leg between two points, and only for them, whether it is kept as it was found")
+        raise Invalid(tx("say for each leg between two points, and only for them, whether it is kept as it was found"))
     moved: dict[int, list] = {}
     joints: set[int] = set()
     crossings: list[dict] = []
     if conn.execute("SELECT NOT EXISTS (SELECT 1 FROM walk.built)").fetchone()[0]:
-        raise NotFound("the planner's network has not been built yet (`stiflyt2 planner build`)")
+        raise NotFound(tx("the planner's network has not been built yet (`stiflyt2 planner build`)"))
     conn.execute(f"SET LOCAL statement_timeout = '{SLOW_S}s'")         # a long way is a big search
     snapped: dict[tuple, dict | str] = {}
     coords: list = []
@@ -605,7 +607,7 @@ def estimate(conn, points: list, o: Options | None = None, straight: list[bool] 
     searched in, as the database's statistics have it. Takes a millisecond."""
     o = o or Options()
     if not 2 <= len(points) <= MOST_POINTS:
-        raise Invalid(f"a way goes through 2 to {MOST_POINTS} points")
+        raise Invalid(tx("a way goes through 2 to {0} points", MOST_POINTS))
     if modes is None:
         modes = ["straight" if s else "paths" for s in (straight if straight is not None else [False] * (len(points) - 1))]
     tuples = dict(conn.execute("""SELECT relname, greatest(reltuples, 0) FROM pg_class

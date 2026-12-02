@@ -13,14 +13,14 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from stiflyt2 import say
+from stiflyt2 import say, seasons
 from stiflyt2.api.app import create_app
 from stiflyt2.domain import places
 
 SRC = Path(__file__).resolve().parents[1] / "src/stiflyt2"
 V1 = "/api/v1"
 # Texts that are put together where they are said, one for each word of a list of the code's own.
-PUT_TOGETHER = {f"the {word}" for *_, word in places.NAMED_AFTER}
+PUT_TOGETHER = {f"the {word}" for *_, word in places.NAMED_AFTER} | {seasons.SUMMER, seasons.WINTER}
 
 
 def table() -> dict[str, str]:
@@ -69,7 +69,7 @@ def test_a_text_is_said_in_the_language_asked_for_and_in_english_otherwise():
 
 def test_every_text_the_service_marks_is_in_the_norwegian_table_and_the_table_has_nothing_else():
     texts, have = marked() | PUT_TOGETHER, table()
-    assert len(texts) > 250         # the reading has not gone blind
+    assert len(texts) > 450         # the reading has not gone blind
     missing = sorted(texts - set(have))
     assert not missing, f"not in src/stiflyt2/lang/nb.json: {missing[:20]}"
     unused = sorted(set(have) - texts)

@@ -188,8 +188,13 @@ In this order, each started on the route responsible's word:
      and the findings of an area, the odd things, the proposed repairs, each
      correction for Kartverket (the file for Kartverket follows the page it
      is fetched from), and the refusals of those modules. 260 texts.
-   - The other refusals and failures, some 350 of them, most in the routes
-     and the signs.
+   - *Built 2026-12-02:* the other refusals and failures the pages can be
+     answered with: 233 places in 27 modules, most in the routes and the
+     signs, 231 texts more (491 in the table). One place told two refusals
+     apart by their wording, which a translation would have broken: they are
+     of two kinds now. Left in English on purpose: what only the command line
+     says (who is let in, the copies, the bucket), and what an assistant's
+     own tools refuse with.
    - The steps of a trip for work, why something about a sign is adrift; the
      route card, the guide, the pages for signing an assistant in.
    Kept in English whoever asked: what the database keeps in words (what was

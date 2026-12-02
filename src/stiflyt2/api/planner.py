@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stiflyt2 import height
 from stiflyt2.api import auth, mcp
 from stiflyt2.ops import planner
+from stiflyt2.say import tx
 
 V1 = "/api/v1/planner"
 May = Annotated[str, Depends(auth.may("planner"))]
@@ -124,7 +125,7 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
     def heights(body: Heights, who: May) -> dict:
         """How high a way planned goes, what it climbs, the time it takes, and days that end at huts."""
         if sum(len(p.coords) for p in body.parts) > 200_000:
-            raise HTTPException(422, "the way is too long to be asked about in one go")
+            raise HTTPException(422, tx("the way is too long to be asked about in one go"))
         with read.connection() as conn:
             try:
                 return planner.heights(conn, [p.model_dump() for p in body.parts], body.hours)

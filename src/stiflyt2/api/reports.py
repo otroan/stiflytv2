@@ -16,6 +16,7 @@ from stiflyt2.api import auth, mcp
 from stiflyt2.api.issues import Part
 from stiflyt2.api.params import Season
 from stiflyt2.ops import issues, reports, undo
+from stiflyt2.say import tx
 
 V1 = "/api/v1/reports"
 May = Annotated[str, Depends(auth.may("reports"))]
@@ -27,7 +28,7 @@ Done = Literal["clearing", "marking", "signs", "bridges", "boards", "drainage", 
 def _reporter(who: May, request: Request):
     person = auth.person_of(request)
     if not (person.edits or person.operates):
-        raise HTTPException(403, "you may look at reports; reporting needs the editor or operations role")
+        raise HTTPException(403, tx("you may look at reports; reporting needs the editor or operations role"))
     return who
 
 

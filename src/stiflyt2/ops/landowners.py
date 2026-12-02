@@ -30,6 +30,7 @@ from stiflyt2 import features
 from stiflyt2.config import settings
 from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import along as on_route
+from stiflyt2.say import tx
 
 features.feature("landowners", "see who owns the ground the routes cross", "ask to be given the feature `landowners`")
 
@@ -116,10 +117,10 @@ def along(conn, route: str) -> dict:
     try:
         uuid.UUID(route)
     except ValueError:
-        raise NotFound(f"no route in use has the id {route}") from None
+        raise NotFound(tx("no route in use has the id {0}", route)) from None
     r = conn.execute("SELECT code, name FROM core.route WHERE id = %s AND status = 'active'", (route,)).fetchone()
     if not r:
-        raise NotFound(f"no route in use has the id {route}")
+        raise NotFound(tx("no route in use has the id {0}", route))
     walked = on_route.Route(conn, route)
     legs = {leg["seq"]: leg for leg in walked.legs}
     parts = _rows(conn, """
@@ -192,8 +193,8 @@ class Register:
         from zeep.transports import Transport
 
         if not settings.matrikkel_username or not settings.matrikkel_password:
-            raise Unavailable("who owns it cannot be asked here: the server has no account for Kartverket's "
-                              "property register (STIFLYT2_MATRIKKEL_USERNAME and _PASSWORD)")
+            raise Unavailable(tx("who owns it cannot be asked here: the server has no account for Kartverket's property "
+                                "register (STIFLYT2_MATRIKKEL_USERNAME and _PASSWORD)"))
         session = requests.Session()
         session.auth = (settings.matrikkel_username, settings.matrikkel_password)
         session.headers["User-Agent"] = settings.user_agent
@@ -214,7 +215,7 @@ class Register:
                 return self.store.get_type(f"{ns}:{name}")
             except (Missing, ValueError):      # not in that namespace, or no such prefix
                 continue
-        raise Unavailable(f"the property register's description has no {name}")
+        raise Unavailable(tx("the property register's description has no {0}", name))
 
     def objects(self, ids: list) -> list:
         """The objects of the register with these ids; those it no longer has are left out."""
@@ -241,7 +242,7 @@ def register() -> Register:
         except Unavailable:
             raise
         except Exception as e:                  # the description could not be fetched: said, and tried again next time
-            raise Unavailable(f"the property register did not answer ({type(e).__name__})") from e
+            raise Unavailable(tx("the property register did not answer ({0})", type(e).__name__)) from e
     return _register
 
 
@@ -346,9 +347,9 @@ def owners(unit_ids: list[str], further: int = 1) -> dict[str, list[dict]]:
         except Unavailable:
             raise
         except (Fault, TransportError, requests.RequestException) as e:
-            raise Unavailable(f"the property register did not answer: {str(e)[:200]}") from e
+            raise Unavailable(tx("the property register did not answer: {0}", str(e)[:200])) from e
         except Exception as e:
-            raise Unavailable(f"the property register's answer could not be read ({type(e).__name__}: {str(e)[:160]})") from e
+            raise Unavailable(tx("the property register's answer could not be read ({0}: {1})", type(e).__name__, str(e)[:160])) from e
     for i in wanted:
         out[i] = _owners[i][1] if i in _owners else []
     held = [o["property"] for found in out.values() for o in found if o["kind"] == "property"]

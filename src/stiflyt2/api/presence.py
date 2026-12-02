@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from stiflyt2 import presence
 from stiflyt2.api import auth
 from stiflyt2.domain import undo
+from stiflyt2.say import tx
 
 May = Annotated[str, Depends(auth.may("presence"))]
 
@@ -26,7 +27,7 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
     def here(body: Where, who: May) -> list[dict]:
         """Say where your page is, and hear who else has a page open now: where, and what they have not saved."""
         if who.through != "viewer":
-            raise HTTPException(403, "only a page that is open is somebody at work here")
+            raise HTTPException(403, tx("only a page that is open is somebody at work here"))
         presence.BOARD.say(str(who), body.model_dump())
         others = presence.BOARD.others(str(who))
         if others:

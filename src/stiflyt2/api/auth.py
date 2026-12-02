@@ -34,6 +34,7 @@ from starlette.requests import HTTPConnection
 from stiflyt2 import access, oauth, practice
 from stiflyt2.config import settings
 from stiflyt2.features import FEATURES
+from stiflyt2.say import tx
 
 log = logging.getLogger("stiflyt2.auth")
 
@@ -189,12 +190,12 @@ def may(feature: str):
     def allowed(request: Request) -> Author:
         who = person_of(request)
         if not who.has(feature):
-            raise HTTPException(403, "editing is not enabled on this server" if not signed_in() and not who.name
-                                else f"you are signed in to look, not to change: {said.ask}" if feature in ("routes", "signs")
-                                else f"that is not switched on for you: {said.ask}")
+            raise HTTPException(403, tx("editing is not enabled on this server") if not signed_in() and not who.name
+                                else tx("you are signed in to look, not to change: {0}", said.ask) if feature in ("routes", "signs")
+                                else tx("that is not switched on for you: {0}", said.ask))
         origin = request.headers.get("origin")
         if origin and urlparse(origin).netloc != request.headers.get("host"):
-            raise HTTPException(403, "changes are only accepted from this site's own page")
+            raise HTTPException(403, tx("changes are only accepted from this site's own page"))
         return Author(who.name, who.through, who.email)
     return allowed
 

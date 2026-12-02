@@ -36,6 +36,7 @@ from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.say import tx
 
 features.feature("issues", "mark on the map what is wrong or to be done on a route, and say when a route is closed",
                  "ask to be given the feature `issues`")
@@ -72,14 +73,14 @@ def _route(conn, route: str) -> dict:
     found = _rows(conn, "SELECT id::text, code FROM core.route WHERE id = %(r)s::uuid AND status = 'active'",
                   {"r": route}) if _uuid(route) else []
     if not found:
-        raise NotFound("no route of ours in use has that id")
+        raise NotFound(tx("no route of ours in use has that id"))
     return found[0]
 
 
 def _text(text) -> str:
     text = (text or "").strip()
     if not text:
-        raise Invalid("say what it is: the text cannot be empty")
+        raise Invalid(tx("say what it is: the text cannot be empty"))
     return text[:2000]
 
 
@@ -87,7 +88,7 @@ def _dates(kind: str, valid_from, valid_until) -> tuple:
     if kind not in NOTICES:
         return None, None               # only a notice is from and until
     if valid_from and valid_until and valid_until < valid_from:
-        raise Invalid("it cannot end before it begins")
+        raise Invalid(tx("it cannot end before it begins"))
     return valid_from, valid_until
 
 
@@ -113,7 +114,7 @@ def report(conn, author, *, route: str, kind: str, text: str, about: str = "spot
     route's start}`. A part is `{"from_point": .., "to_point": ..}` or `{"from_m": .., "to_m": ..}`, or one of each.
     """
     if kind not in KINDS or about not in ABOUT or state not in STATES:
-        raise Invalid(f"kind is one of {', '.join(KINDS)}; about one of {', '.join(ABOUT)}; state one of {', '.join(STATES)}")
+        raise Invalid(tx("kind is one of {0}; about one of {1}; state one of {2}", ', '.join(KINDS), ', '.join(ABOUT), ', '.join(STATES)))
     r = _route(conn, route)
     valid_from, valid_until = _dates(kind, valid_from, valid_until)
     along = _along(conn, on_route.Route(conn, r["id"]), about, spot, parts)
@@ -133,7 +134,7 @@ def report(conn, author, *, route: str, kind: str, text: str, about: str = "spot
 def _kept(conn, entry: str) -> dict:
     found = _rows(conn, "SELECT * FROM ops.entry WHERE id = %(e)s::uuid", {"e": entry}) if _uuid(entry) else []
     if not found:
-        raise NotFound("no such issue")
+        raise NotFound(tx("no such issue"))
     return found[0]
 
 
@@ -153,7 +154,7 @@ def change(conn, author, entry: str, said: dict) -> dict:
         _event(conn, author, entry, "entry.followed", {"route": now["route_now"], "along": now["along_now"]})
     kind, about = said.get("kind", row["kind"]), said.get("about", row["about"])
     if kind not in KINDS or about not in ABOUT or said.get("state", row["state"]) not in STATES:
-        raise Invalid(f"kind is one of {', '.join(KINDS)}; about one of {', '.join(ABOUT)}; state one of {', '.join(STATES)}")
+        raise Invalid(tx("kind is one of {0}; about one of {1}; state one of {2}", ', '.join(KINDS), ', '.join(ABOUT), ', '.join(STATES)))
     for key in ("kind", "state", "about"):
         if key in said and said[key] != row[key]:
             sets[key], was[key] = said[key], [row[key], said[key]]
@@ -165,7 +166,8 @@ def change(conn, author, entry: str, said: dict) -> dict:
             sets[key], was[key] = value, [str(row[key]) if row[key] else None, str(value) if value else None]
     if said.get("spot") or said.get("parts") or "about" in sets:
         if about != "route" and not said.get("spot" if about == "spot" else "parts"):
-            raise Invalid(f"say where on the route it is: {'the spot' if about == 'spot' else 'the parts'}")
+            raise Invalid(tx("say where on the route it is: the spot") if about == "spot"
+                          else tx("say where on the route it is: the parts"))
         route = now["route_now"]
         if not route and about == "spot" and (said.get("spot") or {}).get("point"):
             # Adrift: put on whichever route in use is clicked, of the season of the route it was said on.
@@ -173,7 +175,7 @@ def change(conn, author, entry: str, said: dict) -> dict:
             route = on_route.on(conn, None, *said["spot"]["point"], season=was_of[0] if was_of else seasons.SUMMER)["route"]
             sets["area"] = conn.execute("SELECT lower(left(code, 3)) FROM core.route WHERE id = %s", (route,)).fetchone()[0]
         if not route:
-            raise Invalid("its route is gone: say where it is by clicking a route in use")
+            raise Invalid(tx("its route is gone: say where it is by clicking a route in use"))
         along = _along(conn, on_route.Route(conn, route), about, said.get("spot"), said.get("parts"))
         if along != (sets.get("along") or row["along"]) or route != str(row["route_id"]):
             sets.update(route_id=route, along=along)

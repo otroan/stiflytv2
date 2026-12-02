@@ -19,6 +19,8 @@ import json
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from stiflyt2.say import tx
+
 MESSAGE_MAX = 2000
 TRACE_MAX = 8000
 ARGUMENTS_MAX = 8000
@@ -100,7 +102,7 @@ def entries(conn, entry_id: int) -> list[dict]:
         FROM feedback.entry e JOIN feedback.entry o USING (kind, what, pattern)
         WHERE o.id = %(id)s ORDER BY e.id DESC""", {"id": entry_id})
     if not found:
-        raise NotFound(f"no entry {entry_id}")
+        raise NotFound(tx("no entry {0}", entry_id))
     _called(conn, found)
     return found
 
@@ -108,7 +110,7 @@ def entries(conn, entry_id: int) -> list[dict]:
 def mark(conn, entry_id: int, fixed_in: str | None = None) -> int:
     """Say that an entry, and every one that says the same, has been looked at; or put right, and in what commit."""
     if not conn.execute("SELECT 1 FROM feedback.entry WHERE id = %s", (entry_id,)).fetchone():
-        raise NotFound(f"no entry {entry_id}")
+        raise NotFound(tx("no entry {0}", entry_id))
     return conn.execute("""
         UPDATE feedback.entry e SET seen_at = coalesce(e.seen_at, now()), fixed_in = coalesce(%(fixed)s, e.fixed_in)
         FROM feedback.entry o

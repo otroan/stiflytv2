@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from stiflyt2.say import tx
+
 SUMMER = "summer"
 WINTER = "winter"
 SEASONS = (SUMMER, WINTER)
@@ -42,7 +44,7 @@ def known(season: str | None) -> str:
     if season is None:
         return SUMMER
     if season not in SEASONS:
-        raise Unknown(f"a season is {' or '.join(SEASONS)}")
+        raise Unknown(tx("a season is {0}", ' or '.join(SEASONS)))
     return season
 
 

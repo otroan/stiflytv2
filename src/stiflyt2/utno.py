@@ -25,6 +25,7 @@ import httpx
 
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.say import tx
 
 HOSTS = ("ut.no", "www.ut.no")
 PAGE = "https://ut.no/rutebeskrivelse/{number}"
@@ -48,8 +49,8 @@ def number(address: str | int) -> int:
         return int(found.group(1))
     if said.isdigit() and len(said) <= 12:
         return int(said)
-    raise Invalid("give the address of the route's page on UT.no, like https://ut.no/rutebeskrivelse/13394424, "
-                  "or the number in it")
+    raise Invalid(tx("give the address of the route's page on UT.no, like https://ut.no/rutebeskrivelse/13394424, "
+                    "or the number in it"))
 
 
 def address(route_number: int) -> str:
@@ -125,22 +126,22 @@ def fetch(route_number: int, http: httpx.Client | None = None) -> dict:
         try:
             answer = http.get(address(route_number))
         except httpx.HTTPError as e:
-            raise Unavailable(f"UT.no did not answer ({type(e).__name__})") from e
+            raise Unavailable(tx("UT.no did not answer ({0})", type(e).__name__)) from e
         finally:
             _last[0] = time.monotonic()
             if own:
                 http.close()
     if answer.status_code in (404, 410):
-        raise NotFound(f"UT.no has no route description with the number {route_number}")
+        raise NotFound(tx("UT.no has no route description with the number {0}", route_number))
     if answer.status_code != 200 or answer.url.host not in HOSTS or len(answer.content) > MOST:
-        raise Unavailable(f"UT.no did not give the page (answered {answer.status_code})")
+        raise Unavailable(tx("UT.no did not give the page (answered {0})", answer.status_code))
     try:
         route = json.loads(_DATA.search(answer.text).group(1))["props"]["pageProps"]["route"]
         if route["__typename"] != "Route" or int(route["id"]) != route_number:
             raise KeyError("another thing than the route asked for")
     except (AttributeError, KeyError, TypeError, ValueError) as e:
-        raise Unavailable("UT.no's page for the route is not put together as it used to be: "
-                          "the description could not be read out of it") from e
+        raise Unavailable(tx("UT.no's page for the route is not put together as it used to be: the description could not "
+                            "be read out of it")) from e
 
     def said(key: str) -> str | None:
         value = route.get(key)

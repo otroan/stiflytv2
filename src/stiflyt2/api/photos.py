@@ -16,6 +16,7 @@ from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
 from stiflyt2.api.params import Season
 from stiflyt2.ops import photos, undo
+from stiflyt2.say import tx
 
 V1 = "/api/v1/photos"
 May = Annotated[str, Depends(auth.may("photos"))]
@@ -25,7 +26,7 @@ Id = Annotated[str, Path(max_length=40)]
 def _adder(who: May, request: Request):
     person = auth.person_of(request)
     if not (person.edits or person.operates):
-        raise HTTPException(403, "you may look at photos; adding and changing them needs the editor or operations role")
+        raise HTTPException(403, tx("you may look at photos; adding and changing them needs the editor or operations role"))
     return who
 
 
