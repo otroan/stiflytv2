@@ -68,6 +68,10 @@ Norwegian in the band and fails when the pages asked for a text the table
 lacks (`untranslated`). The choice is the browser's language to begin with
 and is kept in the browser (`stiflyt2.lang`).
 
+A whole script is marked with `tools/lang/mark.mjs`, which reads it by its
+syntax and leaves alone what is not for a person (how to run it is at its
+top); `tools/lang/keys.mjs` lists what is then to be translated.
+
 **A walk through both pages in a real browser**, with real clicks, is
 `tests/browser/smoke.mjs` (Node 22 and Chrome on your own machine, nothing to
 install). It changes nothing: every request but GET is stopped before it
