@@ -49,7 +49,7 @@ from stiflyt2 import features, height, seasons
 from stiflyt2.domain import routes as owned
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
-from stiflyt2.say import tx
+from stiflyt2.say import later, listed, tx
 
 features.feature("trips", "plan trips that cover routes", "ask to be given the feature `trips`")
 
@@ -71,9 +71,9 @@ JOIN_M = 10             # paths and roads from different sources join where an e
 OSM_WALKED = """SELECT 'osm' AS source, id, geom FROM source_index.osm_way
                 WHERE on_foot AND kind <> 'via_ferrata'
                   AND coalesce(sac_scale, '') NOT IN ('demanding_alpine_hiking', 'difficult_alpine_hiking')"""
-CREDITS = {"fkb_wfs": "Paths: FKB Traktorveg og sti, Kartverket, CC BY 4.0",
-           "vegnett": "Roads: NVDB Vegnett Pluss, Kartverket, CC BY 4.0",
-           "osm": "Paths: © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)"}
+CREDITS = {"fkb_wfs": later("Paths: FKB Traktorveg og sti, Kartverket, CC BY 4.0"),
+           "vegnett": later("Roads: NVDB Vegnett Pluss, Kartverket, CC BY 4.0"),
+           "osm": later("Paths: © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)")}
 JOIN_FAR_M = 25_000     # route ends further apart than this are not looked for a way between
 MOST_MAPPED_M = 150_000     # a trip over more route than this does not look for paths and roads between them
 
@@ -233,8 +233,8 @@ def _mapped(conn, stretches: dict[str, Stretch], places: dict[str, dict], cover:
     """
     long = sum(stretches[e].metres for e in cover if e in stretches)
     if long > MOST_MAPPED_M:
-        return {}, (f"Between the routes only along your routes: paths and roads are looked for in trips of up to "
-                    f"{MOST_MAPPED_M // 1000} km of route, and this is {long / 1000:.0f} km.")
+        return {}, tx("Between the routes only along your routes: paths and roads are looked for in trips of up to "
+                      "{0} km of route, and this is {1} km.", MOST_MAPPED_M // 1000, format(long / 1000, ".0f"))
     meets: Counter = Counter()
     for e in cover:
         if e in stretches:
@@ -380,7 +380,7 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
     if not any(e in times for e in cover):
         # Begun where none of it can be reached from: only the routes are walked, and none of them leads there.
         # Said so, with where it would begin if that were left to it.
-        name = (places.get(start) or {}).get("name") or "where it was to begin"
+        name = (places.get(start) or {}).get("name") or tx("where it was to begin")
         try:
             there = plan(stretches, places, cover, hours=hours, tent=tent)["days"][0]["from"]["place"]
         except Invalid:
@@ -563,7 +563,7 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
     total = {k: sum(d[k] for d in days) for k in ("metres", "up_m", "down_m", "minutes", "new_m", "back_m", "off_route_m")}
     total["twice_m"] = total["metres"] - total["new_m"]
     return {"days": days, "total": total, "covered": sorted({c for e in seen for c in cover[e]}, key=_by_code),
-            "left_out": left_out, "hours": hours, "tent": tent, "credits": [CREDITS[k] for k in sorted(used) if k in CREDITS]}
+            "left_out": left_out, "hours": hours, "tent": tent, "credits": [tx(CREDITS[k]) for k in sorted(used) if k in CREDITS]}
 
 
 def _paired(nodes: list[str], apart) -> list[tuple[str, str]]:
@@ -671,19 +671,19 @@ def _where(node: str, code: str | None, places: dict[str, dict], routes_at: dict
         return places[node]["name"]
     at = routes_at.get(node)
     if not at:
-        return "a spot on the way"
+        return tx("a spot on the way")
     if code is None:                    # come to the routes from off them: which routes
-        named = ", ".join(sorted(at["codes"], key=_by_code)[:3]) or "the routes"
-        return f"the end of {named}" if at["stretches"] == 1 else named
+        named = ", ".join(sorted(at["codes"], key=_by_code)[:3]) or tx("the routes")
+        return tx("the end of {0}", named) if at["stretches"] == 1 else named
     if at["stretches"] == 1:
-        return f"the end of {code}"
+        return tx("the end of {0}", code)
     through = set(arrive.codes if arrive and arrive.kind == "route" else ()) & set(leave.codes if leave and leave.kind == "route" else ())
     here = at["codes"] - through - {code}
     if not here:
         here = at["codes"] - {code}
     if here:
-        return f"the junction with {', '.join(sorted(here, key=_by_code)[:3])}"
-    return f"a junction on {code}" if code else "a junction"
+        return tx("the junction with {0}", ", ".join(sorted(here, key=_by_code)[:3]))
+    return tx("a junction on {0}", code) if code else tx("a junction")
 
 
 _STREETS = ("vegen", "veien", "vegjen", "gata", "gate", "stien", "vegen ", "veg", "vei")
@@ -695,20 +695,21 @@ def _say(kind: str, what: str | None, again: bool, back: bool, to: str, names: l
         for name in names or []:
             if name not in said:
                 said.append(name)
-        along = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}" if said else "paths and roads"
-        return f"{'Back the same way along' if back else 'Along'} {along}{' again' if again and not back else ''} to {to}"
+        along = listed(said) or tx("paths and roads")
+        return (tx("Back the same way along {0} to {1}", along, to) if back
+                else tx("Along {0} again to {1}", along, to) if again else tx("Along {0} to {1}", along, to))
     if back:
-        return f"Back the same way{f' along {what}' if what else ''} to {to}"
-    return f"Along {what or 'the route'}{' again' if again else ''} to {to}"
+        return tx("Back the same way along {0} to {1}", what, to) if what else tx("Back the same way to {0}", to)
+    return tx("Along {0} again to {1}", what or tx("the route"), to) if again else tx("Along {0} to {1}", what or tx("the route"), to)
 
 
 def _off_name(s: Stretch) -> str:
     """A path or road off the routes, as an instruction names it."""
     if s.kind == "path":
-        return "an OpenStreetMap path" if s.source == "osm" else "a path"
+        return tx("an OpenStreetMap path") if s.source == "osm" else tx("a path")
     if not s.name:
-        return "a road"
-    return s.name if s.name.lower().endswith(_STREETS) else f"the road {s.name}"
+        return tx("a road")
+    return s.name if s.name.lower().endswith(_STREETS) else tx("the road {0}", s.name)
 
 
 def _by_code(code: str) -> tuple:
@@ -776,22 +777,24 @@ def for_routes(conn, *, routes: list[str] | None = None, area: str | None = None
         if leg["edge"] in stretches:
             cover.setdefault(leg["edge"], set()).add(leg["code"])
         elif leg["kind"] in ("water", "glacier"):
-            not_on_foot[leg["code"]] = "over water" if leg["kind"] == "water" and not_on_foot.get(leg["code"]) != "over ice" else "over ice"
-    notes = []
+            not_on_foot[leg["code"]] = "water" if leg["kind"] == "water" and not_on_foot.get(leg["code"]) != "ice" else "ice"
+    notes, limited = [], False
     if mapped:
         made, why = _mapped(conn, stretches, places, cover, at[0]["node"] if start else None)
+        limited = bool(why)     # only along the routes: said whatever the days turn out as
         stretches.update(made)
         if why:
             notes.append(why)
         elif made:
-            notes.append("Paths and roads off your routes are timed as flat ground: their heights are not known.")
+            notes.append(tx("Paths and roads off your routes are timed as flat ground: their heights are not known."))
     if start:
         begin = next((a["node"] for a in at if any(a["node"] in (s.a, s.b) for s in stretches.values())), None)
         if begin is None:
             raise Invalid(tx("no route, path or road that can be walked comes to {0}", at[0]["name"]) if mapped else
                           tx("no route that can be walked comes to {0}", at[0]["name"]))
     told = plan(stretches, places, cover, start=begin, hours=hours, tent=tent, back_to_start=back_to_start)
-    told["notes"] = notes if any(d["off_route_m"] for d in told["days"]) or not mapped or any("only along" in n for n in notes) else []
+    told["notes"] = notes if any(d["off_route_m"] for d in told["days"]) or not mapped or limited else []
     told["asked"] = sorted((f["code"] for f in found), key=_by_code)
-    told["not_on_foot"] = [{"code": c, "what": w} for c, w in sorted(not_on_foot.items(), key=lambda x: _by_code(x[0]))]
+    told["not_on_foot"] = [{"code": c, "what": tx("over water") if w == "water" else tx("over ice")}
+                           for c, w in sorted(not_on_foot.items(), key=lambda x: _by_code(x[0]))]
     return told

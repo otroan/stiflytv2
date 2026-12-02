@@ -39,7 +39,7 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import features, height, seasons, terrain
 from stiflyt2.domain.places import Invalid, NotFound
-from stiflyt2.say import tx
+from stiflyt2.say import later, tx
 
 features.feature("planner", "plan a walk from anywhere to anywhere in Norway",
                  "ask to be given the feature `planner`")
@@ -67,11 +67,11 @@ CLASSES = {                 # what a stretch is, as it is told and drawn
     "dnt": "a route of DNT's", "marked": "a marked route", "path": "a path", "road": "a road",
     "ferry": "a ferry", "off": "no way mapped", "field": "across country"}
 PATHS = ("path", "footway", "track", "bridleway", "steps", "via_ferrata", "trail")
-CREDITS = {"osm": "Paths and roads: © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)",
-           "turrutebasen": "Marked routes: Turrutebasen, Kartverket, CC BY 4.0",
-           "height": "Heights: Kartverket's height model",
-           "terrain": "Across country: Kartverket's national height model, CC BY 4.0, and OpenStreetMap's water, "
-                      "rivers, bogs and glaciers"}
+CREDITS = {"osm": later("Paths and roads: © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)"),
+           "turrutebasen": later("Marked routes: Turrutebasen, Kartverket, CC BY 4.0"),
+           "height": later("Heights: Kartverket's height model"),
+           "terrain": later("Across country: Kartverket's national height model, CC BY 4.0, and OpenStreetMap's water, "
+                            "rivers, bogs and glaciers")}
 HUT_M = 400                 # a hut this near the way is passed
 STEP_M = 50                 # heights are asked for this often along the way
 MOST_HEIGHTS = 4000         # and no more often than this many points for the whole way
@@ -508,7 +508,7 @@ def plan(conn, points: list, o: Options | None = None, straight: list[bool] | No
             "snapped": {str(i): at for i, at in sorted(moved.items())},
             "joints": sorted(j for j in joints if j < len(coords)),
             "crossings": _crossings(crossings),
-            "credits": [CREDITS[k] for k in ("osm", "turrutebasen", "terrain") if k in origins],
+            "credits": [tx(CREDITS[k]) for k in ("osm", "turrutebasen", "terrain") if k in origins],
             "options": {"prefer": o.prefer, "ferries": o.ferries, "ice": o.ice, "alpine": o.alpine,
                         "mountains": o.mountains, "across": o.across, "wade": o.wade, "fords": o.fords}}
 
@@ -669,15 +669,15 @@ def _named(conn, steps: list[dict], coords: list) -> None:
 
 
 def _says(s: dict) -> str:
-    what = {"dnt": "Along DNT's marked route", "marked": "Along a marked route", "path": "Path",
-            "road": "Road", "ferry": "Ferry", "off": "Straight, with no path (a sketch)",
-            "field": "Across country, with no path"}[s["class"]]
+    what = {"dnt": tx("Along DNT's marked route"), "marked": tx("Along a marked route"), "path": tx("Path"),
+            "road": tx("Road"), "ferry": tx("Ferry"), "off": tx("Straight, with no path (a sketch)"),
+            "field": tx("Across country, with no path")}[s["class"]]
     if s.get("routes"):
         what += f" {s['routes']}"
     if s["name"] and (s["class"] in ("path", "road", "ferry") or not s.get("routes")):
         what += f", {s['name']}"
     if s["ice"]:
-        what += ", over a glacier"
+        what += tx(", over a glacier")
     return what
 
 
@@ -735,7 +735,7 @@ def heights(conn, parts: list[dict], hours: float = 7.0, http=None) -> dict:
         finally:
             if own:
                 http.close()
-        credit = CREDITS["height"]
+        credit = tx(CREDITS["height"])
     known = [h for h in z if h is not None]
     up, down = height.climb(known) if known else (0.0, 0.0)
     flat_pts = list(zip(at, [h if h is not None else (known[0] if known else 0) for h in z], strict=True))
@@ -784,7 +784,7 @@ def _days(conn, samples: list, at: list, minutes: list, hours: float) -> list[di
         over = [h for h in huts if begun + hours * 60 < h["minute"] <= begun + hours * 60 + DAY_OVER]
         hut = reach[-1] if reach else over[0] if over else None
         if hut:
-            days.append({"to": hut["name"] or "a hut", "hut": _hut(hut), "at_m": round(hut["at_m"]),
+            days.append({"to": hut["name"] or tx("a hut"), "hut": _hut(hut), "at_m": round(hut["at_m"]),
                          "minutes": round(hut["minute"] - begun), "metres": round(hut["at_m"] - begun_m)})
             begun, begun_m = hut["minute"], hut["at_m"]
         else:

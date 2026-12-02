@@ -77,7 +77,7 @@ function renderTrips() {
       trip.credits && trip.credits.length ? el("div", { class: "sub" }, `${trip.credits.join(". ")}.`) : "",
       el("div", { class: "sub" }, tx("On the map each day is a line in its colour and ends at its number; S is where the trip begins. What is walked a second time is dashed.")),
       trip.left_out.length ? el("div", { class: "sub" }, tx`Left out, as no way on foot leads there from the rest: ${trip.left_out.join(", ")}.`) : "",
-      trip.not_on_foot.length ? el("div", { class: "sub" }, tx`Not walked where they go ${[...new Set(trip.not_on_foot.map(x => txOf(x.what)))].join(tx(" or "))}: ${trip.not_on_foot.map(x => x.code).join(", ")}.`) : "",
+      trip.not_on_foot.length ? el("div", { class: "sub" }, tx`Not walked where they go ${[...new Set(trip.not_on_foot.map(x => x.what))].join(tx(" or "))}: ${trip.not_on_foot.map(x => x.code).join(", ")}.`) : "",
       el("ol", { class: "trip-days" }, ...days.map(d => el("li", { class: tripDay === d.day ? "hit current" : "hit", tabindex: 0, "data-day": d.day,
           onclick: () => { tripDay = tripDay === d.day ? null : d.day; render(); showDays(tripDay ? [d] : days); },
           onkeydown: e => { if (e.key === "Enter") e.target.click(); } },

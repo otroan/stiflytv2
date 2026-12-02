@@ -86,7 +86,7 @@ function routeLandowners(r) {
       el("div", { class: "actions" },
         f.properties.some(p => p.id) && A.owners !== true ? el("button", { class: "btn", disabled: A.owners === "asking", onclick: ask,
           title: tx("Asked of Kartverket's property register; that you asked is kept, not what it said") }, A.owners === "asking" ? tx("Asking the register…") : tx("Look up who owns them")) : "",
-        f.properties.some(p => p.id) ? el("a", { class: "btn", href: new URL(`landowners/along.xlsx?route=${encodeURIComponent(r.id)}`, API).href,
+        f.properties.some(p => p.id) ? el("a", { class: "btn", href: new URL(`landowners/along.xlsx?route=${encodeURIComponent(r.id)}${TEXTS ? "&lang=nb" : ""}`, API).href,
           title: tx("The properties and their owners as an Excel list. Personal data: for the work on the route") }, tx("Download the list (Excel)")) : ""),
       el("div", { class: "sub", style: "margin-top:6px" }, tx("From Kartverket's property map and property register. Names and addresses are personal data: for the work on the route, not to be passed on.")))];
 }

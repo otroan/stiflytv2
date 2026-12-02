@@ -15,7 +15,7 @@ PAGES = [STATIC / "drift.html", STATIC / "index.html"]
 # Words that come from the server and are shown as they are (`txOf`), and the two forms of nouns that the code
 # keeps in a list of its own and counts with `many`. What the server says in whole sentences it says in the
 # language asked for itself (`stiflyt2.say`, tests/test_say.py).
-FROM_THE_SERVER = {"over water", "over ice", "text", "colour", "direction", "distance", "post", "taken_out"}
+FROM_THE_SERVER = {"text", "colour", "direction", "distance", "post", "taken_out"}
 COUNTED_ELSEWHERE = {"hut|huts", "parking place|parking places", "glacier edge|glacier edges", "other place|other places"}
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "b": "\b", "f": "\f", "v": "\v"}
 

@@ -644,17 +644,17 @@ def _said(conn, net: _Network | None = None) -> dict:
         """The five parts of a sign's key as they are now, or in words what of it is no longer there."""
         here = junction(node)
         if here is None:
-            return "the junction it stood at is gone"
+            return tx("the junction it stood at is gone")
         to = about(to_type, to_id)
         if to is None:
-            return "where it pointed to is no longer there"
+            return tx("where it pointed to is no longer there")
         along = stretch(edge, here)
         if along is None:
-            return "the stretch it pointed along is gone, or no longer leaves its junction"
+            return tx("the stretch it pointed along is gone, or no longer leaves its junction")
         if apart and apart not in codes:
             codes[apart] = anchor.code_now(conn, apart)
         if apart and not codes[apart]:
-            return f"the route it was told apart by, {apart}, is no longer there"
+            return tx("the route it was told apart by, {0}, is no longer there", apart)
         return (here, along, to[0], to[1], codes[apart] if apart else "")
 
     adrift, moved = [], []
@@ -664,7 +664,7 @@ def _said(conn, net: _Network | None = None) -> dict:
         if isinstance(now, str):
             adrift.append({"kind": "sign", "row": row, "why": now})
         elif sign_key(*now) in signs:
-            adrift.append({"kind": "sign", "row": row, "why": "something else has been decided since about the sign this has become"})
+            adrift.append({"kind": "sign", "row": row, "why": tx("something else has been decided since about the sign this has become")})
         else:
             signs[sign_key(*now)] = {**row, "node_id": now[0], "first_edge": now[1], "to_type": now[2], "to_id": now[3], "route": now[4]}
             if now != stored:
@@ -673,9 +673,9 @@ def _said(conn, net: _Network | None = None) -> dict:
     for row in site_rows:
         now = about(row["at_type"], row["at_id"])
         if now is None:
-            adrift.append({"kind": "site", "row": row, "why": "the junction or place it was at is gone"})
+            adrift.append({"kind": "site", "row": row, "why": tx("the junction or place it was at is gone")})
         elif now in sites:
-            adrift.append({"kind": "site", "row": row, "why": "the place its junction has become part of has a sign site of its own"})
+            adrift.append({"kind": "site", "row": row, "why": tx("the place its junction has become part of has a sign site of its own")})
         else:
             sites[now] = row
             if now != (row["at_type"], str(row["at_id"])):
@@ -684,9 +684,9 @@ def _said(conn, net: _Network | None = None) -> dict:
     for row in post_rows:
         node = junction(row["node_id"])
         if node is None:
-            adrift.append({"kind": "post", "row": row, "why": "the junction it stood at is gone"})
+            adrift.append({"kind": "post", "row": row, "why": tx("the junction it stood at is gone")})
         elif (node, row["no"]) in posts:
-            adrift.append({"kind": "post", "row": row, "why": "the junction it stood at was joined to one that has a post of its own"})
+            adrift.append({"kind": "post", "row": row, "why": tx("the junction it stood at was joined to one that has a post of its own")})
         else:
             posts[(node, row["no"])] = row
             if node != str(row["node_id"]):
@@ -1281,7 +1281,7 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
             raise Invalid(tx("a sign points to a place of yours or to a spot on a route: that is more than {0} m from "
                             "every place and more than {1} m from every route in use", PLACE_M, ON_ROUTE_M))
         if not text:
-            return {"needs": "name", "why": "that is no place of yours, but a spot on a route: say what the sign is to say"}
+            return {"needs": "name", "why": tx("that is no place of yours, but a spot on a route: say what the sign is to say")}
         to_type, to_id = "point", str(conn.execute(
             "INSERT INTO ops.sign_point (edge_id, geom, created_by) VALUES (%s, %s::geometry, %s) RETURNING id",
             (found[0]["edge"], found[0]["at"], str(author))).fetchone()[0])
@@ -1386,23 +1386,24 @@ def take_out_order(conn, area: str, author, keys: list[str] | None = None, note:
 def _decided(kind: str, row: dict) -> list[str]:
     """What a kept row says, in words. Nothing, when it only stands for what is worked out anyway."""
     if kind == "sign":
-        said = [f"arrow {row['direction']}" if row["direction"] else "", f"colour {row['colour']}" if row["colour"] else "",
-                f"says “{row['text']}”" if row["text"] else "",
-                f"{km_text(shown_km(row['distance_m'], 1.0))} km by hand" if row["distance_m"] is not None else "",
-                f"hangs on post {row['post_no']}" if row["post_no"] else "", "taken out" if row["taken_out"] else "",
-                "on the order" + (f" ({row['why']})" if row["why"] else "") if row["to_order"] else "",
-                f"said to be up, from order {row['up_order']}" if row["up_order"] else "",
-                "a destination added by hand" if row["added"] else ""]
+        said = [tx("arrow {0}", row["direction"]) if row["direction"] else "", tx("colour {0}", row["colour"]) if row["colour"] else "",
+                tx("says “{0}”", row["text"]) if row["text"] else "",
+                tx("{0} km by hand", km_text(shown_km(row["distance_m"], 1.0))) if row["distance_m"] is not None else "",
+                tx("hangs on post {0}", row["post_no"]) if row["post_no"] else "", tx("taken out") if row["taken_out"] else "",
+                (tx("on the order ({0})", row["why"]) if row["why"] else tx("on the order")) if row["to_order"] else "",
+                tx("said to be up, from order {0}", row["up_order"]) if row["up_order"] else "",
+                tx("a destination added by hand") if row["added"] else ""]
     elif kind == "post":
-        said = ["placed by hand" if row["x"] is not None else "", "taken out" if row["taken_out"] else "",
-                "a further post" if row["no"] > 1 else "",
-                "carries a name sign" + (f" that says “{row['name_text']}”" if row["name_text"] else "") if row["name_sign"] else "",
-                "its name sign on the order" if row["name_to_order"] else ""]
+        said = [tx("placed by hand") if row["x"] is not None else "", tx("taken out") if row["taken_out"] else "",
+                tx("a further post") if row["no"] > 1 else "",
+                (tx("carries a name sign that says “{0}”", row["name_text"]) if row["name_text"] else tx("carries a name sign"))
+                if row["name_sign"] else "",
+                tx("its name sign on the order") if row["name_to_order"] else ""]
     else:
-        said = [f"code {row['code']}" if row["code"] else "", f"called “{row['name']}”" if row["name"] else "",
-                "said to have no signs" if row["status"] == NO_SIGNS else "",
-                "a text for the back of its signs" if row["back_text"] else "",
-                "somebody the signs are sent to" if row["send_to_name"] or row["send_to_address"] else ""]
+        said = [tx("code {0}", row["code"]) if row["code"] else "", tx("called “{0}”", row["name"]) if row["name"] else "",
+                tx("said to have no signs") if row["status"] == NO_SIGNS else "",
+                tx("a text for the back of its signs") if row["back_text"] else "",
+                tx("somebody the signs are sent to") if row["send_to_name"] or row["send_to_address"] else ""]
     return [word for word in said if word]
 
 
@@ -1422,9 +1423,9 @@ def adrift(conn) -> list[dict]:
     loose = [*said["adrift"]]
     for kind in ("sign", "post", "site"):
         loose += [{"kind": kind, "row": row,
-                   "why": {"sign": "the routes no longer give a sign from there to there",
-                           "post": "no post stands at that junction any more",
-                           "site": "there is no sign site there any more"}[kind]}
+                   "why": {"sign": tx("the routes no longer give a sign from there to there"),
+                           "post": tx("no post stands at that junction any more"),
+                           "site": tx("there is no sign site there any more")}[kind]}
                   for row in said[f"{kind}s"].values() if row["id"] not in found]
     loose = [item for item in loose if _decided(item["kind"], item["row"])]
     if not loose:
@@ -1443,7 +1444,7 @@ def adrift(conn) -> list[dict]:
                               ([str(i["row"]["to_id"]) for i in loose if i["kind"] == "sign"],)).fetchall())
     nameless = [n for n in where.values() if not n["name"]]      # a junction that is no place: what it lies by
     for n, near in zip(nameless, _nearby(conn, [(n["x"], n["y"]) for n in nameless]), strict=True):
-        n["name"] = f"a junction by {near['name']}" if near else "a junction with no name"
+        n["name"] = tx("a junction by {0}", near["name"]) if near else tx("a junction with no name")
     free: dict[str, list[dict]] = {}       # the signs at each junction that nothing is decided about yet
     for site in worked_out["sites"]:
         for post in site["posts"]:
@@ -1459,7 +1460,7 @@ def adrift(conn) -> list[dict]:
                  "at": at.get("name"), "lon": at.get("lon"), "lat": at.get("lat"),
                  "last_said": row["updated_at"], "by": row.get("updated_by"), "to": None, "moves": []}
         if kind == "sign":
-            entry["to"] = row["text"] or named.get(str(row["to_id"])) or "where a route ends"
+            entry["to"] = row["text"] or named.get(str(row["to_id"])) or tx("where a route ends")
             here = free.get(str(row["node_id"]), [])
             entry["moves"] = [{k: m[k] for k in ("key", "text", "km", "site")}
                               for m in sorted(here, key=lambda m: (m["to"] != str(row["to_id"]), m["text"] or ""))][:8]

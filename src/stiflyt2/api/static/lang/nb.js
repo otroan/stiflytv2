@@ -889,7 +889,6 @@ const NB = {
 "parking place|parking places": "parkering|parkeringer",
 "glacier edge|glacier edges": "brekant|brekanter",
 "other place|other places": "annet sted|andre steder",
-"over ice": "over is",
 "text": "tekst",
 "colour": "farge",
 "direction": "pilretning",

@@ -30,7 +30,7 @@ from stiflyt2 import features
 from stiflyt2.config import settings
 from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import along as on_route
-from stiflyt2.say import tx
+from stiflyt2.say import day, tx
 
 features.feature("landowners", "see who owns the ground the routes cross", "ask to be given the feature `landowners`")
 
@@ -69,7 +69,7 @@ def _unit(u: dict, municipality: str | None, names: dict) -> dict:
     property number ("Mnr mangler", "Mnr vann mangler"): nobody is asked who owns it."""
     town = names.get(municipality, municipality)
     if not u.get("gnr"):
-        return {"id": None, "label": "water without a property number" if u.get("bnr") == 1 else "land without a property number",
+        return {"id": None, "label": tx("water without a property number") if u.get("bnr") == 1 else tx("land without a property number"),
                 "municipality": town, "name": None, "type": None}
     return {"id": str(u["id"]) if u.get("id") is not None else None, "label": _label(municipality, u),
             "municipality": town, "name": (u.get("name") or "").strip() or None, "type": u.get("type")}
@@ -98,8 +98,8 @@ def at(conn, lon: float, lat: float) -> dict:
             SELECT municipality_no, min(municipality) FROM source_index.place
             WHERE municipality_no IS NOT NULL AND ST_DWithin(geom, {_POINT}, 10000)
             GROUP BY 1 ORDER BY min(ST_Distance(geom, {_POINT})) LIMIT 1""", {"lon": lon, "lat": lat}).fetchone()
-        said = (f"The property map of {near[1]} is not loaded: no property is known here." if near and near[0] not in _loaded(conn)
-                else "No property is known here.")
+        said = (tx("The property map of {0} is not loaded: no property is known here.", near[1]) if near and near[0] not in _loaded(conn)
+                else tx("No property is known here."))
         return {"parcel": None, "units": [], "outline": None, "said": said}
     p, names = found[0], _names(conn)
     return {"parcel": p["parcel"], "municipality": names.get(p["municipality_no"], p["municipality_no"]),
@@ -155,7 +155,7 @@ def along(conn, route: str) -> dict:
             merged.append({**s, "lines": [s["line"]]})
     properties: dict[str, dict] = {}
     for s in merged:
-        for u in s["units"] or [{"id": None, "label": "not in the cadastre", "municipality": None, "name": None, "type": None}]:
+        for u in s["units"] or [{"id": None, "label": tx("not in the cadastre"), "municipality": None, "name": None, "type": None}]:
             p = properties.setdefault(_key(u), {**u, "metres": 0.0, "spans": [], "lines": []})
             p["spans"].append({"from_m": round(s["from_m"]), "to_m": round(s["to_m"])})
             p["metres"] += s["to_m"] - s["from_m"]
@@ -392,12 +392,12 @@ def workbook(found: dict) -> bytes:
     sheet = book.active
     route = found["route"]
     sheet.title = route["code"][:31]
-    sheet.append([f"Landowners along {route['code']} {route.get('name') or ''}".strip()])
-    sheet.append([(f"From Kartverket's property map and property register, {datetime.now(UTC):%-d %b %Y}. "
-                   "Personal data: for the work on the route, not to be passed on.")])
+    sheet.append([tx("Landowners along {0} {1}", route["code"], route.get("name") or "").strip()])
+    sheet.append([tx("From Kartverket's property map and property register, {0}. "
+                     "Personal data: for the work on the route, not to be passed on.", day(datetime.now(UTC)))])
     sheet.append([])
-    head = ["Property", "Municipality", "Name of the property", "Along the route, km", "Metres", "Owner", "Share",
-            "Role", "Postal address", "Organisation number"]
+    head = [tx("Property"), tx("Municipality"), tx("Name of the property"), tx("Along the route, km"), tx("Metres"), tx("Owner"),
+            tx("Share"), tx("Role"), tx("Postal address"), tx("Organisation number")]
     sheet.append(head)
     for cell in sheet[4]:
         cell.font = Font(bold=True)
@@ -409,14 +409,15 @@ def workbook(found: dict) -> bytes:
             if o is None:
                 sheet.append(start + ["", "", "", "", ""])
                 continue
-            sheet.append(start + [o["name"] + (" (a property)" if o["kind"] == "property" else ""), o["share"],
+            sheet.append(start + [tx("{0} (a property)", o["name"]) if o["kind"] == "property" else o["name"], o["share"],
                                   o["said"] or o["role"], o["address"], o["org_number"]])
             for n in o.get("owners") or []:      # who owns the property that owns a share
-                sheet.append(start + [f"{n['name']}, through {o['label']}", f"{n['share'] or ''} of {o['share'] or ''}".strip(" of"),
+                sheet.append(start + [tx("{0}, through {1}", n["name"], o["label"]),
+                                      tx("{0} of {1}", n["share"], o["share"]) if n["share"] and o["share"] else n["share"] or o["share"] or "",
                                       n["said"] or n["role"], n["address"], n["org_number"]])
     if found.get("owners_unavailable"):
         sheet.append([])
-        sheet.append([f"Owners not given: {found['owners_unavailable']}"])
+        sheet.append([tx("Owners not given: {0}", found["owners_unavailable"])])
     for i, width in enumerate((16, 14, 24, 18, 9, 32, 7, 16, 40, 14), start=1):
         sheet.column_dimensions[get_column_letter(i)].width = width
     out = io.BytesIO()

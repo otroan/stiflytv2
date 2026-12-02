@@ -288,10 +288,10 @@ def _shown(conn, rows: list[dict]) -> list[dict]:
             at = (points.get((r["along_now"][0]["edge"], r["along_now"][0]["at"])) if r["about"] == "spot"
                   else lines[0][len(lines[0]) // 2] if lines else None)
         adrift = (None if here
-                  else "the route is gone, and nothing came instead" if r["about"] == "route"
-                  else "what it lay along is gone, and nothing came instead" if r["lost"]
-                  else "no route in use walks all of it now" if routes
-                  else "it lies on no route in use now")
+                  else tx("the route is gone, and nothing came instead") if r["about"] == "route"
+                  else tx("what it lay along is gone, and nothing came instead") if r["lost"]
+                  else tx("no route in use walks all of it now") if routes
+                  else tx("it lies on no route in use now"))
         notice = r["kind"] in NOTICES
         told.append({
             "id": str(r["id"]), "kind": r["kind"], "says": KINDS[r["kind"]], "notice": notice, "about": r["about"],
