@@ -42,6 +42,7 @@ _WHAT = {
     "post.taken_out": later("a post taken out"),
     "post.back_in": later("a post put back"),
     "post.name_sign": later("a name sign on a post"),
+    "post.arrows_right": later("the arrows of a post said to be right"),
     "post.forgotten": later("what was kept about a post that is gone, forgotten"),
     "sign.changed": later("what was said of a sign"),
     "sign.added": later("a destination added to a post"),

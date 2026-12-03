@@ -44,6 +44,8 @@ terrain_app = typer.Typer(help="How high the ground is anywhere in Norway, from 
 app.add_typer(terrain_app, name="terrain")
 tracks_app = typer.Typer(help="GPX tracks walked on the routes")
 app.add_typer(tracks_app, name="tracks")
+signs_app = typer.Typer(no_args_is_help=True, help="Sign posts and what hangs on them")
+app.add_typer(signs_app, name="signs")
 
 File = Annotated[Path | None, typer.Option(help="Use a local copy of the delivery")]
 
@@ -1184,6 +1186,16 @@ def terrain_fetch(again: Annotated[bool, typer.Option("--again", help="Also the 
     except terrain.Unavailable as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
+
+
+@signs_app.command("remember-arrows")
+def signs_remember_arrows() -> None:
+    """For every placed post that has none remembered: remember which way its signs point now, so that a sign says
+    when a mended route turns its arrow. For the posts placed before that was kept; changes nothing else."""
+    from stiflyt2.ops import signs
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        typer.echo(json.dumps({"posts": signs.remember_arrows(conn)}))
 
 
 @tracks_app.callback(invoke_without_command=True)

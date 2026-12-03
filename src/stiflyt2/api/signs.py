@@ -45,6 +45,12 @@ class Post(BaseModel):
     name_sign: bool | None = None               # a sign with the place's name on top of the post
     name_text: Annotated[str, Field(max_length=120)] | None = None      # what it says, if not the site's name
     name_to_order: bool | None = None
+    arrows_right: bool | None = None            # true: its arrows are right as they are now, though one has turned
+
+
+class Stands(BaseModel):
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
 
 
 class Further(BaseModel):
@@ -130,6 +136,18 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with write.connection() as conn:
             signs.remove_site(conn, key, author)
         return Response(status_code=204)
+
+    @app.get(f"{V1}/turned")
+    def turned(area: Area) -> list[dict]:
+        """The signs on placed posts whose arrow has turned since the post was placed: the routes were mended."""
+        with read.connection() as conn:
+            return signs.turned(conn, area)
+
+    @app.post(f"{V1}/posts/{{key}}/arrows")
+    def arrows(key: str, body: Stands) -> dict:
+        """Which way the signs of a post would point if it stood here: asked while the post is dragged. Changes nothing."""
+        with read.connection() as conn:
+            return signs.arrows_at(conn, key, body.lon, body.lat)
 
     @app.patch(f"{V1}/posts/{{key}}", status_code=204)
     def post(key: str, body: Post, author: Operator) -> Response:

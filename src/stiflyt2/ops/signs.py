@@ -47,7 +47,10 @@ waiting until a person says it is up.
 
 What is kept (`ops`) is what a person has decided: that a site has no signs,
 where a post stands, another arrow, text, distance or colour, a sign taken
-out, a further post; and each order as it was taken out. A sign is found
+out, a further post; and each order as it was taken out. With a post a
+person has placed is kept which way each sign on it pointed then: when the
+routes are mended and an arrow comes out the other way, the sign says that
+it has turned, until the post is moved or the arrows are said to be right. A sign is found
 again by the junction it is at, the stretch it points along and where it
 points to, all three ids of the routes' own, which hold when the routes are
 mended.
@@ -88,7 +91,9 @@ NEAR_KM = 5                 # a hut nearer than this, as its sign says it, is on
 ONWARD_KM = 25              # and the post points on to where that hut's signs point, up to this far in all
 NO_STRETCH = "00000000-0000-0000-0000-000000000000"     # a sign added by hand has no stretch of its own
 POST_OUT_M = 4.0            # how far from the junction a post is assumed to stand
-BEARING_OVER_M = 20         # which way a stretch leaves is taken over this far
+BEARING_OVER_M = 20         # which way a stretch leaves is taken over this far. (Over 50 m, tried 2026-12-03 so that
+                            # a few metres' hook at a junction would not decide an arrow, one arrow in nine on the
+                            # assumed posts came out the other way, two of them on signs already ordered: left at 20.)
 AT_THE_EDGE_M = 100         # a sign nearer the ice or the boat than this gives no distance
 # A sign site has no state of its own: its signs hang, are to be made, or are waiting to be put up. The one
 # thing said of a site is that there are to be no signs there. (`ops.sign_site.status` holds it: 'rejected'.)
@@ -580,7 +585,7 @@ def _said(conn, net: _Network | None = None) -> dict:
     site_rows = _rows(conn, "SELECT * FROM ops.sign_site ORDER BY updated_at DESC")
     post_rows = _rows(conn, """
         SELECT id, node_id, no, taken_out, name_sign, name_text, name_to_order, name_up_order, updated_at,
-               ST_X(geom) AS x, ST_Y(geom) AS y
+               ST_X(geom) AS x, ST_Y(geom) AS y, arrows
         FROM ops.sign_post ORDER BY updated_at DESC""")
     sign_rows = _rows(conn, "SELECT * FROM ops.sign ORDER BY updated_at DESC")
     orders = _rows(conn, "SELECT id, at, by, rows FROM ops.sign_order ORDER BY id")
@@ -793,6 +798,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                     at = (at[0] + 2.0 * (no - 1), at[1])
                 by_no[no] = {"key": f"{post['node']}:{no}", "node": post["node"], "no": no, "at": at,
                              "assumed": row.get("x") is None, "taken_out": bool(row.get("taken_out")), "signs": [],
+                             "_arrows": row.get("arrows") if row.get("x") is not None else None,
                              # A sign with the place's name and no arrow, where a person has said the post has one.
                              "name_sign": {"key": f"{post['node']}:{no}|name", "text": row.get("name_text") or name,
                                            "to_order": bool(row.get("name_to_order")), "ordered": None,
@@ -810,6 +816,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                         "colour": own.get("colour") or COLOURS[0], "routes": [],
                         "generated": {"text": sign["name"], "direction": None, "km": None}, "by_hand": [],
                         "bearing": None, "metres": None, "added": True, "no_way": True, "onward": None,
+                        "way": None, "turned": None,
                         "to_order": False, "why": None, "_up": None,
                         "to": {"type": sign["to_type"], "id": sign["to_id"], "name": sign["name"]},
                         "unnamed": not (own.get("text") or sign["name"]), "taken_out": bool(own.get("taken_out")),
@@ -830,9 +837,15 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                 node_at = (net.node[sign["node"]]["x"], net.node[sign["node"]]["y"])
                 way = sign["leaves"] if "leaves" in sign else leaves.get((sign["node"], sign["edge"]))
                 worked_out = arrow(node_at, on["at"], way) if way is not None else None
+                # The way it leaves by, as the arrows of a placed post are remembered and asked ahead: the junction
+                # and the stretch. Turned: it pointed the other way when the post was placed, and is not said by hand.
+                leaves_by = f"{sign['node']}|{sign['edge']}" if sign.get("edge") and "leaves" not in sign else None
+                was = (on["_arrows"] or {}).get(leaves_by) if leaves_by else None
                 on["signs"].append({
                     "key": key, "text": own.get("text") or generated, "km": km,
                     "direction": own.get("direction") or worked_out, "colour": own.get("colour") or COLOURS[0],
+                    "way": leaves_by,
+                    "turned": was if was and worked_out and was != worked_out and not own.get("direction") else None,
                     "routes": sorted(sign["routes"], key=lambda c: (len(c), c)),
                     "generated": {"text": generated, "direction": worked_out, "km": worked_km},
                     "by_hand": sorted(k for k in ("text", "direction", "colour", "distance_m", "post_no")
@@ -870,7 +883,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
         where = _positions(conn, [p["at"] for p in posts] + [site["posts"][0]["at"]])
         for post, at in zip(posts, where, strict=False):
             post.update(lon=at["lon"], lat=at["lat"], utm=at["utm"])
-            del post["at"]
+            del post["at"], post["_arrows"]
         centre = where[-1]
         foreign = sorted({c[:3].lower() for c in site["routes"] if not mine(c)})
         out.append({
@@ -897,8 +910,18 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                            for s in out for p in s["posts"]),
                        "name_signs": sum(bool(p["name_sign"]) and not p["taken_out"] for s in out for p in s["posts"]),
                        "unnamed": sum(s["unnamed"] for s in signs),
+                       "turned": sum(bool(s.get("turned")) for s in signs),
                        "changed_since_ordered": sum(bool(s["ordered"] and s["ordered"]["changed"]) for s in signs)}},
             said, found - {None})
+
+
+def turned(conn, area: str | None = None) -> list[dict]:
+    """The signs on placed posts whose arrow has come out the other way since the post was placed: the routes
+    were mended underneath them. For a person to look at: move the post, or say that the arrows are right."""
+    return [{"site": site["key"], "name": site["name"], "post": post["key"], "sign": sign["key"], "text": sign["text"],
+             "was": sign["turned"], "now": sign["direction"], "lon": post["lon"], "lat": post["lat"]}
+            for site in listing(conn, area)["sites"] for post in site["posts"] if not post["taken_out"]
+            for sign in post["signs"] if sign.get("turned") and not sign["taken_out"]]
 
 
 # --- what a person decides ---------------------------------------------------------------------------------
@@ -1103,11 +1126,57 @@ def _post_parts(conn, key: str) -> tuple[str, int]:
     return _current(conn, "node", node), int(no)
 
 
+def _arrows_from(conn, node: str, at: tuple) -> dict[str, str]:
+    """Which way a sign points along each stretch that leaves a post's junction (and the other junctions of its
+    place, whose signs hang on the same post), read from a post at `at`: by junction and stretch."""
+    nodes = {n["node"]: (n["x"], n["y"]) for n in _rows(conn, """
+        SELECT n.id::text AS node, ST_X(n.geom) AS x, ST_Y(n.geom) AS y FROM core.node n
+        WHERE n.status = 'active' AND (n.id = %(n)s OR n.place_id = (SELECT place_id FROM core.node WHERE id = %(n)s))""",
+        {"n": node})}
+    pairs = {(row[0], row[1]) for row in conn.execute("""
+        SELECT n.id::text, e.id::text FROM core.node n JOIN core.edge_revision r ON n.id IN (r.a_node, r.b_node)
+        JOIN core.edge e ON e.current_revision_id = r.id AND e.status = 'active' AND e.season = %s
+        WHERE n.id = ANY(%s::uuid[]) AND r.a_node <> r.b_node""", (seasons.SUMMER, list(nodes))).fetchall()}
+    return {f"{n}|{e}": arrow(nodes[n], at, way) for (n, e), way in _leaving(conn, pairs).items()}
+
+
+def arrows_at(conn, key: str, lon: float, lat: float) -> dict:
+    """Which way the signs of a post would point if it stood here, by the way each leaves (`way` of a sign in the
+    listing): for a page to show while the post is dragged. Changes nothing."""
+    node, _ = _post_parts(conn, key)
+    at = conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833) AS p) q",
+                      (lon, lat)).fetchone()
+    return {"ways": _arrows_from(conn, node, at)}
+
+
+def _remember_arrows(conn, node: str, no: int) -> None:
+    """Keep, with a post that a person has placed, which way its signs point now."""
+    conn.execute("UPDATE ops.sign_post SET arrows = %s WHERE node_id = %s AND no = %s AND geom IS NOT NULL",
+                 (Jsonb(_arrows_from(conn, node, conn.execute(
+                     "SELECT ST_X(geom), ST_Y(geom) FROM ops.sign_post WHERE node_id = %s AND no = %s", (node, no)).fetchone())),
+                  node, no))
+
+
+def remember_arrows(conn) -> int:
+    """For every placed post that has none remembered: remember which way its signs point now. For the posts that
+    were placed before this was kept. No change of anybody's."""
+    posts = conn.execute("""SELECT p.node_id::text, p.no FROM ops.sign_post p JOIN core.node n ON n.id = p.node_id
+                            WHERE p.geom IS NOT NULL AND p.arrows IS NULL AND n.status = 'active'""").fetchall()
+    conn.execute("SELECT set_config('stiflyt2.undoing', 'on', true)")
+    for node, no in posts:
+        _remember_arrows(conn, node, no)
+    conn.execute("SELECT set_config('stiflyt2.undoing', 'off', true)")
+    return len(posts)
+
+
 def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | None = None,
              assumed: bool = False, taken_out: bool | None = None, further: bool = False,
-             name_sign: bool | None = None, name_text: str | None = None, name_to_order: bool | None = None) -> None:
+             name_sign: bool | None = None, name_text: str | None = None, name_to_order: bool | None = None,
+             arrows_right: bool | None = None) -> None:
     """Say where a post stands (which turns its arrows), put it back where it is assumed to stand, take it out,
-    or say that it carries a sign with the place's name on top (and what that says, if not the site's name)."""
+    or say that it carries a sign with the place's name on top (and what that says, if not the site's name).
+    A post that is placed remembers which way its signs point; `arrows_right` says that they are right as they
+    are now, after the routes were mended and one of them turned."""
     _bring_along(conn, author)
     node, no = _post_parts(conn, key)
     _same_post(conn, node, no)
@@ -1129,11 +1198,17 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
         conn.execute("""UPDATE ops.sign_post SET geom = ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833),
                             updated_at = now(), updated_by = %s WHERE node_id = %s AND no = %s""",
                      (lon, lat, str(author), node, no))
+        _remember_arrows(conn, node, no)
         _event(conn, author, "post", f"{node}:{no}", "post.moved", {"lon": lon, "lat": lat})
     elif assumed:
-        conn.execute("""UPDATE ops.sign_post SET geom = NULL, updated_at = now(), updated_by = %s
+        conn.execute("""UPDATE ops.sign_post SET geom = NULL, arrows = NULL, updated_at = now(), updated_by = %s
                         WHERE node_id = %s AND no = %s""", (str(author), node, no))
         _event(conn, author, "post", f"{node}:{no}", "post.put_back", {})
+    elif arrows_right:
+        _remember_arrows(conn, node, no)
+        conn.execute("UPDATE ops.sign_post SET updated_at = now(), updated_by = %s WHERE node_id = %s AND no = %s",
+                     (str(author), node, no))
+        _event(conn, author, "post", f"{node}:{no}", "post.arrows_right", {})
     if taken_out is not None:
         conn.execute("""UPDATE ops.sign_post SET taken_out = %s, updated_at = now(), updated_by = %s
                         WHERE node_id = %s AND no = %s""", (taken_out, str(author), node, no))

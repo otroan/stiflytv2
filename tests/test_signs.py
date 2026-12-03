@@ -392,6 +392,69 @@ def test_signs_are_worked_out_from_the_routes_and_what_a_person_decides_is_kept(
     assert {"post.moved", "post.put_back", "sign.changed", "site.changed", "order.taken_out"} <= set(told)
 
 
+def test_a_placed_post_remembers_its_arrows_and_a_sign_says_when_a_mended_route_turns_one(conn):
+    """An arrow is worked out from the routes each time: where a route is mended under a post a person has placed,
+    the sign whose arrow comes out the other way says that it has turned."""
+    routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+
+    def the_post(key):
+        return next(p for s in signs.listing(conn, "bre")["sites"] for p in s["posts"] if p["key"] == key)
+
+    def lonlat(x, y):
+        return conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 4326) AS p) q",
+                            (x, y)).fetchone()
+
+    post = next(p for s in signs.listing(conn, "bre")["sites"] if s["key"].startswith("node:")
+                for p in s["posts"] if any(g["way"] for g in p["signs"]))
+    assert post["assumed"] and all(g["turned"] is None for g in post["signs"]) and signs.turned(conn, "bre") == []
+    node = post["node"]
+    x, y = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM core.node WHERE id = %s", (node,)).fetchone()
+
+    # Placed six metres east of its junction. Asked ahead, as the page does while it is dragged, the arrows are
+    # what they then are; and they are remembered with the post.
+    east = lonlat(x + 6, y)
+    ahead = signs.arrows_at(conn, post["key"], *east)["ways"]
+    signs.set_post(conn, post["key"], AUTHOR, lon=east[0], lat=east[1])
+    placed = the_post(post["key"])
+    assert not placed["assumed"] and all(g["turned"] is None for g in placed["signs"])
+    assert all(ahead[g["way"]] == g["direction"] for g in placed["signs"] if g["way"]) and set(ahead.values()) <= set(signs.DIRECTIONS)
+    assert conn.execute("SELECT arrows FROM ops.sign_post WHERE node_id = %s AND no = 1", (node,)).fetchone()[0] == ahead
+    was = {g["key"]: g["direction"] for g in placed["signs"]}
+
+    # The junction is moved twelve metres east, past the post: read from there the arrows come out the other way,
+    # and each sign says which way it pointed when the post was placed.
+    routes.move_node(conn, node, AUTHOR, *lonlat(x + 12, y))
+    after = the_post(post["key"])
+    turned = [g for g in after["signs"] if g["turned"]]
+    assert turned and all(g["turned"] == was[g["key"]] != g["direction"] for g in turned)
+    listed = signs.turned(conn, "bre")
+    assert [(t["post"], t["sign"], t["was"], t["now"]) for t in listed] == [(post["key"], g["key"], g["turned"], g["direction"]) for g in turned]
+    assert signs.listing(conn, "bre")["totals"]["turned"] == len(turned)
+    # An arrow said by hand is the person's own, and has not turned.
+    signs.set_sign(conn, turned[0]["key"], AUTHOR, direction=turned[0]["direction"])
+    assert len(signs.turned(conn, "bre")) == len(turned) - 1
+    signs.set_sign(conn, turned[0]["key"], AUTHOR, direction="")
+    # Said to be right as they are now: nothing has turned, and it is the new arrows that are remembered.
+    signs.set_post(conn, post["key"], AUTHOR, arrows_right=True)
+    assert signs.turned(conn, "bre") == [] and all(g["turned"] is None for g in the_post(post["key"])["signs"])
+    # The junction back where it was: turned again, against what was said to be right. A post that is moved
+    # remembers anew, and one put back where it is assumed to stand remembers nothing.
+    routes.move_node(conn, node, AUTHOR, *lonlat(x, y))
+    assert len(signs.turned(conn, "bre")) == len(turned)
+    signs.set_post(conn, post["key"], AUTHOR, lon=east[0], lat=east[1])
+    assert signs.turned(conn, "bre") == []
+    routes.move_node(conn, node, AUTHOR, *lonlat(x + 12, y))
+    assert signs.turned(conn, "bre")
+    signs.set_post(conn, post["key"], AUTHOR, assumed=True)
+    assert signs.turned(conn, "bre") == [] and conn.execute(
+        "SELECT arrows FROM ops.sign_post WHERE node_id = %s AND no = 1", (node,)).fetchone() == (None,)
+    # A post placed before arrows were remembered has none: they are remembered as they are now, once.
+    signs.set_post(conn, post["key"], AUTHOR, lon=east[0], lat=east[1])
+    conn.execute("UPDATE ops.sign_post SET arrows = NULL WHERE node_id = %s", (node,))
+    assert signs.remember_arrows(conn) == 1 and signs.remember_arrows(conn) == 0
+    assert conn.execute("SELECT arrows IS NOT NULL FROM ops.sign_post WHERE node_id = %s AND no = 1", (node,)).fetchone()[0]
+
+
 def test_a_sign_site_is_put_at_a_spot_on_a_route_that_is_no_junction(conn):
     route = routes.detail(conn, routes.make(conn, candidate(conn, "bre18"), AUTHOR))
     for hut in ("place:799507", "place:27269"):
@@ -607,6 +670,11 @@ def test_the_front_door_is_operations_and_the_routes_have_an_address_of_their_ow
             assert client.patch(f"{V1}/signs/sites/{site['key']}", json={"no_signs": False}).status_code == 204
             post = again["posts"][0]
             assert client.patch(f"{V1}/signs/posts/{post['key']}", json={"lon": post["lon"], "lat": post["lat"] + 0.00002}).status_code == 204
+            # Asked ahead while a post is dragged: which way its signs would point from there, by the way each leaves.
+            ahead = client.post(f"{V1}/signs/posts/{post['key']}/arrows", json={"lon": post["lon"], "lat": post["lat"] + 0.00002})
+            assert ahead.status_code == 200 and set(ahead.json()["ways"].values()) <= {"venstre", "høyre"} and ahead.json()["ways"]
+            assert client.get(f"{V1}/signs/turned", params={"area": "bre"}).json() == []
+            assert client.patch(f"{V1}/signs/posts/{post['key']}", json={"arrows_right": True}).status_code == 204
             assert client.patch(f"{V1}/signs/posts/{post['key']}", json={"assumed": True}).status_code == 204
             assert client.patch(f"{V1}/signs/sites/{site['key']}", json={"no_signs": "perhaps"}).status_code == 422
             assert client.patch(f"{V1}/signs/sites/place:00000000-0000-0000-0000-000000000000", json={"no_signs": True}).status_code == 404
