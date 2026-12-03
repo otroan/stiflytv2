@@ -46,6 +46,8 @@ function siteBy(lon, lat, within = 60) {
 const every = () => !found ? [] : found.sites.flatMap(s => s.posts.filter(p => !p.taken_out).flatMap(p => [...(p.name_sign ? [{ ...p.name_sign, site: s }] : []), ...p.signs.filter(g => !g.taken_out).map(g => ({ ...g, site: s }))]));
 const markedNow = () => every().filter(g => g.to_order);
 const onOrder = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : (p.name_sign && p.name_sign.to_order ? 1 : 0) + p.signs.filter(g => g.to_order && !g.taken_out).length), 0);
+// How many of a site's signs have had their arrow turned by a route that was changed after their post was placed.
+const turnedAt = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : p.signs.filter(g => g.turned && !g.taken_out).length), 0);
 const waiting = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : (p.name_sign && p.name_sign.ordered && !p.name_sign.ordered.up ? 1 : 0) + p.signs.filter(g => g.ordered && !g.ordered.up && !g.taken_out).length), 0);
 // The sites the list shows: of the state chosen, and with what is typed in their name, code, routes or what they lie by.
 function listed() {
@@ -122,6 +124,9 @@ function renderList() {
     adrift.length ? el("div", { style: "margin-top:8px" }, el("span", { class: "tag warn" }, tx`${adrift.length} adrift`),
       el("span", { class: "sub" }, adrift.length === 1 ? tx(" Something was decided about a sign that is no longer there. ") : tx(" Things were decided about signs that are no longer there. ")),
       el("button", { class: "link", onclick: () => { lookingAtAdrift = true; render(); } }, adrift.length === 1 ? tx("Look at it") : tx("Look at them"))) : "",
+    T.turned ? el("div", { style: "margin-top:8px" }, el("span", { class: "tag warn" }, tx`${T.turned} turned`),
+      el("span", { class: "sub" }, tx(" A route has been changed under a post that was placed, and an arrow comes out the other way. ")),
+      el("button", { class: "link", onclick: () => openSite(found.sites.find(turnedAt).key) }, tx("Look at it"))) : "",
     el("div", { class: "sub", style: "margin-top:8px" }, tx`${T.sites} sign sites with ${count(T.signs)}, worked out from the routes as they are now. `
       + tx("A sign points to the next hut or parking place on its route, or to where the route ends.")),
     T.onward ? el("div", { class: "sub", style: "margin-top:4px" }, tx`${count(T.onward)} point on past a place under ${found.near_km} km off, to where its signs point, up to ${found.onward_km} km in all.`) : "",
@@ -136,6 +141,7 @@ function renderList() {
         el("span", { class: "grow" }, siteLabel(s), s.code ? el("span", { class: "sub" }, ` ${s.code}`) : ""),
         el("span", { class: "sub" }, count(n)), onOrder(s) ? el("span", { class: "tag warn" }, tx`${onOrder(s)} to order`) : "",
         waiting(s) ? el("span", { class: "tag" }, tx`${waiting(s)} not up`) : "",
+        turnedAt(s) ? el("span", { class: "tag warn" }, tx`${turnedAt(s)} turned`) : "",
         s.no_signs ? el("span", { class: "tag" }, tx("no signs")) : ""); })),
     sites.length ? "" : el("div", { class: "sub" }, tx("None.")),
     me.operates ? el("div", { class: "actions" }, el("button", { class: "btn", title: tx("For a sign that stands where no routes meet: where a path leaves a road, at a bridge. Click a route on the map."), onclick: () => place("site") }, tx("A sign site at another spot"))) : "",
@@ -258,6 +264,9 @@ function renderSite(site) {
           post.name_sign.to_order ? onTheOrder(post.name_sign.key) : "")) : "",
       ...post.signs.map(sign => signRow(sign, others, post)),
       post.signs.length ? "" : el("div", { class: "sub" }, tx("No signs hang here.")),
+      !post.taken_out && post.signs.some(g => g.turned && !g.taken_out) ? el("div", { class: "sub", style: "margin:6px 0" },
+        tx("A route here has been changed since this post was placed, and an arrow comes out the other way. Move the post, or say that the arrows are right."),
+        can ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { arrows_right: true })) }, tx("The arrows are right as they are"))) : "") : "",
       can ? el("div", { class: "actions" },
         post.taken_out ? el("button", { class: "btn", onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { taken_out: false })) }, tx("Put the post back")) : "",
         !post.taken_out && !post.assumed ? el("button", { class: "btn", title: tx("Back to where a post is assumed to stand: beside the junction, in the widest opening between the paths"), onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { assumed: true })) }, tx("Where it is assumed to stand")) : "",
@@ -294,6 +303,32 @@ function renderSite(site) {
     can ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => { about.hidden = false; name.focus(); } }, tx("Change name, back text or who they are sent to"))) : "", about);
 }
 
+// While a post is dragged: which way its signs would point from where it is held, asked of the service (one question
+// at a time, the latest spot last) and shown on the signs in the panel and in a line over the map.
+let aheadFor = null, aheadBusy = false, aheadNext = null;
+function arrowsAhead(site, post, at) {
+  aheadFor = post.key; aheadNext = at;
+  if (aheadBusy) return;
+  aheadBusy = true;
+  (async () => {
+    while (aheadNext) {
+      const to = aheadNext;
+      aheadNext = null;
+      try {
+        const told = await send("POST", `signs/posts/${post.key}/arrows`, { lon: to.lng, lat: to.lat });
+        if (aheadFor !== post.key) break;       // let go meanwhile: what it came to is asked for anew
+        for (const sign of post.signs) { const way = sign.way && !sign.by_hand.includes("direction") ? told.ways[sign.way] : null; if (way) sign.direction = way; }
+        hint.hidden = false;
+        hint.replaceChildren(tx("Let go here, and the signs point: "), post.signs.filter(g => !g.taken_out && g.direction)
+          .map(g => `${g.direction === "venstre" ? "←" : "→"} ${g.text || tx("No name")}`).join("   "));
+        if (open === site.key && view === "signs") renderSite(site);
+      } catch { /* the post is let go all the same */ }
+    }
+    aheadBusy = false;
+  })();
+}
+function aheadDone() { aheadFor = null; aheadNext = null; hint.hidden = true; }
+
 // What is said under a sign that is on the order, with the way to take it off again.
 const onTheOrder = key => el("span", {}, " ", el("span", { class: "tag warn" }, tx("on the order")), me.operates ? " " : "",
   me.operates ? el("button", { class: "link", onclick: () => change(() => send("POST", "signs/to-order", { keys: [key], to_order: false })) }, tx("take it off")) : "");
@@ -310,8 +345,9 @@ function signRow(sign, posts, post) {
   const notes = [sign.added ? tx`added by hand${sign.routes.length ? tx`, by ${sign.routes.join(", ")}` : ""}` : sign.onward ? tx`on past ${sign.onward}, by ${sign.routes.join(", ")}` : sign.routes.join(", "),
     sign.no_way ? tx("no way leads there over the routes") : "", sign.by_hand.length ? tx`by hand: ${sign.by_hand.map(f => txOf({ distance_m: "distance", post_no: "post" }[f] || f)).join(", ")}` : "",
     sign.unnamed ? tx("points to the end of a route at no place") : "",
+    sign.turned ? tx`the arrow has turned: it pointed ${sign.turned} when the post was placed` : "",
     sign.ordered ? (sign.ordered.changed ? tx`says something else than in order ${sign.ordered.order}` : tx`in order ${sign.ordered.order}`) + (sign.ordered.up ? tx(", up") : tx(", not up yet")) : ""].filter(Boolean).join("; ");
-  const below = el("div", { class: "sub below" }, notes, sign.to_order ? onTheOrder(sign.key) : "",
+  const below = el("div", { class: "sub below" }, sign.turned ? el("span", { class: "tag warn", style: "margin-right:6px" }, tx("arrow turned")) : "", notes, sign.to_order ? onTheOrder(sign.key) : "",
     can && sign.ordered ? el("button", { class: "link", style: "margin-left:8px", onclick: () => change(() => send("POST", "signs/up", { keys: [sign.key], up: !sign.ordered.up })) }, sign.ordered.up ? tx("not up after all") : tx("it is up")) : "",
     can ? el("button", { class: "link", style: "margin-left:8px", "aria-expanded": String(editing === sign.key), onclick: () => { editing = editing === sign.key ? null : sign.key; render(); } }, tx("Change")) : "");
   if (editing !== sign.key || !can) return el("div", {}, plate, below);

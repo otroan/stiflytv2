@@ -183,7 +183,8 @@ function drawMap() {
         title: tx`Post ${number}${post.assumed ? tx(", where it is assumed to stand") : ""}${me.operates ? tx(". Drag it to where it stands: the arrows follow.") : ""}` },
         site.posts.length > 1 ? String(number) : "");
       const marker = new maplibregl.Marker({ element: stake, draggable: me.operates }).setLngLat([post.lon, post.lat]).addTo(map);
-      marker.on("dragend", () => { const at = marker.getLngLat(); change(() => send("PATCH", `signs/posts/${post.key}`, { lon: at.lng, lat: at.lat })); });
+      marker.on("drag", () => arrowsAhead(site, post, marker.getLngLat()));       // the arrows follow while it is held
+      marker.on("dragend", () => { aheadDone(); const at = marker.getLngLat(); change(() => send("PATCH", `signs/posts/${post.key}`, { lon: at.lng, lat: at.lat })); });
       stakes.push(marker);
       const ways = new Map();                     // the signs of a post by the way they point: one line for each way
       for (const sign of post.signs) if (!sign.taken_out && sign.bearing !== null) ways.set(sign.bearing, [...(ways.get(sign.bearing) || []), sign]);

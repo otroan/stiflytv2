@@ -46,8 +46,9 @@ ws.addEventListener("message", m => {
     // Somebody else at work, for the page to show: the answer is made up here. With a token it is always made up
     // here, nobody else: the service takes where a page is only from a page a person has open, and keeps the refusal.
     if ((pretend || TOKEN) && /\/api\/v1\/here$/.test(q.url)) { send("Fetch.fulfillRequest", { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(pretend || [])).toString("base64") }); return; }
-    // (Planning a trip, and saying where the page is, are asked with POST and keep nothing: they are let through, as a look is.)
-    if (q.method !== "GET" && !editing && !/\/api\/v1\/(trips\/plan|planner\/plan|planner\/estimate|planner\/heights|here)$/.test(q.url)) { stopped.push(`${q.method} ${q.url.slice(HOME.length - 1)}`); send("Fetch.failRequest", { requestId: d.params.requestId, errorReason: "BlockedByClient" }); return; }
+    // (Planning a trip, saying where the page is, and asking which way a post's signs would point from a spot are
+    // asked with POST and keep nothing: they are let through, as a look is.)
+    if (q.method !== "GET" && !editing && !/\/api\/v1\/(trips\/plan|planner\/plan|planner\/estimate|planner\/heights|here|signs\/posts\/[^/]+\/arrows)$/.test(q.url)) { stopped.push(`${q.method} ${q.url.slice(HOME.length - 1)}`); send("Fetch.failRequest", { requestId: d.params.requestId, errorReason: "BlockedByClient" }); return; }
     const go = () => send("Fetch.continueRequest", { requestId: d.params.requestId, headers: [...Object.entries(q.headers).map(([name, value]) => ({ name, value })), ...(TOKEN ? [{ name: "Authorization", value: `Bearer ${TOKEN}` }] : [])] });
     // What is held back (holdBack) comes a moment later: to see what a page shows while it waits.
     if (holdBack && holdBack.test(q.url)) setTimeout(go, 1500); else go();
@@ -227,6 +228,25 @@ const dot = await js(`(() => { const s = found.sites[0]; map.jumpTo({ center: [s
 await sleep(1500);
 await click(await onMap(`map.getCenter().toArray()`));
 check("a sign site's point among the routes opens the site among the signs", await until(`view === "signs" && open === ${JSON.stringify(dot)}`, 10), await text("#panel h2"));
+// While a post is dragged the arrows follow: asked of the service for the spot it is held at, and shown on the signs
+// and in a line over the map. Held on the other side of its junction, every arrow that is worked out has turned.
+const held = await js(`(async () => { const site = found.sites.find(s => s.key === open), post = site && site.posts.find(p => !p.taken_out && p.signs.some(g => g.way && !g.by_hand.includes("direction")));
+  if (!post) return null;
+  const was = Object.fromEntries(post.signs.map(g => [g.key, g.direction])), node = post.signs.find(g => g.way).way.split("|")[0];
+  const junction = site.key === "node:" + node ? [site.lon, site.lat] : null;
+  const at = junction ? { lng: 2 * junction[0] - post.lon, lat: 2 * junction[1] - post.lat } : { lng: post.lon + 0.0002, lat: post.lat };
+  arrowsAhead(site, post, at);
+  for (let i = 0; i < 40 && hint.hidden; i++) await new Promise(r => setTimeout(r, 100));
+  const said = hint.textContent, now = post.signs.filter(g => g.way && !g.by_hand.includes("direction")), turned = now.filter(g => g.direction !== was[g.key]).length;
+  aheadDone();
+  for (const g of post.signs) g.direction = was[g.key];
+  render();
+  return JSON.stringify({ said, signs: now.length, turned, mirrored: Boolean(junction), hidden: hint.hidden }); })()`);
+if (held && !held.startsWith("EXCEPTION")) {
+  const h = JSON.parse(held);
+  check("while a post is held somewhere else, the page says which way its signs would point from there",
+    /^Let go here, and the signs point: [←→] /.test(h.said) && h.hidden && (!h.mirrored || h.turned === h.signs), held);
+} else console.log(`    (no post with a sign whose arrow is worked out at the open site: the arrows are not asked ahead) ${held || ""}`);
 
 // Trips: a feature of its own. Without it the tab is not there. With it, a trip is planned, listed and drawn.
 if (await js(`(me.features || []).includes("trips")`)) {
@@ -542,6 +562,7 @@ if (await js(`Boolean(found && found.sites.some(s => s.lon !== null && s.lon !==
 if (await js(`hasTracks()`)) {
   await toPart("tab-tracks");
   check("the tracks part lists the area's tracks", await until(`view === "tracks" && Array.isArray(tracksAll) && /Tracks in/.test(document.querySelector("#panel h2").textContent)`, 15), await text("#panel h2"));
+  check("the routes are held against the tracks there: asked for, and answered", await until(`Boolean(tracksOff) && Array.isArray(tracksOff.list)`, 30), await js(`tracksOff && JSON.stringify(tracksOff).slice(0, 120)`));
   check("the photos and the heritage sites are layers there too, each with its button", await until(`(!hasPhotos() || !photoControl.box.hidden) && !heritageControl.box.hidden && map.getLayoutProperty("heritage-fill", "visibility") === "visible"`, 10));
   if (EDIT) {
     editing = true;
@@ -1002,6 +1023,26 @@ if (EDIT) {
       await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await mouse("mouseReleased", g.x + 40, g.y - 32); await sleep(300);
     }
+    // A junction dragged along one of its own stretches: it says that the stretch would be cut back to there, and
+    // not that the junction is left with a loop. Escape lets go, and nothing is changed.
+    const slide = await js(`(() => { for (const n of openRoute.nodes) for (const f of ownedLines.features) {
+        if (!f.properties.routes.some(r => r.id === openRoute.id) || FREE.includes(f.properties.kind)) continue;
+        let c = f.geometry.coordinates; const here = p => metresOf([p, [n.lon, n.lat]]) < 1;
+        if (here(c[c.length - 1])) c = [...c].reverse(); else if (!here(c[0])) continue;
+        if (metresOf(c) < 200) continue;
+        let i = 1; while (i < c.length - 1 && metresOf(c.slice(0, i + 1)) < 60) i++;
+        map.jumpTo({ center: [n.lon, n.lat], zoom: 15 }); return JSON.stringify({ from: [n.lon, n.lat], to: c[i] }); }
+      return null; })()`);
+    if (slide && !slide.startsWith("EXCEPTION")) {
+      await until(`map.loaded() && !map.isMoving()`, 15); await sleep(900);
+      const ends = JSON.parse(slide), a = await onMap(JSON.stringify(ends.from)), b = await onMap(JSON.stringify(ends.to));
+      await mouse("mouseMoved", a.x, a.y); await sleep(150); await mouse("mousePressed", a.x, a.y, 1);
+      for (let i = 1; i <= 8; i++) { await mouse("mouseMoved", a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8, 1); await sleep(30); }
+      check("a junction dragged along one of its own stretches says that the stretch is cut back to there",
+        await until(`/^Let go: the junction moves \\d+ m along this stretch, which is cut back to here\\./.test(document.getElementById("hint").textContent)`, 15), await text("#hint"));
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await mouse("mouseReleased", b.x, b.y); await sleep(300);
+    } else console.log(`    (no junction with a stretch of 200 m on the open route: dragging one along its stretch is not tried) ${slide || ""}`);
     await js("setFixing(false)");
   } else console.log("    (no route of a few stretches in one line was found: dragging an end is not tried)");
   // Two places that are one: a place made where the route ends and one at the junction before it, by the

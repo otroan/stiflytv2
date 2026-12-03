@@ -1798,12 +1798,35 @@ const closePopups = () => {
   if (map.getSource("gpxpreview")) map.getSource("gpxpreview").setData({ type: "FeatureCollection", features: [] });
 };
 // After a change: fetch what is yours again and show the route as it now is, with a line saying what happened.
+// A change to a line can turn an arrow on a sign post that a person has placed (for one who has the signs). The
+// signs of the area are asked after each change, and what has turned since the last look is said with the route.
+let turnedSeen = null, turnedIn = null;
+async function turnedSince() {
+  const area = (areaSelect.value || gpxOf).toLowerCase();
+  if (!/^[a-z]{3}$/.test(area) || !myFeatures.includes("signs")) return [];
+  let now;
+  try { now = await get("signs/turned", { area }); } catch { return []; }
+  const key = t => `${t.post}|${t.sign}|${t.now}`;
+  const fresh = turnedIn === area && turnedSeen ? now.filter(t => !turnedSeen.has(key(t))) : [];
+  turnedSeen = new Set(now.map(key)); turnedIn = area;
+  return fresh.map(t => ({ ...t, area }));
+}
+function sayTurned(fresh) {
+  if (!fresh.length || selected.hidden) return;
+  const box = el("div", { class: "said", role: "status", "data-turned": String(fresh.length) },
+    el("strong", {}, fresh.length === 1 ? tx("An arrow has turned on a sign post that is placed: ") : tx`${fresh.length} arrows have turned on sign posts that are placed: `),
+    fresh.map(t => tx`${t.text || tx("a sign")} at ${t.name || tx("a sign site")} (was ${t.was}, is ${t.now})`).join("; "), ". ",
+    el("a", { href: `/?area=${fresh[0].area}&view=signs&site=${encodeURIComponent(fresh[0].site)}` }, tx("Look at it among the signs")));
+  const after = selected.querySelector(".said, .error");
+  if (after) after.after(box); else selected.prepend(box);
+}
 async function reloadOpen(note, problem) {
   const id = openRoute && openRoute.id;
   if (!id) return;
   try { await refreshOwned(); refreshEditing(); renderOwnedRoute(await get(`owned/routes/${id}`), problem, note); showCorners(); }
   catch (err) { renderOwnedRoute(openRoute, err.message); }
   refreshArea();
+  turnedSince().then(sayTurned);
 }
 async function attempt(action) {
   try { await reloadOpen(await action()); }
@@ -2336,6 +2359,7 @@ function openOwnedRoute(id, show) {
   return showOwnedRoute(id, show);
 }
 async function showOwnedRoute(id, show) {
+  turnedSince();          // what has turned already, before anything is changed here
   asideList(id);          // before the panel is shown: showing it moves the list
   selected.hidden = false;
   if (show) get(`owned/routes/${id}`).then(r => { if (r.bbox) map.fitBounds([[r.bbox[0], r.bbox[1]], [r.bbox[2], r.bbox[3]]], { padding: 60, maxZoom: 15, animate: !calm }); }).catch(() => {});

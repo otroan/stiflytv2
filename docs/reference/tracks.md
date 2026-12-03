@@ -90,6 +90,20 @@ cuts), `GET /api/v1/tracks/{id}/gpx` (`?cleaned=true`), `PATCH` (`name`,
 `from_point` and `to_point`, `DELETE /api/v1/tracks/{id}/cuts/{n}`, and
 `GET`/`POST /api/v1/tracks/undo`. An assistant has `route_tracks`.
 
+## The routes against the tracks
+
+Under the list, the Tracks lens holds the area's routes against its tracks:
+the stretches that lie more than 15 m from where two tracks or more agree
+that the way goes (they pass within 60 m, and lie within 12 m of each
+other), for 100 m or more in one piece. Each with its routes, how much of
+it lies so and how far off, and how many tracks say so; a click shows the
+spot, and "Fix it" opens the route in the route editor, where the stretch
+can be laid on a track or on the mapped path. A track that begins or ends
+near a stretch says nothing of it there, and one track alone says nothing
+at all: it is where somebody walked that day. It shows where to look, not
+where the path is (`GET /api/v1/tracks/off?area=`, `tracks.off_the_tracks`;
+some seconds for an area with many tracks).
+
 ## Only the tracks along the routes
 
 A watch has logged everything its owner did, most of it nowhere near a

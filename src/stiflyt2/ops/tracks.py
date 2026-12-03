@@ -75,6 +75,11 @@ AREA_M = 2000           # and of the area of the route nearest its middle, this 
 FOLLOW_STEP_M = 25      # a track is asked this often along it whether a route passes within NEAR_ROUTE_M;
 FOLLOWS_PIECE_M = 300   # it follows a route where it stays that near for this far or more (crossing one is less),
 FOLLOWS_M = 500         # and is a track along the routes when that comes to this much in all
+OFF_M = 15              # a stretch lies away from the tracks where the nearest of them is further off than this,
+AGREE_M = 12            # and two of them there lie this near each other: they agree on another way,
+OFF_RUN_M = 100         # for this far or more of the stretch in one piece.
+OFF_STEP_M = 25         # A stretch is looked at this often along it,
+OFF_REACH_M = 60        # against the tracks that pass this near: one further off is about something else
 _SRID = 25833
 
 # The routes a track may follow, of the areas named: ours in use, and DNT's in Turrutebasen, its foot routes and its
@@ -956,6 +961,111 @@ def compared(conn, area: str | None = None, *, season: str = seasons.SUMMER) -> 
             "against_rule_least": ratios[0] if ratios else None, "against_rule_most": ratios[-1] if ratios else None,
             "model_up_m": model, "device_up_m": device, "device_against_model": round(device / model, 3) if model else None,
             "metres": sum(x["metres"] for x in c)}
+
+
+# --- the routes against the tracks ----------------------------------------------------------------------------------
+
+def off_the_tracks(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
+    """The stretches of an area's routes that lie away from where its tracks agree that the way goes: for
+    OFF_RUN_M or more in one piece, two tracks or more pass within OFF_REACH_M, lie within AGREE_M of each other,
+    and the nearest of them lies more than OFF_M from the stretch's line. Each with its routes, how much of it
+    lies so and how far off, how many tracks say so, and a spot in the middle of the longest piece. The most
+    first. It shows where to look: a track is where somebody walked that day, and no proof of where the path is."""
+    season = seasons.known(season)
+    ids = [t["id"] for t in listing(conn, area, season=season)]
+    if len(ids) < 2:
+        return []
+    # Asked so that it stays quick with many tracks: each track in short pieces, a piece set against the stretches
+    # it passes (found by their index), and a stretch looked at only where two tracks pass it, against the pieces
+    # of its own square. (Compiling a question as long as this takes the database a second, and saves it nothing.)
+    conn.execute("SET LOCAL jit = off")
+    found = conn.execute("""
+        WITH tr AS MATERIALIZED (
+            SELECT x.track, x.g, ST_Boundary(x.g) AS ends
+            FROM (SELECT t.id AS track, ST_Simplify(ST_Force2D(l.geom), 2) AS g FROM ops.track t
+                  JOIN ops.track_line l ON l.track_id = t.id AND l.key = t.line_key
+                  WHERE t.id = ANY(%(ids)s::uuid[]) AND l.geom IS NOT NULL) x),
+        pieces AS MATERIALIZED (
+            SELECT q.track, q.g, ST_Expand(q.g, %(reach)s) AS box
+            FROM (SELECT tr.track, ST_Subdivide(tr.g, 32) AS g FROM tr) q),
+        legs AS MATERIALIZED (
+            SELECT e.id AS edge, e.current_revision_id AS rev FROM core.edge e
+            WHERE e.status = 'active' AND e.id IN (
+                SELECT rl.edge_id FROM core.route_leg rl JOIN core.route r ON r.id = rl.route_id
+                WHERE r.status = 'active' AND r.season = %(season)s
+                  AND (lower(left(r.code, 3)) = %(area)s OR r.id = ANY(%(added)s::uuid[])))),
+        cells AS MATERIALIZED (     -- each piece in the squares of 100 m its reach touches: a spot meets only the pieces of its square
+            SELECT p.track, p.g, cx, cy FROM pieces p,
+                 generate_series(floor(ST_XMin(p.box) / 100)::int, floor(ST_XMax(p.box) / 100)::int) AS cx,
+                 generate_series(floor(ST_YMin(p.box) / 100)::int, floor(ST_YMax(p.box) / 100)::int) AS cy),
+        near AS MATERIALIZED (      -- by their boxes alone: a long stretch is not measured against every piece
+            SELECT p.track, v.id AS rev FROM pieces p
+            JOIN core.edge_revision v ON v.geom && p.box
+            WHERE v.id IN (SELECT rev FROM legs) AND v.kind NOT IN ('water', 'connector') AND ST_Length(v.geom) >= %(run)s),
+        st AS MATERIALIZED (
+            SELECT legs.edge, v.id AS rev, v.geom, ST_Length(v.geom) AS len FROM legs JOIN core.edge_revision v ON v.id = legs.rev
+            WHERE legs.rev IN (SELECT rev FROM near GROUP BY rev HAVING count(DISTINCT track) >= 2)),
+        pts AS (
+            SELECT st.edge, n, ST_LineInterpolatePoint(st.geom, least(1.0, n * %(step)s / st.len)) AS p
+            FROM st, generate_series(0, ceil(st.len / %(step)s)::int) AS n)
+        SELECT DISTINCT ON (pts.edge, pts.n, k.track)
+               pts.edge::text, pts.n, k.track::text, ST_Distance(k.g, pts.p) AS off, ST_X(c.q), ST_Y(c.q),
+               ST_X(pts.p), ST_Y(pts.p),
+               -- a track that began or ended near there says nothing of where the way goes on
+               coalesce(ST_Distance(c.q, tr.ends) <= 1, false) AS at_its_end
+        FROM pts JOIN cells k ON k.cx = floor(ST_X(pts.p) / 100)::int AND k.cy = floor(ST_Y(pts.p) / 100)::int
+                               AND ST_DWithin(k.g, pts.p, %(reach)s)
+        JOIN tr ON tr.track = k.track, LATERAL (SELECT ST_ClosestPoint(k.g, pts.p) AS q) c
+        ORDER BY pts.edge, pts.n, k.track, off""",
+        {"ids": ids, "area": area.lower(), "season": season, "added": areas_of.added_to(conn, area, season=season),
+         "reach": OFF_REACH_M, "step": OFF_STEP_M, "run": OFF_RUN_M}).fetchall()
+    at: dict[str, dict[int, list]] = {}
+    for edge, n, track, off, qx, qy, px, py, at_its_end in found:
+        if not at_its_end:
+            at.setdefault(edge, {}).setdefault(n, []).append((off, track, qx, qy, px, py))
+    for samples in at.values():
+        for near in samples.values():
+            near.sort()         # the nearest track first
+    out = []
+    for edge, samples in at.items():
+        # Off, where the two nearest tracks agree with each other and not with the line.
+        off = {n: near for n, near in samples.items() if len(near) >= 2 and near[0][0] > OFF_M
+               and math.hypot(near[0][2] - near[1][2], near[0][3] - near[1][3]) <= AGREE_M}
+        runs, run = [], []
+        for n in sorted(off):
+            if run and n != run[-1] + 1:
+                runs.append(run)
+                run = []
+            run.append(n)
+        if run:
+            runs.append(run)
+        runs = [r for r in runs if (len(r) - 1) * OFF_STEP_M >= OFF_RUN_M]
+        if not runs:
+            continue
+        longest = max(runs, key=len)
+        offs = sorted(off[n][0][0] for r in runs for n in r)
+        mid = off[longest[len(longest) // 2]][0]
+        out.append({"edge_id": edge, "off_m": sum((len(r) - 1) * OFF_STEP_M for r in runs),
+                    "run_m": (len(longest) - 1) * OFF_STEP_M, "away_m": round(offs[len(offs) // 2]), "most_m": round(offs[-1]),
+                    "tracks": len({t for r in runs for n in r for _, t, *_ in off[n][:2]}), "_at": (mid[4], mid[5])})
+    if not out:
+        return []
+    about = {r["edge"]: r for r in _rows(conn, """
+        SELECT e.id::text AS edge, round(ST_Length(v.geom))::int AS length_m,
+               (SELECT json_agg(json_build_object('id', t.id::text, 'code', t.code) ORDER BY length(t.code), t.code)
+                FROM core.route_leg l JOIN core.route t ON t.id = l.route_id AND t.status = 'active' AND t.season = %(season)s
+                WHERE l.edge_id = e.id) AS routes
+        FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id WHERE e.id = ANY(%(e)s::uuid[])""",
+        {"e": [o["edge_id"] for o in out], "season": season})}
+    spots = conn.execute("""
+        SELECT array_agg(ARRAY[round(ST_X(p)::numeric, 6), round(ST_Y(p)::numeric, 6)]::float8[] ORDER BY n)
+        FROM (SELECT n, ST_Transform(ST_SetSRID(ST_MakePoint(x, y), %s), 4326) AS p
+              FROM unnest(%s::float8[], %s::float8[]) WITH ORDINALITY AS u(x, y, n)) q""",
+        (_SRID, [o["_at"][0] for o in out], [o["_at"][1] for o in out])).fetchone()[0]
+    for o, (lon, lat) in zip(out, spots, strict=True):
+        del o["_at"]
+        o.update(lon=lon, lat=lat, length_m=about[o["edge_id"]]["length_m"], routes=about[o["edge_id"]]["routes"] or [])
+    return sorted(out, key=lambda o: (-o["off_m"], o["edge_id"]))
 
 
 # --- files -----------------------------------------------------------------------------------------------------------

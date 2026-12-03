@@ -96,6 +96,12 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return tracks.compared(conn, area, season=season)
 
+    @app.get(f"{V1}/off")
+    def off(_: May, area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")], season: Season = seasons.SUMMER) -> list[dict]:
+        """The stretches of the area's routes that lie away from where two or more tracks agree the way goes."""
+        with read.connection() as conn:
+            return tracks.off_the_tracks(conn, area, season=season)
+
     @app.get(f"{V1}/undo")
     def would_undo(author: May) -> dict:
         """What an undo would take back: your own latest decision in operations."""

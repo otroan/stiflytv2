@@ -86,8 +86,19 @@ area's own, by code or by being added.
   ahead: one whose way leaves nearly straight on past the post points to
   the side it leans to. A post is assumed to stand 4 m from the
   junction in the widest opening between the paths. Drag it on the map to
-  where it stands and the arrows follow; on the other side of the path they
-  turn.
+  where it stands and the arrows follow, while it is held: the signs in the
+  panel and a line over the map say which way each would point from there
+  (`POST /api/v1/signs/posts/{key}/arrows`). On the other side of the path
+  they turn.
+- A post that a person has placed **remembers** which way its signs point.
+  An arrow is worked out from the routes each time, so a route that is
+  mended (a stretch laid on a path, a junction moved) can turn one. The
+  sign then says that its arrow has turned and which way it pointed, the
+  site is marked in the list, and the route editor says so when a change
+  there did it (`GET /api/v1/signs/turned`). Moving the post remembers
+  anew, and so does "The arrows are right as they are"; an arrow said by
+  hand is the person's own and has not turned. For posts placed before
+  this was kept: `stiflyt2 signs remember-arrows`.
 
 On a post the signs are listed as the sign manual says they hang: the name
 sign on top, the signs that point right together and those that point left

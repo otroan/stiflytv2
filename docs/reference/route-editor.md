@@ -150,7 +150,17 @@ stretch is shared by every route on it. A badge on the map says so while it
 is on.
 
 - **Drag a white dot** to move a junction. Dropped on a mapped path or road
-  it lands on it; dropped on another junction the two become one.
+  it lands on it; dropped on another junction the two become one. Dragged
+  along one of the stretches that meet there, it is moved along it: that
+  stretch is cut back to the spot, and where one other stretch there
+  carries the same routes on, it is carried on along what was cut off, so
+  that those routes go as they did (the ends of the rest move along, as
+  anywhere else). After a move the editor offers to lay the stretches that
+  meet there on the mapped path between their ends, all at once, saying
+  what each would become and which routes that moves
+  (`POST /api/v1/owned/nodes/{id}/snap`). And where the change turned an
+  arrow on a sign post that somebody has placed, it says so, with the way
+  to the post among the signs.
 - **Drag the line** to pull it over to a path or road. Only the line near
   where it was grabbed changes.
 - **Click a stretch** to lay all of it on the path or road, divide it, say

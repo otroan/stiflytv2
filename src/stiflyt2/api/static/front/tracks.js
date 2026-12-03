@@ -11,6 +11,7 @@ let trackUndo = null;              // your latest decision in operations, which 
 let trackRenaming = false;
 let trackCompared = null;          // what the area's checked tracks come to together
 let trackChecking = false;
+let tracksOff = null;              // the stretches that lie away from where the tracks agree: { key, list } once asked
 const hasTracks = () => (me.features || []).includes("tracks");
 // The area's tracks are a layer of their own, whatever part of the page is shown: switched off and on by a button
 // among the map's own, as the photos are. The choice is remembered, and is the route editor's too.
@@ -104,6 +105,27 @@ async function addTracks(files) {
   await loadTracks();
 }
 
+// The stretches of the area's routes that lie away from where two tracks or more agree that the way goes: asked for
+// when the tracks are looked at (it takes the service some seconds for an area with many tracks), and anew when the
+// tracks or the season are others.
+function tracksAway() {
+  const key = `${area}|${season}|${(tracksAll || []).length}`;
+  if (!tracksOff || tracksOff.key !== key) {
+    tracksOff = { key, list: null };
+    get("tracks/off", { area, season }).then(list => { if (tracksOff.key === key) { tracksOff.list = list; if (view === "tracks" && !trackOpen) render(); } })
+      .catch(() => { if (tracksOff.key === key) { tracksOff.list = []; } });
+  }
+  const list = tracksOff.list;
+  if (!list) return [el("h2", { class: "next" }, tx("The routes against the tracks")), el("div", { class: "sub" }, tx("Looking for stretches that lie away from the tracks…"))];
+  if (!list.length) return (tracksAll || []).length > 1 ? [el("h2", { class: "next" }, tx("The routes against the tracks")),
+    el("div", { class: "sub" }, tx("No stretch lies more than 15 m from where two tracks agree that the way goes, for 100 m or more."))] : [];
+  return [el("h2", { class: "next" }, tx("The routes against the tracks")),
+    el("div", { class: "sub", style: "margin-bottom:6px" }, tx("Stretches that lie more than 15 m from where two tracks or more agree that the way goes, for 100 m or more. A track is where somebody walked that day: it shows where to look, not where the path is.")),
+    el("ul", { class: "away" }, ...list.map(x => el("li", { class: "hit", tabindex: 0, title: tx("Show it on the map"), onclick: () => go([x.lon, x.lat], 15), onkeydown: enter(() => go([x.lon, x.lat], 15)) },
+      el("span", { class: "grow" }, el("span", { class: "said" }, x.routes.map(r => r.code).join(", ")),
+        el("span", { class: "sub" }, tx` ${x.off_m} m of its ${x.length_m < 1000 ? `${x.length_m} m` : km(x.length_m / 1000)} lie ${x.away_m} m from ${x.tracks} tracks`)),
+      x.routes.length ? el("a", { class: "far", href: `/ruter?yours=${x.routes[0].id}`, title: tx("Open the route in the route editor"), onclick: e => e.stopPropagation() }, tx("Fix it")) : "")))];
+}
 function renderTracks() {
   if (trackOpen) { renderTrack(); return; }
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null }) }, tx("‹ Areas")));
@@ -135,7 +157,8 @@ function renderTracks() {
       el("span", { class: "grow" }, el("span", { class: "said clip" }, t.name),
         el("span", { class: "sub" }, ` ${[walkedOn(t) || (t.origin.startsWith("v1:") ? tx("from v1, a line alone") : tx("no times")), t.moving_s ? tx`${lasting(t.moving_s)} walking` : null, tx`added by ${t.made_by}`].filter(Boolean).join(", ")}`)),
       el("span", { class: "far" }, t.length_m === null ? "" : km(t.length_m / 1000)))))
-      : el("div", { class: "sub" }, tracksAll ? tx("None yet.") : tx("Loading…")));
+      : el("div", { class: "sub" }, tracksAll ? tx("None yet.") : tx("Loading…")),
+    ...(tracksAll && tracksFor === area ? tracksAway() : []));
 }
 function renderTrack() {
   const listed = (tracksAll || []).find(x => x.id === trackOpen);

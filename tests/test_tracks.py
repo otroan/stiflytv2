@@ -550,6 +550,47 @@ def test_the_page_and_the_command_line_ask_for_tracks_along_the_routes_only(conn
     assert undo.item(conn, Author("Kari", "api"))["changes"] == [] and undo.last(conn, Author("Kari", "api"))["what"] == "a track added"
 
 
+# --- the routes against the tracks ------------------------------------------------------------------------------------
+
+def beside(line, metres, off):
+    """The first so many metres of a line, so far to the side of it."""
+    piece = first(line, metres)
+    on = (piece[-1] - piece[0]) / np.hypot(*(piece[-1] - piece[0]))
+    return piece + off * np.array([-on[1], on[0]])
+
+
+def test_a_stretch_that_lies_away_from_where_two_tracks_agree_is_found(conn):
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    line = longest(conn, route)
+    # One track thirty metres to the side of the line for 400 m: one walker's way that day, and nothing to go by.
+    act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, beside(line, 400, 30))))
+    assert tracks.off_the_tracks(conn, "bre") == []
+    # A second, three metres from the first: the two agree with each other, and not with the line.
+    act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, beside(line, 400, 33), t0=START + 86400)))
+    found = tracks.off_the_tracks(conn, "bre")
+    assert len(found) == 1
+    off = found[0]
+    assert off["tracks"] == 2 and [r["code"] for r in off["routes"]] == ["bre18"] and off["routes"][0]["id"] == route
+    assert off["off_m"] == off["run_m"] == pytest.approx(375, abs=50) and off["away_m"] == pytest.approx(30, abs=3) and off["most_m"] <= 34
+    assert off["length_m"] > 10_000
+    spot = conn.execute("""SELECT ST_Distance(r.geom, ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833))
+                           FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s""",
+                        (off["lon"], off["lat"], off["edge_id"])).fetchone()[0]
+    assert spot < 1                                         # a spot on the stretch, in the middle of what lies off
+    assert tracks.off_the_tracks(conn, "jot") == []
+    # A third that follows the line itself says the line may well be right there: nothing is found.
+    act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, beside(line, 400, 4), t0=START + 2 * 86400)))
+    assert tracks.off_the_tracks(conn, "bre") == []
+
+
+def test_two_tracks_that_do_not_agree_say_nothing_about_a_stretch(conn):
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    line = longest(conn, route)
+    act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, beside(line, 400, 30))))
+    act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, beside(line, 400, -30), t0=START + 86400)))
+    assert tracks.off_the_tracks(conn, "bre") == []
+
+
 # --- from Garmin Connect ----------------------------------------------------------------------------------------------
 
 class Garmin:
