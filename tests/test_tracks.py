@@ -513,6 +513,19 @@ def test_a_track_asked_to_follow_a_route_is_kept_where_it_does_and_leaves_nothin
     assert no["kept"] is False and no["followed"]["metres"] == 0 and no["length_m"] > 800
 
 
+def test_a_track_along_a_route_of_dnts_that_is_not_ours_is_of_that_routes_area(conn):
+    line = np.array(conn.execute("""
+        SELECT ST_X(p.geom), ST_Y(p.geom) FROM (SELECT t.geom FROM source_index.route r JOIN source_index.route_segment rs ON rs.route_id = r.id
+        JOIN source_index.trail_segment t ON t.id = rs.segment_id WHERE r.label = 'bre18' ORDER BY t.length_m DESC LIMIT 1) s,
+        ST_DumpPoints(ST_Segmentize(s.geom, 2)) p ORDER BY p.path""").fetchall())
+    assert tracks.areas_here(conn) == []                    # none of the routes is made ours
+    t = act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, first(line, 700) + [0, 8]), only_along=["bre"]))
+    assert "bre18" in t["followed"]["routes"] and t["area"] == tracks.one(conn, t["id"])["area"] == "bre"
+    assert [x["id"] for x in tracks.listing(conn, "bre")] == [t["id"]]
+    # Not asked to follow a route, and near none of ours, a track is of no area, as before.
+    assert act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, first(line, 700) + [0, 8], t0=START + 86400)))["area"] is None
+
+
 def test_the_page_and_the_command_line_ask_for_tracks_along_the_routes_only(conn, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "editor", "Test Editor")
     route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
@@ -590,8 +603,14 @@ def test_of_a_persons_activities_at_garmin_those_within_reach_of_a_route_are_fet
     asked = Garmin(listed, files)
     dry = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], since="2020-01-01", dry_run=True)
     assert dry["listed"] == 8 and dry["counts"]["would_fetch"] == 3 and asked.fetched == [] and not list(tmp_path.rglob("*"))
-    told = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], since="2020-01-01", pause=0)
+    lines = []
+    told = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], since="2020-01-01", pause=0, said=lines.append)
     assert asked.fetched == ["1", "2", "8"] and told["stopped"] is None
+    # It says how far it has come as it goes: what the list came to, and a line for each activity fetched.
+    assert lines[0] == "8 activities listed: 3 began within reach of a route, and are fetched now" and len(lines) == 4
+    assert lines[1].startswith("1/3  2025-08-14  hiking: kept, 0.7 km in bre, along ") and "bre18" in lines[1]
+    assert lines[2].startswith("2/3  2025-08-14  trail_running: not kept, 1.0 km and 0 m of it along a route")
+    assert lines[3] == "3/3  2025-08-14  hiking: Garmin has no track of it"
     assert told["counts"] == {"other_kind": 1, "no_position": 1, "far": 3, "fetched": 2, "kept": 1, "not_along": 1, "no_track": 1}
     assert told["other_kinds"] == {"mountain_biking": 1}
     assert told["kept"] == [{"day": "2025-08-14", "name": "hiking 1", "km": 0.7, "area": "bre", "routes": told["kept"][0]["routes"]}]
@@ -602,7 +621,8 @@ def test_of_a_persons_activities_at_garmin_those_within_reach_of_a_route_are_fet
     # The next time, nothing is fetched twice; what is new is looked at.
     asked.listed.insert(0, activity(10, "hiking", at(conn, line[0]), 700, day="2025-08-20"))
     asked.files["10"] = as_gpx(conn, first(line, 700) + [0, -8], t0=START + 6 * 86400)
-    more = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], pause=0)
+    more = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], pause=0, said=lines.append)
+    assert lines[4] == "10 activities listed, 8 of them looked at before: 2 began within reach of a route, and are fetched now"
     assert asked.fetched[3:] == ["10", "9"] and more["counts"] == {"looked_at_before": 8, "fetched": 1, "kept": 1, "no_track": 1}
     # With further areas asked for, what lay far from the routes then or did not follow them is looked at anew.
     wider = garmin.fetch(conn, asked, AUTHOR, areas=["bre", "jot"], pause=0)

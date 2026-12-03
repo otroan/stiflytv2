@@ -2,14 +2,20 @@
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 from typing import Annotated
 
+import authlib.deprecate  # noqa: F401  (read before the rule below: it puts a rule of its own first when it is read)
 import psycopg
 import typer
 
 from stiflyt2.config import settings
 from stiflyt2.importer import core
+
+# The library the service signs people in with says, every time it is read, that another one it uses has a
+# successor. That is for whoever keeps the service (docs/TODO.md, "The libraries"), not for one who runs a command.
+warnings.filterwarnings("ignore", message="The httpx module is deprecated")
 
 app = typer.Typer(no_args_is_help=True, help="Stiflyt v2")
 imp = typer.Typer(no_args_is_help=True, help="Import source datasets as immutable snapshots")
@@ -1261,11 +1267,13 @@ def tracks_from_garmin(
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Go through the list and say how many would be fetched; "
                                           "fetch and keep nothing")] = False,
     again: Annotated[bool, typer.Option("--again", help="Look anew at what has been looked at before")] = False,
-    listed: Annotated[bool, typer.Option("--list", help="Name each track that was kept")] = False,
+    listed: Annotated[bool, typer.Option("--list", help="Name each track that was kept, at the end")] = False,
+    quiet: Annotated[bool, typer.Option("--quiet", help="Say nothing as it goes: only what it came to")] = False,
 ) -> None:
     """Fetch a person's tracks from Garmin Connect: of all their activities, those that began within reach of a
     route of the areas here are fetched as GPX, and those that follow a route for half a kilometre or more are
-    kept. The rest is not kept, and nothing is fetched twice. The person signs in first: `tracks garmin-sign-in`."""
+    kept. The rest is not kept, and nothing is fetched twice. Says how far it has come as it goes, a line for
+    each activity fetched. The person signs in first: `tracks garmin-sign-in`."""
     import re
 
     from stiflyt2 import garmin
@@ -1276,11 +1284,14 @@ def tracks_from_garmin(
         raise typer.BadParameter("areas are named by their three letters, with commas between: tnm,dov", param_hint="--also")
     if since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
         raise typer.BadParameter("a day is written 2020-01-01", param_hint="--since")
+    say = (lambda line: None) if quiet else (lambda line: typer.echo(line, err=True))
     try:
         asked = garmin.client(by)
+        say("Reading the list of activities at Garmin Connect …")
         with psycopg.connect(settings.api_dsn, autocommit=True) as conn:
             areas = sorted({*tracks.areas_here(conn), *(also.lower().split(",") if also else ())})
-            told = garmin.fetch(conn, asked, Author(by, "api"), areas=areas, since=since, dry_run=dry_run, again=again)
+            told = garmin.fetch(conn, asked, Author(by, "api"), areas=areas, since=since, dry_run=dry_run, again=again,
+                                said=say)
     except garmin.Unavailable as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e

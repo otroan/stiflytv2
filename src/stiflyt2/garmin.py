@@ -198,13 +198,15 @@ def _holds(was: dict, areas: list[str]) -> bool:
 
 
 def fetch(conn, asked, author, *, areas: list[str], since: str | None = None, dry_run: bool = False,
-          again: bool = False, pause: float = PAUSE_S) -> dict:
+          again: bool = False, pause: float = PAUSE_S, said=None) -> dict:
     """Go through a person's activities at Garmin Connect, fetch those that can have touched a route of the areas
     named, and keep the ones that follow one, as tracks of theirs (`origin` garmin:<the activity's number>).
     What has been looked at before is left alone (`again`: the ledger is begun anew; what is kept already is
     still not fetched). Dry, nothing is fetched and nothing is written: it says how many would be. `conn` commits by itself, so that what is kept stays kept if the rest
     is stopped. Says what it came to: counts, the tracks kept, the kinds left out, and how many began within reach
-    of DNT's coded routes of other areas."""
+    of DNT's coded routes of other areas. `said` is given a line as it goes: when the list has been read, and for
+    each activity fetched, with how many are left."""
+    said = said or (lambda line: None)
     person = str(author)
     ledger = {} if again else _ledger(person)
     told, kinds, elsewhere = Counter(), Counter(), Counter()
@@ -243,19 +245,23 @@ def fetch(conn, asked, author, *, areas: list[str], since: str | None = None, dr
             else:
                 note(a, "far")
                 elsewhere.update(others or ())
+        said(f"{told['listed']} activities listed" + (f", {told['looked_at_before']} of them looked at before" if told["looked_at_before"] else "")
+             + f": {len(wanted)} began within reach of a route" + (" and would be fetched" if dry_run else ", and are fetched now"))
         if dry_run:
             told["would_fetch"] = len(wanted)
             wanted = []
         unanswered = 0
-        for a in wanted:
-            origin = f"garmin:{a['id']}"
+        for n, a in enumerate(wanted, 1):
+            origin, nth = f"garmin:{a['id']}", f"{n:>{len(str(len(wanted)))}}/{len(wanted)}  {a['day']}  {a['kind']}:"
             if conn.execute("SELECT 1 FROM ops.track WHERE origin = %s", (origin,)).fetchone():
                 note(a, "kept", "here_before")
+                said(f"{nth} kept before")
                 continue
             try:
                 data = asked.download_activity(a["id"], dl_fmt=asked.ActivityDownloadFormat.GPX)
             except NotThere:
                 note(a, "no_track")
+                said(f"{nth} Garmin has no track of it")
                 continue
             except TooMany:
                 stopped = "Garmin says it is asked too much: the rest is fetched the next time"
@@ -266,6 +272,7 @@ def fetch(conn, asked, author, *, areas: list[str], since: str | None = None, dr
             except Unreachable as e:
                 told["not_answered"] += 1
                 unanswered += 1
+                said(f"{nth} Garmin did not answer ({_first(e)}): fetched the next time")
                 if unanswered >= GIVES_UP_AFTER:
                     stopped = f"Garmin does not answer ({_first(e)}): the rest is fetched the next time"
                     break
@@ -277,15 +284,19 @@ def fetch(conn, asked, author, *, areas: list[str], since: str | None = None, dr
                     made = tracks.add(conn, author, data, name=a["name"], origin=origin, only_along=areas)
             except Invalid:
                 note(a, "no_track")             # an activity with a position and no line: nothing to keep
+                said(f"{nth} there is no track in what Garmin gave")
             else:
                 if made.get("kept") is False:
                     note(a, "not_along")
+                    said(f"{nth} not kept, {made['length_m'] / 1000:.1f} km and {made['followed']['metres']} m of it along a route")
                 elif made.get("again"):
                     note(a, "kept", "here_before")
+                    said(f"{nth} kept before")
                 else:
                     note(a, "kept")
                     kept.append({"day": a["day"], "name": made["name"], "km": round(made["length_m"] / 1000, 1),
                                  "area": made["area"], "routes": made["followed"]["routes"]})
+                    said(f"{nth} kept, {kept[-1]['km']} km in {made['area'] or 'no area'}, along {', '.join(kept[-1]['routes'][:4])}")
             time.sleep(pause)
     finally:
         if not dry_run:

@@ -531,7 +531,8 @@ def add(conn, author, data: bytes, *, name: str | None = None, area: str | None 
         filename: str | None = None, only_along: list[str] | None = None) -> dict:
     """Keep a track from a GPX file. The same file added again is the track already kept (`again`). With
     `only_along` (areas, by their three letters), it is kept only where it follows their routes (`followed`): one
-    that does not leaves nothing behind, and is answered with `kept` false and how far it did go along them."""
+    that does not leaves nothing behind, and is answered with `kept` false and how far it did go along them. One
+    that is kept so and lies near none of our routes is of the area of the route it follows furthest."""
     if not data:
         raise Invalid(tx("there is no file"))
     if len(data) > MOST_BYTES:
@@ -558,6 +559,11 @@ def add(conn, author, data: bytes, *, name: str | None = None, area: str | None 
                 made["followed"] = followed(conn, made["id"], only_along)
                 if made["followed"]["metres"] < FOLLOWS_M:
                     raise _NotKept
+                if made["area"] is None and made["followed"]["routes"]:
+                    # Near none of our routes (a winter route of DNT's that is not ours yet): of the area of the
+                    # route it follows furthest, by the three letters of its code.
+                    made["area"] = made["followed"]["routes"][0][:3].lower()
+                    conn.execute("UPDATE ops.track SET area = %s WHERE id = %s::uuid", (made["area"], made["id"]))
     except _NotKept:
         return {"kept": False, "name": made["name"], "length_m": made["length_m"], "followed": made["followed"]}
     filestore.keep(path(sha), data)

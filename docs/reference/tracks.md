@@ -95,7 +95,10 @@ The routes that count are those of the areas with routes in use here
 (`bre`, `jot`, …): the routes in use themselves, and DNT's in Turrutebasen
 in the same areas, its foot routes and its ski trails (an area's winter
 routes are DNT's before they are made ours). The track is asked every 25 m
-along it, cleaned, which routes pass within 100 m (`tracks.followed`).
+along it, cleaned, which routes pass within 100 m (`tracks.followed`). A
+track kept so that lies near none of the routes in use (a ski trip along a
+winter route that is not ours yet) is of the area of the route it follows
+furthest, by the three letters of its code.
 
 - `stiflyt2 tracks take-in FILES --by NAME --only-along-routes` counts those
   not kept as `not_along`.
@@ -123,6 +126,10 @@ is made to fetch little:
 4. What has been looked at is written in the person's ledger (the
    activity's number, day and kind, and what came of it: no positions, no
    names), so that the next run fetches what is new and nothing twice.
+
+As it goes it says how far it has come: what the list came to, and a line
+for each activity fetched, numbered out of how many there are, with the day,
+the kind and what came of it (`--quiet`: nothing but the counts at the end).
 
 `--dry-run` goes through the list and says how many would be fetched,
 fetching and keeping nothing. `--also tnm,dov` lets DNT's routes of further

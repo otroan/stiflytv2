@@ -963,3 +963,12 @@ Needed before any of it:
   behind an SSH tunnel.
 - The format of v1's data, to carry over what exists (signs, diary entries,
   GPX tracks in `ops.gpx_tracks`). v1's database has not been looked at.
+
+## The libraries: what they say is on its way out (noted 2026-12-03)
+
+- `httpx` has a successor, `httpx2`: Authlib (the sign-in with Google) and
+  Starlette's test client both say so every time they are read. The service
+  uses `httpx` itself too (the height service, the importers), so moving is
+  a change of its own, with the sign-in tried afterwards. Until then the
+  command line does not pass the warning on (`cli.py`); the tests still
+  show it.
