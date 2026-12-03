@@ -99,6 +99,7 @@ def test_places_can_be_adopted_and_edited(client, monkeypatch):
     assert client.post(f"{V1}/places", json={"anchor_id": anchor},
                        headers={"Origin": "https://elsewhere.example"}).status_code == 403
 
+    client.headers["X-Stiflyt-Through"] = "viewer"         # as the page asks: a person at the map
     made = client.post(f"{V1}/places", json={"anchor_id": anchor})
     assert made.status_code == 201
     place = made.json()
@@ -143,6 +144,14 @@ def test_places_can_be_adopted_and_edited(client, monkeypatch):
     assert client.get(f"{V1}/anchors/{anchor}").json()["place_id"] is None
     assert client.post(f"{V1}/changeset/close").status_code == 204
     assert client.get(f"{V1}/editing").json()["changeset"] is None
+    # A script has no item of work: what it changes is saved as it is made, and nothing of it waits.
+    del client.headers["X-Stiflyt-Through"]
+    by_script = client.post(f"{V1}/places", json={"anchor_id": anchor})
+    assert by_script.status_code == 201
+    assert client.get(f"{V1}/editing").json() == {"editor": "Test Editor", "changeset": None}
+    assert client.get(f"{V1}/work").json() == {"changes": [], "in_the_way": None, "routes": []}
+    assert client.post(f"{V1}/work/discard").status_code == 409
+    assert client.delete(f"{V1}/places/{by_script.json()['id']}").status_code == 204
 
 
 def test_a_route_candidate_can_be_made_yours(client, monkeypatch):

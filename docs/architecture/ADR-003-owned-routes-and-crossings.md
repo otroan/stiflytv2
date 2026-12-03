@@ -386,6 +386,16 @@ are clean lines, and making each by hand was the bottleneck.
     others are told who has unsaved changes to a route. A change made with
     no route open is saved as it is made. Signs have the same since the
     same day, with the sign site as the item (ADR-004, point 6).
+39. **Only a person at the map has an item of work** (decided 2026-12-03;
+    domain migration `d0020`). An assistant and a script had one each as
+    well, by amendment 38, and nobody ever saved those: nobody presses Save
+    for them, and after two weeks they held several hundred changes that
+    were in the data and were still called not saved. What an assistant or
+    a script changes is saved as it is made: its changeset is one for each
+    request and closed from the start. Each keeps its own undo, and what
+    it changes on top of a person's item still stands in the way of
+    discarding that. Operations follows (ADR-004, point 6): there, no item
+    is counted for a way in other than the page.
 
 ## Built so far, and not yet
 

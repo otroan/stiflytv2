@@ -27,10 +27,13 @@ pulled line that did nothing is seen to have done nothing.
   to: it is saved as it is made. Undo takes it back all the same.
 
 It is not a draft: nothing is held back until you save. The item is your open
-changeset on the server (`core.changeset`, one per person and way in: the
-map, an assistant and a script each have their own, as each has its own
-undo). So it is there after the page is loaded again and in another browser;
-a route's panel says when somebody else has changes to it that are not saved;
+changeset on the server (`core.changeset`), so it is there after the page is
+loaded again and in another browser. Only a person at the map has one. What
+an assistant or a script changes in your name is saved as it is made (decided
+2026-12-03): nobody presses Save for them, and their changes would otherwise
+pile up as an item nobody ends. Each has its own undo all the same, and what
+they change on top of yours still stands in the way of discarding yours. A
+route's panel says when somebody else has changes to it that are not saved,
 and a saved item is named after what it changed ("jot116/1, jot116/2: 4
 changes"). Click the count to see the changes one by one. After a change the
 page reads anew only the stretches that changed (each has a mark,

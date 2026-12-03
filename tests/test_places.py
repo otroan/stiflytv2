@@ -25,7 +25,6 @@ def one(conn, sql, *args):
 
 def test_adopting_an_anchor_makes_a_place_with_connected_access_points(conn):
     spots = one(conn, "SELECT spots FROM source_index.anchor WHERE id = %s", ARENTZBU)
-    earlier = (places.changeset_status(conn, AUTHOR) or {"changes": 0})["changes"]
     place = places.detail(conn, places.adopt(conn, ARENTZBU, AUTHOR))
     assert (place["name"], place["kind"], place["adopted_from"]) == ("Arentzbu", "hut", ARENTZBU)
 
@@ -38,13 +37,16 @@ def test_adopting_an_anchor_makes_a_place_with_connected_access_points(conn):
     assert len(place["connectors"]) == spots - 1
     assert all(c["origin"] == "derived" and c["length_m"] > 0 for c in place["connectors"])
 
-    # Recorded: where it came from, as values, and the event in the author's changeset.
+    # Recorded: where it came from, as values, and the event in a changeset of the author's. It was made with no
+    # way in named, as a script makes it: the changeset is closed as it is made, and nothing of it waits to be saved.
     assert conn.execute("""SELECT source_key, external_id, snapshot_id IS NOT NULL
                            FROM core.source_reference WHERE subject_type = 'place'
                              AND subject_id = %s""", (place["id"],)).fetchall() == [
         ("stedsnavn", "799507", True)]
     assert [(e["type"], e["author"]) for e in place["history"]] == [("place.adopted", AUTHOR)]
-    assert places.changeset_status(conn, AUTHOR)["changes"] == earlier + 1
+    assert conn.execute("""SELECT c.state, c.closed_at IS NOT NULL FROM core.changeset c JOIN history.event e ON e.changeset_id = c.id
+                           WHERE e.subject_id = %s AND c.author = %s""", (place["id"], AUTHOR)).fetchall() == [("closed", True)]
+    assert places.changeset_status(conn, AUTHOR) is None
 
     with pytest.raises(places.Conflict, match="already been adopted"):
         places.adopt(conn, ARENTZBU, AUTHOR)

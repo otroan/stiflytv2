@@ -77,7 +77,9 @@ Every further part of operations would have had the same two faults.
    as a whole and asked about when they leave what they were at (a sign
    site), as with the routes (ADR-003, amendment 38). Operations has no
    changesets: where each person last saved is a mark of its own
-   (`ops.saved`, import migration `0015`).
+   (`ops.saved`, import migration `0015`). Only a person in the page has an
+   item of work: what an assistant or a script decides is saved as it is
+   made (decided 2026-12-03; ADR-003, amendment 39).
 
 7. **What has left the house stands.** An order that has been taken out has
    gone to whoever makes the signs: it cannot be undone, and it keeps what

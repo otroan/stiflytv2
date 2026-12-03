@@ -361,9 +361,14 @@ def test_an_item_of_work_is_saved_or_discarded_as_a_whole(conn):
     assert [c["what"] for c in work["changes"]] == ["the grading of bre18 changed", "bre18 renamed"]
     assert [r["code"] for r in work["routes"]] == ["bre18"] and work["in_the_way"] is None
 
-    # An assistant acting as him has an item of its own. What it changes on top stands in the way of his discarding.
+    # An assistant acting as him has no item of work: what it changes is saved as it is made, in a changeset closed
+    # from the start, and nothing of it waits. What it changes on top of his stands in the way of his discarding.
     change(assistant, name="By the assistant")
-    assert [c["what"] for c in undo.item(conn, ("Per Nordmann", "mcp"))["changes"]] == ["bre18 renamed"]
+    assert undo.item(conn, ("Per Nordmann", "mcp")) == {"changes": [], "in_the_way": None, "routes": []}
+    assert conn.execute("SELECT state, closed_at IS NOT NULL, (SELECT count(*) FROM history.event e WHERE e.changeset_id = c.id) "
+                        "FROM core.changeset c WHERE author = 'Per Nordmann' AND through = 'mcp'").fetchall() == [("closed", True, 1)]
+    with pytest.raises(undo.Conflict, match="nothing that is not saved"):
+        act(conn, lambda: undo.discard(conn, assistant))
     assert len(undo.item(conn, mine)["changes"]) == 2 and undo.item(conn, mine)["in_the_way"] == "bre18 renamed"
     with pytest.raises(undo.Conflict, match="bre18 renamed came after.*cannot be discarded as a whole"):
         act(conn, lambda: undo.discard(conn, per))

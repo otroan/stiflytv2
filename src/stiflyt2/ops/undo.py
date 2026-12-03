@@ -16,9 +16,10 @@ An order that has been taken out stands: it has gone to whoever makes the
 signs. What was decided before it about the signs it holds stands with it.
 The events are never taken away: they show the change and that it was undone.
 
-What a person has decided since they last saved is their item of work
-(import migration 0015), as with the routes: `save` says it stays, `discard`
-takes all of it back. Taking out an order saves.
+What a person has decided in the page since they last saved is their item of
+work (import migration 0015), as with the routes: `save` says it stays,
+`discard` takes all of it back. Taking out an order saves. A script and an
+assistant have none: what they decide is saved as it is made.
 """
 from __future__ import annotations
 
@@ -159,6 +160,8 @@ def item(conn, author) -> dict:
     or site.
     """
     mine = _whose(author)
+    if mine["how"] != "viewer":     # only a person in the page has one: a script's and an assistant's are saved as made
+        return {"changes": [], "in_the_way": None}
     mark = conn.execute("SELECT txid FROM ops.saved WHERE who = %(who)s AND through = %(how)s", mine).fetchone()
     changes = _rows(conn, """
         SELECT u.txid, min(u.at) AS at FROM ops.undo_log u

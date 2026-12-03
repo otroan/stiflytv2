@@ -318,7 +318,7 @@ def _open_item(conn, who: str, how: str):
 
 
 def item(conn, mine: tuple[str, str]) -> dict:
-    """The item of work a person has open, one way in: what they have changed since they last saved, and stands.
+    """The item of work a person has open at the map: what they have changed since they last saved, and stands.
 
     Every change is in the data the moment it is made; the item is the open
     changeset it was made in (d0017). Saving closes it, discarding takes all
@@ -326,14 +326,14 @@ def item(conn, mine: tuple[str, str]) -> dict:
     discarding it: a later change by somebody else, or by the same person
     another way in, to the same stretches or junctions.
     """
-    found = _open_item(conn, mine[0], mine[1])
+    # Only a person at the map has one: what a script or an assistant changes is saved as it is made (d0020).
+    found = _open_item(conn, mine[0], mine[1]) if mine[1] == MAP else None
     if not found:
         return {"changes": [], "in_the_way": None, "routes": []}
     made = {t for (t,) in conn.execute(
         "SELECT DISTINCT txid FROM history.event WHERE changeset_id = %s AND type NOT IN ('undone', 'redone')",
         (found[0],))}
-    # (Where no way in is known, from the command line, the changeset alone says whose they are.)
-    changes = [f for f in _standing(conn, mine if mine[1] else None, SITTING) if f["txid"] in made]
+    changes = [f for f in _standing(conn, mine, SITTING) if f["txid"] in made]
     for f in changes:
         f["what"] = _describe(conn, f["txid"])
     txids = [f["txid"] for f in changes]
