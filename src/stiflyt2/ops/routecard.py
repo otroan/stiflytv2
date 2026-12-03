@@ -526,7 +526,7 @@ def render(card: dict, owners: dict | None = None, by: str | None = None) -> str
                                               for p in shots) + "</div>" if shots else f"<p class='none'>{tx('None taken near it.')}</p>") + "</section>")
     if "signs" in parts:
         rows = []
-        arrow = {"venstre": "←", "høyre": "→", "rett fram": "↑"}
+        arrow = {"venstre": "←", "høyre": "→"}
         for s in card.get("signs") or []:
             boards = "".join(f"<div>{arrow.get(b.get('direction'), '')} {e(b.get('text') or tx('no name'))}"
                              f"{(' ' + str(b['km']).replace('.', ',') + ' km') if b.get('km') is not None else ''}</div>" for b in s["signs"])

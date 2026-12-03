@@ -6,7 +6,7 @@ const tMark = () => svg("svg", { width: 24, height: 24, viewBox: "0 0 24 24", "a
   svg("circle", { cx: 12, cy: 12, r: 10.5, fill: "none", stroke: "#5d6166", "stroke-width": 1.2, "stroke-dasharray": "1.6 1.3" }),
   svg("path", { d: "M6.5 6.5h11v3.6h-3.6V18h-3.8v-7.9H6.5z", fill: css("--t") }));
 const arrowMark = (direction, colour) => svg("svg", { width: 13, height: 13, viewBox: "0 0 12 12", "aria-hidden": "true" },
-  svg("path", { d: { venstre: "M11 1L1 6l10 5z", "høyre": "M1 1l10 5L1 11z", "rett fram": "M1 11L6 1l5 10z" }[direction] || "", fill: colour }));
+  svg("path", { d: { venstre: "M11 1L1 6l10 5z", "høyre": "M1 1l10 5L1 11z" }[direction] || "", fill: colour }));
 const walkerMark = () => svg("svg", { width: 22, height: 22, viewBox: "0 0 22 22", "aria-hidden": "true" },
   svg("rect", { x: 1, y: 1, width: 20, height: 20, rx: 2.5, fill: "#fff" }),
   svg("circle", { cx: 12, cy: 5.3, r: 2, fill: css("--green") }),
@@ -318,7 +318,7 @@ function signRow(sign, posts, post) {
   const out = el("button", { class: "btn", type: "button", onclick: () => { editing = null; change(() => send("PATCH", "signs", { key: sign.key, taken_out: !sign.taken_out })); } }, sign.taken_out ? tx("Put the sign back") : tx("Take the sign out"));
   if (sign.no_way) return el("div", {}, plate, below, el("form", { class: "edit" }, el("div", { class: "actions" }, out)));
   const G = sign.generated;
-  const way = el("select", { "aria-label": tx("Arrow") }, el("option", { value: "" }, tx`As worked out: ${G.direction || "none"}`), ...["venstre", tx("rett fram"), "høyre"].map(d => el("option", { value: d, selected: sign.by_hand.includes("direction") && sign.direction === d }, d)));
+  const way = el("select", { "aria-label": tx("Arrow") }, el("option", { value: "" }, tx`As worked out: ${G.direction || "none"}`), ...["venstre", "høyre"].map(d => el("option", { value: d, selected: sign.by_hand.includes("direction") && sign.direction === d }, d)));
   const colour = el("select", { "aria-label": tx("Colour") }, ...["trehvit", "grønn"].map(c => el("option", { value: c, selected: sign.colour === c }, c)));
   const text = el("input", { type: "text", maxlength: 120, value: sign.by_hand.includes("text") || sign.to.type === "point" ? sign.text : "", placeholder: G.text || tx("Text on the sign"), "aria-label": tx("Text on the sign") });
   const km = el("input", { type: "number", min: 0, max: 500, step: 0.5, value: sign.by_hand.includes("distance_m") ? sign.km : "", placeholder: G.km === null ? "none" : String(G.km), "aria-label": tx("Kilometres on the sign") });

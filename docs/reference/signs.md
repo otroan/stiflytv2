@@ -81,8 +81,10 @@ area's own, by code or by being added.
   a glacier or by boat it is the distance to the ice or the boat, and the
   sign says "… via Fortundalsbreen (til brekanten)".
 - The **arrow** is read by someone standing at the junction and looking at
-  the post: the stretch leaves to the left, to the right, or within 25
-  degrees of straight ahead. A post is assumed to stand 4 m from the
+  the post: the stretch leaves to the left or to the right. A sign has its
+  arrow at one of its two ends, so there is none that points straight
+  ahead: one whose way leaves nearly straight on past the post points to
+  the side it leans to. A post is assumed to stand 4 m from the
   junction in the widest opening between the paths. Drag it on the map to
   where it stands and the arrows follow; on the other side of the path they
   turn.

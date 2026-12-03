@@ -30,8 +30,9 @@ time it is asked for:
   edge of the ice or to the boat, and the sign says so.
 - **The arrow** is worked out from where the post stands. A sign points
   along its stretch; read by someone standing at the junction and looking
-  at the post, that is to the left, to the right or straight ahead. Move
-  the post to the other side of the path and the arrows turn.
+  at the post, that is to the left or to the right. A sign's arrow is one of
+  its two ends: there is none that points straight ahead. Move the post to
+  the other side of the path and the arrows turn.
 
 On a post the signs hang as the sign manual has it: the place's name on
 top, the signs that point right together and those that point left
@@ -87,14 +88,13 @@ NEAR_KM = 5                 # a hut nearer than this, as its sign says it, is on
 ONWARD_KM = 25              # and the post points on to where that hut's signs point, up to this far in all
 NO_STRETCH = "00000000-0000-0000-0000-000000000000"     # a sign added by hand has no stretch of its own
 POST_OUT_M = 4.0            # how far from the junction a post is assumed to stand
-AHEAD_DEG = 25              # an arrow within this of straight away from the reader points straight ahead
 BEARING_OVER_M = 20         # which way a stretch leaves is taken over this far
 AT_THE_EDGE_M = 100         # a sign nearer the ice or the boat than this gives no distance
 # A sign site has no state of its own: its signs hang, are to be made, or are waiting to be put up. The one
 # thing said of a site is that there are to be no signs there. (`ops.sign_site.status` holds it: 'rejected'.)
 NO_SIGNS = "rejected"
-_HANGS = {"høyre": 0, "venstre": 1, "rett fram": 2}    # the order of the groups on a post
-DIRECTIONS = ("venstre", "rett fram", "høyre")
+_HANGS = {"høyre": 0, "venstre": 1}     # the order of the groups on a post
+DIRECTIONS = ("venstre", "høyre")       # a sign's arrow is one of its two ends
 COLOURS = ("trehvit", "grønn")
 VIA = {"glacier": ("bre", "til brekanten"), "water": ("båt", "til båt")}
 _LEN = "ST_Length(ST_Transform(r.geom, 4326)::geography)"
@@ -125,9 +125,11 @@ def bearing(a: tuple, b: tuple) -> float:
 
 
 def arrow(junction: tuple, post: tuple, leaves: float) -> str:
-    """Which way a sign on the post points, as read by someone at the junction looking at the post."""
+    """Which way a sign on the post points, as read by someone at the junction looking at the post: to the left or
+    to the right, by the side its stretch leaves on. A sign has its arrow at one end or the other, so one that
+    points nearly straight on past the post points to the side it leans to."""
     turn = (leaves - bearing(junction, post) + 180) % 360 - 180     # to the right is positive
-    return "rett fram" if abs(turn) <= AHEAD_DEG else "høyre" if turn > 0 else "venstre"
+    return "høyre" if turn >= 0 else "venstre"
 
 
 def stands(junction: tuple, leaving: list[float]) -> tuple:

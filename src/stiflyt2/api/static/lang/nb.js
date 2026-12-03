@@ -596,7 +596,6 @@ const NB = {
 "Take the sign out": "Ta ut skiltet",
 "Arrow": "Pil",
 "As worked out: {0}": "Som utregnet: {0}",
-"rett fram": "rett fram",
 "Colour": "Farge",
 "Text on the sign": "Tekst på skiltet",
 "Kilometres on the sign": "Kilometer på skiltet",

@@ -37,8 +37,10 @@ def test_a_distance_is_cut_down_to_the_half_kilometre_and_an_arrow_is_read_from_
     assert signs.shown_km(7_900, 1.0) == 7.5 and signs.km_text(7.5) == "7,5" and signs.km_text(14.0) == "14" and signs.km_text(None) == ""
     # A post north of the junction: someone at the junction looks north at it. East is to the right.
     here, north = (0.0, 0.0), (0.0, 4.0)
+    # A sign's arrow is one of its two ends: a way that leaves nearly straight on past the post points to the side
+    # it leans to, and never straight ahead.
     assert [signs.arrow(here, north, way) for way in (90, 270, 0, 20, 340, 160, 200)] == [
-        "høyre", "venstre", "rett fram", "rett fram", "rett fram", "høyre", "venstre"]
+        "høyre", "venstre", "høyre", "høyre", "venstre", "høyre", "venstre"]
     # The same sign from a post on the other side of the path points the other way.
     assert signs.arrow(here, (0.0, -4.0), 90) == "venstre"
     assert signs.bearing((0, 0), (1, 1)) == pytest.approx(45) and signs.bearing((0, 0), (-1, 0)) == pytest.approx(270)
@@ -205,8 +207,11 @@ def test_a_destination_the_routes_do_not_give_is_added_to_a_post_by_hand(conn):
     assert len(found["posts"]) == len(site["posts"])        # a spot to point to is no post, and no sign site
     assert [s["key"] for s in signs.listing(conn, "bre")["sites"] if s["free"]] == []
     # A person may say another arrow or text of it like of any sign, but not leave it without words.
-    signs.set_sign(conn, key, AUTHOR, text="Åsete seter", direction="rett fram")
-    assert (at_the_post()[1][key]["text"], at_the_post()[1][key]["direction"]) == ("Åsete seter", "rett fram")
+    other = "venstre" if added["direction"] == "høyre" else "høyre"
+    signs.set_sign(conn, key, AUTHOR, text="Åsete seter", direction=other)
+    assert (at_the_post()[1][key]["text"], at_the_post()[1][key]["direction"]) == ("Åsete seter", other)
+    with pytest.raises(Invalid, match="an arrow points: venstre, høyre"):       # there is no sign that points straight ahead
+        signs.set_sign(conn, key, AUTHOR, direction="rett fram")
     with pytest.raises(Invalid, match="says what the spot is called"):
         signs.set_sign(conn, key, AUTHOR, text="")
     # It is ordered with the others, and taken out and put back like them.
@@ -291,17 +296,17 @@ def test_signs_are_worked_out_from_the_routes_and_what_a_person_decides_is_kept(
     moved = next(s for s in signs.listing(conn, "bre")["sites"] if s["key"] == first["key"])["posts"][0]
     turned = next(s for s in moved["signs"] if s["key"] == sign["key"])
     assert not moved["assumed"] and (moved["lon"], moved["lat"]) == pytest.approx(mirrored, abs=1e-5)
-    if "rett fram" not in (sign["direction"], turned["direction"]):
-        assert {turned["direction"], sign["direction"]} == {"venstre", "høyre"}
+    assert {turned["direction"], sign["direction"]} == {"venstre", "høyre"}
     with pytest.raises(Invalid, match="stands by its junction"):
         signs.set_post(conn, post["key"], AUTHOR, lon=post["lon"] + 0.1, lat=post["lat"])
     signs.set_post(conn, post["key"], AUTHOR, assumed=True)
 
     # Said by hand: arrow, text, distance, colour. Each stands until taken away again.
-    signs.set_sign(conn, sign["key"], AUTHOR, direction="rett fram", text="Til hytta", distance_m=7_900, colour="grønn")
+    other = "venstre" if sign["direction"] == "høyre" else "høyre"
+    signs.set_sign(conn, sign["key"], AUTHOR, direction=other, text="Til hytta", distance_m=7_900, colour="grønn")
     said = next(s for p in next(x for x in signs.listing(conn, "bre")["sites"] if x["key"] == first["key"])["posts"]
                 for s in p["signs"] if s["key"] == sign["key"])
-    assert (said["direction"], said["text"], said["km"], said["colour"]) == ("rett fram", "Til hytta", 7.5, "grønn")
+    assert (said["direction"], said["text"], said["km"], said["colour"]) == (other, "Til hytta", 7.5, "grønn")
     assert said["by_hand"] == ["colour", "direction", "distance_m", "text"] and said["generated"]["text"] == names[1]
     signs.set_sign(conn, sign["key"], AUTHOR, direction="", text="", distance_m=0, colour="")
     with pytest.raises(Invalid, match="an arrow points"):
@@ -502,9 +507,10 @@ def test_an_assistant_has_the_signs_and_operations_is_enough_to_decide_about_the
             # Dry is the default: it says what the site would be, and keeps nothing.
             after, refused = tool("sign_site", area="bre", site=one["key"], no_signs=True, name="Krysset")
             assert not refused and (after["no_signs"], after["name"]) == (True, "Krysset")
-            after, refused = tool("sign", area="bre", sign=sign["key"], text="Til enden", direction="rett fram")
+            other = "venstre" if sign["direction"] == "høyre" else "høyre"
+            after, refused = tool("sign", area="bre", sign=sign["key"], text="Til enden", direction=other)
             said = next(g for p in after["posts"] for g in p["signs"] if g["key"] == sign["key"])
-            assert not refused and (said["text"], said["direction"], said["by_hand"]) == ("Til enden", "rett fram", ["direction", "text"])
+            assert not refused and (said["text"], said["direction"], said["by_hand"]) == ("Til enden", other, ["direction", "text"])
             post = full["sites"][0]["posts"][0]
             after, refused = tool("sign_post", area="bre", post=post["key"], lon=post["lon"] + 0.00003, lat=post["lat"])
             assert not refused and after["posts"][0]["assumed"] is False

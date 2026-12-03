@@ -104,9 +104,11 @@ function showPhoto(list, i) {
   drawPhoto();
   if (!photoBox.open) photoBox.showModal();
 }
+// A photo that is a point of its own on the map is shown by itself: there is nothing there to step to. (A circle of
+// photos is stepped through, `openGroup`; a row of them, from where it stands.)
 function openPhoto(id) {
-  const list = photosAll || [], i = list.findIndex(p => p.id === id);
-  if (i >= 0) showPhoto(list, i); else get(`photos/${id}`).then(p => showPhoto([p], 0)).catch(() => {});
+  const here = (photosAll || []).find(p => p.id === id);
+  if (here) showPhoto([here], 0); else get(`photos/${id}`).then(p => showPhoto([p], 0)).catch(() => {});
 }
 function drawPhoto() {
   const p = photoList[photoAt];

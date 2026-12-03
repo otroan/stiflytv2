@@ -456,6 +456,8 @@ if (await js(`hasPhotos()`)) {
     const shot = await js(`photosAll.find(p => p.placed === "hand").id`);
     await js(`openPhoto(${JSON.stringify(shot)})`);
     await until(`document.getElementById("photo").open`, 5);
+    check("a photo that is a point of its own on the map is shown by itself, with nothing to step to",
+      await js(`photoList.length === 1 && ![...document.querySelectorAll("#photo button")].some(b => /The next photo|The photo before/.test(b.getAttribute("aria-label") || ""))`), await js(`String(photoList.length)`));
     await js(`[...document.querySelectorAll("#photo button")].find(b => b.textContent === "Take it away").click()`);
     check("taken away, the trial photo is gone", await until(`!(photosAll || []).some(p => p.id === ${JSON.stringify(shot)})`, 10));
     await js(`document.getElementById("photo").open && document.getElementById("photo").close()`);

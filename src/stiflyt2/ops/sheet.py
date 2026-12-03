@@ -24,7 +24,7 @@ TILE = 256
 MAP_W, MAP_H = 660, 430     # the map on the page, in CSS pixels
 ZOOM, ZOOM_OUT = 16, 13     # as near as it is drawn, and as far out as it goes to get every post in
 AROUND_M = 900              # routes this near the site are drawn
-ARROW = {"venstre": "←", "høyre": "→", "rett fram": "↑"}
+ARROW = {"venstre": "←", "høyre": "→"}
 
 
 def _pixel(lon: float, lat: float, zoom: int) -> tuple[float, float]:

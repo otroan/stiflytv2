@@ -754,7 +754,7 @@ def sign_post(c: Call, a: SignPost) -> dict:
 class OneSign(Args):
     area: Area
     sign: str = Field(max_length=160, description="The key of a sign, from `signs`")
-    direction: Literal["", "venstre", "rett fram", "høyre"] | None = Field(None, description="Empty: as worked out")
+    direction: Literal["", "venstre", "høyre"] | None = Field(None, description="Empty: as worked out")
     colour: Literal["", "trehvit", "grønn"] | None = None
     text: str | None = Field(None, max_length=120, description="Empty: as worked out")
     distance_m: float | None = Field(None, ge=0, le=500_000, description="Metres, as the sign is to say them "

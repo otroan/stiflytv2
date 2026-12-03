@@ -55,7 +55,7 @@ class Further(BaseModel):
 
 class Sign(BaseModel):
     key: str = Field(max_length=160)
-    direction: Literal["", "venstre", "rett fram", "høyre"] | None = None
+    direction: Literal["", "venstre", "høyre"] | None = None
     colour: Literal["", "trehvit", "grønn"] | None = None
     text: Annotated[str, Field(max_length=120)] | None = None
     distance_m: float | None = Field(None, ge=0, le=500_000)       # 0: back to what is worked out
