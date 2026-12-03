@@ -2176,6 +2176,7 @@ function lookAheadFix(to) {
     if (d.node) {
       const lost = (t.drops || []).map(x => tx` The ${x.metres} m stretch between them goes away` + (x.routes ? tx`, also from ${x.routes}` : "") + ".").join("");
       hintBox.textContent = t.outcome === "join" ? tx`Let go: it is joined to ${t.place ? tx`the arrival point of ${t.place}` : tx("the junction here")}, and the two become one.${lost}`
+        : t.outcome === "along" ? tx`Let go: the junction moves ${t.metres} m along this stretch, which is cut back to here.` + (t.carried ? tx(" The routes that run on over it go as they did.") : "")
         : t.outcome === "snap" ? tx("Let go: the junction lands on the mapped path or road here.") : tx("Let go: the junction moves here. No mapped path or road lies under it.");
     } else {
       hold([{ type: "Feature", properties: {}, geometry: t.geometry }, point(to, t.followed ? "snap" : "held")]);
@@ -2281,9 +2282,29 @@ map.on("mouseup", e => {
     if (would.outcome === "join" && !confirm(tx`Join this junction to ${would.place ? tx`the arrival point of ${would.place}` : tx("the junction it was dropped on")}? The two become one. ${lost}`)) return tx("Left where it was.");
     const r = await send("POST", `owned/nodes/${d.node}/move`, where);
     if (r.outcome === "join") return would.place ? tx`Joined to the arrival point of ${would.place}.` : tx("The two junctions are now one.");
-    return tx`Moved ${Math.round(r.moved_m)} m` + (r.outcome === "snap" ? tx(", onto the mapped path or road.") : ".");
+    const said = r.outcome === "along"
+      ? tx`Moved ${Math.round(r.moved_m)} m along its own stretch, which is cut back to there` + (r.carried ? tx(". The routes that ran on over it go as they did.") : ".")
+      : tx`Moved ${Math.round(r.moved_m)} m` + (r.outcome === "snap" ? tx(", onto the mapped path or road.") : ".");
+    return meetingOffer(d.node, said);
   }).finally(settled);
 });
+// After a junction is moved: where stretches that meet there have a mapped path or road between their ends and do
+// not lie on it, the offer to lay them all on it in one go. Else only what was said.
+async function meetingOffer(node, said) {
+  const got = await askAhead(`owned/nodes/${node}/snap`, {});
+  const would = got && got.told ? got.told.stretches : [];
+  if (!would.length) return said;
+  const lengths = list => list.map(x => tx`${x.length_m} m (from ${x.was_m} m)`).join(", ");
+  const routes = [...new Set(would.flatMap(x => (x.routes || "").split(", ")).filter(Boolean))].join(", ");
+  const lay = () => attempt(async () => {
+    const r = await send("POST", `owned/nodes/${node}/snap`, {});
+    return r.stretches.length ? tx`Laid on the mapped path or road: ${lengths(r.stretches)}.` : tx("Nothing was laid: none of them has a mapped path or road between its ends.");
+  });
+  return el("span", {}, said, " ",
+    el("button", { class: "btn", type: "button", "data-meeting": node, onclick: lay },
+      would.length === 1 ? tx("Lay the stretch that ends here on the mapped path too") : tx`Lay the ${would.length} stretches that meet here on the mapped path too`),
+    el("span", { class: "sub" }, " ", tx`They would be ${lengths(would)}. It moves the line of every route on them: ${routes}.`));
+}
 window.addEventListener("mouseup", () => { if (drag) endDrag(); });   // released outside the map: nothing happens
 
 async function makeRouteYours(candidateId, code) {

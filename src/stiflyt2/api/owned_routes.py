@@ -544,11 +544,18 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def move_node(node_id: str, body: Position, author: Editor) -> dict:
         """Move a junction or an end; the stretches that meet there follow.
 
-        Dropped on another junction the two are joined; on a mapped path or road it lands there.
+        Dropped on another junction the two are joined; on a mapped path or road it lands there; along one of
+        its own stretches, that stretch is cut back to the spot.
         """
         with (read if body.dry_run else write).connection() as conn:
             return routes.move_node(conn, node_id, author, body.lon, body.lat, body.snap_m,
                                     body.dry_run)
+
+    @app.post("/api/v1/owned/nodes/{node_id}/snap")
+    def snap_meeting(node_id: str, body: Snap, author: Editor) -> dict:
+        """Lay every stretch that meets at a junction on the mapped path between its ends, or say what that would give."""
+        with (read if body.dry_run else write).connection() as conn:
+            return routes.snap_meeting(conn, node_id, author, body.dry_run)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/split")
     def split(edge_id: str, body: Position, author: Editor, seen: Seen = None) -> dict:

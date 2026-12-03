@@ -272,6 +272,20 @@ def test_a_stretch_can_be_called_a_glacier_and_snapped_to_the_mapped_path(loaded
                 assert conn.execute("""SELECT min(ST_Distance(n.geom, m.geom)) < 0.01
                                        FROM core.node n, source_index.path m WHERE n.id = %s""",
                                     (a_node,)).fetchone()[0]
+                # The stretches that meet at the junction can then be laid on the mapped path in one go: here the
+                # one that has a path between its ends. Dry, it says what that would give and changes nothing.
+                would = routes.snap_meeting(conn, a_node, AUTHOR, dry_run=True)["stretches"]
+                assert [w["edge_id"] for w in would] == [edge] and would[0]["routes"] == "bre18"
+                assert conn.execute("SELECT count(*) FROM core.edge_revision WHERE edge_id = %s", (edge,)).fetchone() == (2,)
+                laid = routes.snap_meeting(conn, a_node, AUTHOR)["stretches"]
+                assert [(w["edge_id"], w["length_m"], w["was_m"]) for w in laid] == [(edge, would[0]["length_m"], would[0]["was_m"])]
+                assert conn.execute("""SELECT (SELECT min(ST_Distance(ST_LineInterpolatePoint(r.geom, 0.5), m.geom))
+                                               FROM source_index.path m) < 0.5
+                                       FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+                                       WHERE e.id = %s""", (edge,)).fetchone()[0]
+                assert routes.snap_meeting(conn, a_node, AUTHOR)["stretches"] == []       # they lie on it now
+                with pytest.raises(places.NotFound, match="no such junction"):
+                    routes.snap_meeting(conn, "00000000-0000-0000-0000-000000000000", AUTHOR)
 
             # The line pulled 8 m, onto the mapped path: near the grab it follows the path, and
             # the ends stay. Pulled into terrain with no path, it runs straight to the spot.
@@ -658,6 +672,73 @@ def test_a_stretch_is_divided_where_a_route_is_to_stop_beside_it(conn):
     node = routes.split(conn, parts[0][0], AUTHOR, *start)
     assert node in {n["id"] for n in routes.detail(conn, made["id"])["nodes"]}
     assert routes.detail(conn, made["id"])["length"]["legs"] == 5
+
+
+def test_a_junction_moved_along_one_of_its_stretches_cuts_it_back_and_the_routes_go_as_they_did(conn):
+    """Dragged along a stretch that meets there, a junction is not left with a loop: the stretch is cut back."""
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+
+    def stretches_at(node):
+        return conn.execute("""
+            SELECT e.id::text, ST_Length(r.geom), ST_Distance(n.geom, ST_StartPoint(r.geom)) < 0.01
+                   OR ST_Distance(n.geom, ST_EndPoint(r.geom)) < 0.01
+            FROM core.node n, core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+            WHERE n.id = %s AND e.status = 'active' AND n.id IN (r.a_node, r.b_node) ORDER BY 2 DESC""", (node,)).fetchall()
+
+    def along(node, edge, metres, aside=0.0):
+        """A spot so far along a stretch from one of its junctions, and so far aside of it: lon, lat."""
+        return conn.execute("""
+            SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_Translate(ST_LineInterpolatePoint(
+                       CASE WHEN r.a_node = %(n)s THEN r.geom ELSE ST_Reverse(r.geom) END, %(m)s / ST_Length(r.geom)),
+                       %(aside)s, 0), 4326) AS p
+                   FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %(e)s) q""",
+            {"n": node, "e": edge, "m": metres, "aside": aside}).fetchone()
+
+    # A junction where two stretches of the route meet and nothing else: moved 100 m along the longer of them.
+    node = conn.execute("""
+        SELECT n.id::text FROM core.node n WHERE n.status = 'active' AND 2 = ALL (SELECT count(*) FROM core.edge e
+            JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.status = 'active' AND n.id IN (r.a_node, r.b_node))
+          AND 2 = (SELECT count(*) FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+                   JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE l.route_id = %s AND n.id IN (r.a_node, r.b_node))
+        LIMIT 1""", (route,)).fetchone()[0]
+    (longer, long_m, _), (other, other_m, _) = stretches_at(node)
+    before = routes.detail(conn, route)
+    spot = along(node, longer, 100)
+    assert routes.move_node(conn, node, AUTHOR, *spot, dry_run=True) == {"outcome": "along", "metres": 100, "carried": True}
+    moved = routes.move_node(conn, node, AUTHOR, *spot)
+    assert (moved["outcome"], moved["moved_m"], moved["stretches"], moved["carried"]) == ("along", 100.0, 2, True)
+    now = {e: (m, ends) for e, m, ends in stretches_at(node)}
+    # The stretch is cut back by the 100 m, the other is carried on along them, and both still end at the junction.
+    assert now[longer][0] == pytest.approx(long_m - 100, abs=0.5) and now[other][0] == pytest.approx(other_m + 100, abs=0.5)
+    assert now[longer][1] and now[other][1]
+    after = routes.detail(conn, route)
+    assert after["shape"] == "line" and after["length"]["on_foot_m"] == pytest.approx(before["length"]["on_foot_m"], abs=1)
+    assert conn.execute("""SELECT payload->>'along', payload->>'carried' FROM history.event
+                           WHERE type = 'node.moved' AND subject_id = %s ORDER BY seq DESC LIMIT 1""", (node,)).fetchone() == (longer, other)
+    # A few metres aside of its line is no move along it: the junction moves there, as before.
+    assert routes.move_node(conn, node, AUTHOR, *along(node, longer, 3, aside=20), dry_run=True) == {"outcome": "move"}
+
+    # Where the other stretch there is of another route, nothing is carried on: that route's end moves along.
+    second = routes.make(conn, candidate(conn, "bre19"), AUTHOR)
+    meets = conn.execute("""
+        SELECT n.id::text, a.id::text, b.id::text FROM core.node n
+        JOIN core.edge_revision ra ON n.id IN (ra.a_node, ra.b_node) JOIN core.edge a ON a.current_revision_id = ra.id AND a.status = 'active'
+        JOIN core.edge_revision rb ON n.id IN (rb.a_node, rb.b_node) JOIN core.edge b ON b.current_revision_id = rb.id AND b.status = 'active'
+        WHERE EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = a.id AND l.route_id = %(one)s)
+          AND NOT EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = a.id AND l.route_id = %(two)s)
+          AND EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = b.id AND l.route_id = %(two)s)
+          AND NOT EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = b.id AND l.route_id = %(one)s)
+          AND ST_Length(ra.geom) > 100 LIMIT 1""", {"one": route, "two": second}).fetchone()
+    assert meets, "the two routes meet at a junction with a stretch each of their own"
+    node, mine, theirs = meets
+    was = {e: m for e, m, _ in stretches_at(node)}
+    spot = along(node, mine, 50)
+    assert routes.move_node(conn, node, AUTHOR, *spot, dry_run=True) == {"outcome": "along", "metres": 50, "carried": False}
+    moved = routes.move_node(conn, node, AUTHOR, *spot)
+    assert (moved["outcome"], moved["carried"]) == ("along", False)
+    now = {e: (m, ends) for e, m, ends in stretches_at(node)}
+    assert now[mine][0] == pytest.approx(was[mine] - 50, abs=0.5) and now[mine][1] and now[theirs][1]
+    assert routes.detail(conn, route)["shape"] == "line" and routes.detail(conn, second)["shape"] == "line"
 
 
 def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stretch(conn):

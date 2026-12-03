@@ -916,7 +916,7 @@ class _Paths:
 
 def _line(conn, coords) -> dict:
     """A line in map coordinates as text, as GeoJSON and with its length on the ground."""
-    coords = [c for i, c in enumerate(coords) if i == 0 or math.dist(c, coords[i - 1]) > 0.01]
+    coords = [c for i, c in enumerate(coords) if i == 0 or math.dist(c, coords[i - 1]) > 0.05]
     if len(coords) < 2:
         coords = [coords[0], coords[0]]
     wkt = "LINESTRING(" + ",".join(f"{x:.2f} {y:.2f}" for x, y in coords) + ")"
@@ -1024,6 +1024,14 @@ def _follow(conn, a, b, via: list, end_reach: float = REACH_M) -> tuple[list, se
     return coords, used, followed
 
 
+def _lies_on(conn, edge_id: str, wkt: str) -> bool:
+    """Whether a stretch's line is this line already, to half a metre."""
+    return conn.execute(
+        """SELECT ST_HausdorffDistance(r.geom, ST_SetSRID(ST_GeomFromText(%s), 25833)) < 0.5
+           FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+           WHERE e.id = %s""", (wkt, edge_id)).fetchone()[0]
+
+
 def snap_preview(conn, edge_id: str) -> dict:
     """What snapping a stretch to the mapped path would give, without changing anything."""
     traced = _trace(conn, edge_id)
@@ -1037,10 +1045,7 @@ def snap(conn, edge_id: str, author: str) -> dict:
     on every route that uses it. The earlier line remains as the old revision.
     """
     traced = _trace(conn, edge_id)
-    if conn.execute(
-            """SELECT ST_HausdorffDistance(r.geom, ST_SetSRID(ST_GeomFromText(%s), 25833)) < 0.5
-               FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
-               WHERE e.id = %s""", (traced["wkt"], edge_id)).fetchone()[0]:
+    if _lies_on(conn, edge_id, traced["wkt"]):
         raise Conflict(tx("this stretch already follows the mapped path"))
     before = _revise(conn, edge_id, author, origin="edited", wkt=traced["wkt"])
     for source, line in traced["paths"]:
@@ -1052,6 +1057,34 @@ def snap(conn, edge_id: str, author: str) -> dict:
            {"from_m": traced["was_m"], "to_m": traced["length_m"], "paths": len(traced["paths"])},
            subject="edge")
     return {**{k: traced[k] for k in ("geometry", "length_m", "was_m")}, "undo_rev": before["rev_no"]}
+
+
+def snap_meeting(conn, node_id: str, author: str, dry_run: bool = False) -> dict:
+    """Lay every stretch that meets at a junction on the mapped path between its ends: each that has one and does
+    not follow it already. For when a junction has been moved onto a path, and the stretches there are to lie on
+    it as well. One action; dry, what it would give. A stretch is shared, so each line shows on every route on it."""
+    if not conn.execute("SELECT 1 FROM core.node WHERE id = %s AND status = 'active'", (node_id,)).fetchone():
+        raise NotFound(tx("no such junction"))
+    meeting = _rows(conn, """
+        SELECT e.id::text AS edge, (SELECT string_agg(t.code, ', ' ORDER BY t.code) FROM core.route_leg l
+                                    JOIN core.route t ON t.id = l.route_id AND t.status = 'active'
+                                    WHERE l.edge_id = e.id) AS routes
+        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+        WHERE e.status = 'active' AND %(n)s IN (r.a_node, r.b_node) AND r.a_node <> r.b_node
+          AND r.kind NOT IN ('water', 'glacier', 'connector') ORDER BY e.id""", {"n": node_id})
+    told = []
+    for stretch in meeting:
+        try:
+            traced = _trace(conn, stretch["edge"])
+            if _lies_on(conn, stretch["edge"], traced["wkt"]):
+                continue
+            if not dry_run:
+                snap(conn, stretch["edge"], author)
+        except (Invalid, Conflict, NotFound):
+            continue        # no mapped path between its ends: it lies as it did
+        told.append({"edge_id": stretch["edge"], "routes": stretch["routes"],
+                     "length_m": traced["length_m"], "was_m": traced["was_m"]})
+    return {"stretches": told}
 
 
 TRACK_SIMPLE_M = 1.0    # a line laid on a track keeps its corners to a metre: a device logs a point a second
@@ -1548,18 +1581,98 @@ def merge_node(conn, node_id: str, into_id: str, author: str) -> dict:
     return {"moved_m": round(apart, 1), "stretches": len(meeting) - dropped, "dropped": dropped}
 
 
+ALONG_M = 5      # a junction dropped this far along one of its own stretches, or further, has been moved along it
+
+
+def _own_stretch_at(conn, node_id: str, at, reach: float) -> dict | None:
+    """The stretch that meets at a junction and that a spot lies on, where the junction has been moved along it:
+    the nearest of them within reach, how far off its line the spot lies, and how far along it from the junction."""
+    found = _rows(conn, """
+        SELECT e.id::text AS edge, r.kind, e.season, r.a_node = %(n)s AS from_a,
+               ST_Distance(s.g, %(at)s::geometry) AS off, ST_LineLocatePoint(s.g, %(at)s::geometry) AS f,
+               ST_Length(s.g) AS planar
+        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+             LATERAL (SELECT CASE WHEN r.a_node = %(n)s THEN r.geom ELSE ST_Reverse(r.geom) END AS g) s
+        WHERE e.status = 'active' AND %(n)s IN (r.a_node, r.b_node) AND r.a_node <> r.b_node
+          AND r.kind <> 'connector' AND ST_DWithin(s.g, %(at)s::geometry, %(reach)s)
+        ORDER BY off LIMIT 1""", {"n": node_id, "at": at, "reach": reach})
+    if not found:
+        return None
+    own = found[0]
+    along = own["f"] * own["planar"]
+    # Along it, and not aside from it: a junction moved a few metres off its line has not been moved along it.
+    if along < max(ALONG_M, 2 * own["off"]) or own["planar"] - along < SPLIT_END_M:
+        return None
+    return {**own, "along_m": along}
+
+
+def _move_along(conn, node_id: str, author: str, own: dict, dry_run: bool) -> dict:
+    """A junction moved along one of its own stretches: the stretch is cut back to the new spot.
+
+    Where one other stretch there carries the same routes on (they run over both, through the junction), it is
+    carried on along what was cut off, so that those routes go as they did. The ends of the rest move to the new
+    spot, as when a junction is moved anywhere else: their lines are for the person to lay anew.
+    """
+    others = _rows(conn, """
+        SELECT e.id::text AS edge, r.kind, e.season, r.a_node::text AS a, r.b_node::text AS b,
+               EXISTS (SELECT 1 FROM core.route_leg x JOIN core.route_leg y ON y.route_id = x.route_id
+                       JOIN core.route t ON t.id = x.route_id AND t.status = 'active'
+                       WHERE x.edge_id = e.id AND y.edge_id = %(s)s) AS shares
+        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+        WHERE e.status = 'active' AND %(n)s IN (r.a_node, r.b_node) AND e.id <> %(s)s ORDER BY e.id""",
+        {"n": node_id, "s": own["edge"]})
+    carrying = [o["edge"] for o in others if o["shares"] and o["a"] != o["b"] and o["kind"] == own["kind"]
+                and o["season"] == own["season"]]
+    carried = carrying[0] if len(carrying) == 1 else None
+    if dry_run:
+        return {"outcome": "along", "metres": round(own["along_m"]), "carried": bool(carried)}
+    spot, rest, piece = conn.execute("""
+        SELECT ST_LineInterpolatePoint(s.g, %(f)s),
+               ST_AsText(CASE WHEN %(from_a)s THEN ST_LineSubstring(s.g, %(f)s, 1)
+                              ELSE ST_Reverse(ST_LineSubstring(s.g, %(f)s, 1)) END),
+               ST_LineSubstring(s.g, 0, %(f)s)
+        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+             LATERAL (SELECT CASE WHEN r.a_node = %(n)s THEN r.geom ELSE ST_Reverse(r.geom) END AS g) s
+        WHERE e.id = %(s)s""", {"n": node_id, "s": own["edge"], "f": own["f"], "from_a": own["from_a"]}).fetchone()
+    _revise(conn, own["edge"], author, origin="edited", wkt=rest)
+    for other in others:
+        if other["edge"] == carried:        # on along what was cut off the other
+            wkt = conn.execute("""
+                SELECT ST_AsText(ST_RemoveRepeatedPoints(
+                           CASE WHEN r.b_node = %(n)s THEN ST_MakeLine(r.geom, %(piece)s::geometry)
+                                ELSE ST_MakeLine(ST_Reverse(%(piece)s::geometry), r.geom) END, 0.05))
+                FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %(e)s""",
+                {"n": node_id, "piece": piece, "e": other["edge"]}).fetchone()[0]
+        else:                               # its end moves along
+            wkt = conn.execute("""
+                SELECT ST_AsText(CASE WHEN r.b_node = %(n)s THEN ST_SetPoint(x.g, -1, %(to)s::geometry) ELSE x.g END)
+                FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+                     LATERAL (SELECT CASE WHEN r.a_node = %(n)s THEN ST_SetPoint(r.geom, 0, %(to)s::geometry)
+                                          ELSE r.geom END AS g) x
+                WHERE e.id = %(e)s""", {"n": node_id, "to": spot, "e": other["edge"]}).fetchone()[0]
+        _revise(conn, other["edge"], author, origin="edited", wkt=wkt)
+    conn.execute("UPDATE core.node SET geom = %s, version = version + 1 WHERE id = %s", (spot, node_id))
+    _event(conn, author, "node.moved", node_id,
+           {"metres": round(own["along_m"], 1), "stretches": len(others) + 1, "along": own["edge"],
+            "carried": carried}, subject="node")
+    return {"moved_m": round(own["along_m"], 1), "stretches": len(others) + 1, "snapped": False,
+            "outcome": "along", "carried": bool(carried)}
+
+
 def move_node(conn, node_id: str, author: str, lon: float, lat: float,
               snap_m: float | None = None, dry_run: bool = False) -> dict:
     """Move a junction or an end. Every stretch that meets there follows: its last point moves along.
 
     With snap_m, a spot that near another junction means that junction, and the
-    two are joined; a spot that near a mapped path or road lands on it. A dry
-    run only says which of these it would be.
+    two are joined; a spot that near a mapped path or road lands on it. A spot
+    on one of the stretches that meet there, some metres along it, means the
+    junction has been moved along that stretch: it is cut back to there
+    (`_move_along`). A dry run only says which of these it would be.
     """
     reach = min(snap_m or 0, 50)
     found = conn.execute(f"""
         SELECT ST_Distance(n.geom, s.g), s.g, s.g IS DISTINCT FROM p.g, p.g,
-               ST_X(ST_Transform(n.geom, 4326)), ST_Y(ST_Transform(n.geom, 4326))
+               ST_X(ST_Transform(n.geom, 4326)), ST_Y(ST_Transform(n.geom, 4326)), ST_Distance(p.g, s.g)
         FROM core.node n,
              LATERAL (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833) AS g) p,
              LATERAL (SELECT coalesce((
@@ -1569,7 +1682,7 @@ def move_node(conn, node_id: str, author: str, lon: float, lat: float,
         {"lon": lon, "lat": lat, "id": node_id, "snap": reach}).fetchone()
     if not found:
         raise NotFound(tx("no such junction"))
-    moved, to, snapped, clicked, was_lon, was_lat = found
+    moved, to, snapped, clicked, was_lon, was_lat, to_mapped = found
     # Dropped on another junction in use: the two become one.
     other = conn.execute("""
         SELECT n.id::text, (SELECT p.name FROM core.place p
@@ -1599,6 +1712,12 @@ def move_node(conn, node_id: str, author: str, lon: float, lat: float,
                 {"a": node_id, "b": other[0]})
             return {"outcome": "join", "place": other[1], "drops": between}
         return {**merge_node(conn, node_id, other[0], author), "outcome": "join", "place": other[1]}
+    # Along one of its own stretches, unless a mapped path lies nearer the spot than that stretch does.
+    own = _own_stretch_at(conn, node_id, clicked, max(reach, NODE_M))
+    if own and not (snapped and to_mapped < own["off"]):
+        if own["along_m"] > MOVE_M:
+            raise Invalid(tx("that is {0} m away: a junction is moved at most {1} m at a time", format(own["along_m"], '.0f'), MOVE_M))
+        return {**_move_along(conn, node_id, author, own, dry_run), **({} if dry_run else {"from": [was_lon, was_lat]})}
     if moved > MOVE_M:
         raise Invalid(tx("that is {0} m away: a junction is moved at most {1} m at a time", format(moved, '.0f'), MOVE_M))
     if dry_run:
