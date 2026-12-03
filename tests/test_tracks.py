@@ -546,6 +546,8 @@ def test_the_page_and_the_command_line_ask_for_tracks_along_the_routes_only(conn
                                     "--only-along-routes"])
     assert told.exit_code == 0 and '"added": 1' in told.output and '"not_along": 1' in told.output, told.output
     assert sorted(t["made_by"] for t in tracks.listing(conn, "bre")) == ["Kari", "Test Editor"]
+    # What the command line takes in is to stay: it is saved as it is made, and waits for nobody to save or discard it.
+    assert undo.item(conn, Author("Kari", "api"))["changes"] == [] and undo.last(conn, Author("Kari", "api"))["what"] == "a track added"
 
 
 # --- from Garmin Connect ----------------------------------------------------------------------------------------------
@@ -617,6 +619,8 @@ def test_of_a_persons_activities_at_garmin_those_within_reach_of_a_route_are_fet
     assert "bre18" in told["kept"][0]["routes"]
     kept = tracks.listing(conn, "bre")
     assert [(t["name"], t["origin"], t["made_by"]) for t in kept] == [("hiking 1", "garmin:1", "Test Editor")]
+    # What is fetched and kept is to stay: saved as it is made, with nothing left waiting to be saved or discarded.
+    assert undo.item(conn, AUTHOR)["changes"] == [] and undo.last(conn, AUTHOR)["what"] == "a track added"
     assert conn.execute("SELECT count(*) FROM ops.track_raw").fetchone()[0] == 1
     # The next time, nothing is fetched twice; what is new is looked at.
     asked.listed.insert(0, activity(10, "hiking", at(conn, line[0]), 700, day="2025-08-20"))

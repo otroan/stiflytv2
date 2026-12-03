@@ -30,7 +30,7 @@ from pathlib import Path
 
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid
-from stiflyt2.ops import tracks
+from stiflyt2.ops import tracks, undo
 
 try:
     from garminconnect import GarminConnectAuthenticationError as Refused
@@ -280,8 +280,9 @@ def fetch(conn, asked, author, *, areas: list[str], since: str | None = None, dr
             unanswered = 0
             told["fetched"] += 1
             try:
-                with conn.transaction():
-                    made = tracks.add(conn, author, data, name=a["name"], origin=origin, only_along=areas)
+                with conn.transaction():        # saved as it is made, as one dropped in the page is: it is to stay
+                    made = undo.kept_as_made(conn, author, lambda data=data, a=a, origin=origin: tracks.add(
+                        conn, author, data, name=a["name"], origin=origin, only_along=areas))
             except Invalid:
                 note(a, "no_track")             # an activity with a position and no line: nothing to keep
                 said(f"{nth} there is no track in what Garmin gave")

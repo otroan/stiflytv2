@@ -1212,7 +1212,7 @@ def tracks_take_in(
 
     from stiflyt2.api.auth import Author
     from stiflyt2.domain.places import Invalid
-    from stiflyt2.ops import tracks
+    from stiflyt2.ops import tracks, undo
 
     author = Author(by, "api")
     told = {"added": 0, "again": 0, "refused": 0} | ({"not_along": 0} if only_along_routes else {})
@@ -1228,10 +1228,11 @@ def tracks_take_in(
                 work = [(None, None, area, "file", f)]
             for wkt, name, where, origin, gpx in work:
                 try:
-                    with conn.transaction():
-                        made = (tracks.add_line(conn, author, wkt, name=name, area=where, origin=origin) if wkt else
-                                tracks.add(conn, author, gpx.read_bytes(), area=where, origin=origin, filename=gpx.name,
-                                           only_along=along))
+                    with conn.transaction():        # saved as it is made, as one dropped in the page is: it is to stay
+                        made = undo.kept_as_made(conn, author, lambda wkt=wkt, name=name, where=where, origin=origin, gpx=gpx: (
+                            tracks.add_line(conn, author, wkt, name=name, area=where, origin=origin) if wkt else
+                            tracks.add(conn, author, gpx.read_bytes(), area=where, origin=origin, filename=gpx.name,
+                                       only_along=along)))
                     told["not_along" if made.get("kept") is False else "again" if made.get("again") else "added"] += 1
                 except Invalid as e:
                     told["refused"] += 1
