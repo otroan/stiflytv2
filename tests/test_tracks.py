@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from test_mcp import call, rpc
 from typer.testing import CliRunner
 
-from stiflyt2 import access
+from stiflyt2 import access, garmin
 from stiflyt2.api.app import create_app
 from stiflyt2.api.auth import Author
 from stiflyt2.cli import app as cli
@@ -23,6 +23,7 @@ from stiflyt2.ops import tracks, undo
 
 AUTHOR = Author("Test Editor", "viewer")
 V1 = "/api/v1"
+FOLLOW = 2 * tracks.FOLLOW_STEP_M        # how far off a length along the routes may be: it is asked every 25 m
 PAGE = {"X-Stiflyt-Through": "viewer"}
 START = dt.datetime(2025, 8, 14, 7, 0, tzinfo=dt.UTC).timestamp()
 
@@ -456,3 +457,191 @@ def test_a_track_is_checked_from_the_page_by_one_who_may_change_it(conn, monkeyp
             assert client.post(f"{V1}/tracks/{t['id']}/check", headers=PAGE).status_code == 502
         finally:
             owner.execute("DELETE FROM access.feature WHERE key = 'tracks'")
+
+
+# --- kept only where it follows a route -------------------------------------------------------------------------------
+
+def longest(conn, route):
+    """The longest stretch of a route: its line every 2 m or less (EPSG:25833)."""
+    return np.array(conn.execute("""
+        SELECT ST_X(p.geom), ST_Y(p.geom) FROM (SELECT r.geom FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+        JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE l.route_id = %s ORDER BY ST_Length(r.geom) DESC LIMIT 1) s,
+        ST_DumpPoints(ST_Segmentize(s.geom, 2)) p ORDER BY p.path""", (route,)).fetchall())
+
+
+def first(line, metres):
+    """The first so many metres of a line."""
+    return line[np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))] <= metres]
+
+
+def across(line, metres=1000):
+    """A walk straight across a line at its middle, every 2 m: so far in all, half of it on either side."""
+    m = len(line) // 2
+    on = (line[m + 5] - line[m - 5]) / np.hypot(*(line[m + 5] - line[m - 5]))
+    return line[m] + np.outer(np.arange(-metres / 2, metres / 2 + 1, 2), [-on[1], on[0]])
+
+
+def test_a_track_asked_to_follow_a_route_is_kept_where_it_does_and_leaves_nothing_behind_where_it_does_not(conn):
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    line = longest(conn, route)
+    assert tracks.areas_here(conn) == ["bre"]
+    shelf = settings.tracks_dir
+    before = set(shelf.rglob("*.gpx"))
+    crossing = as_gpx(conn, across(line))
+    no = act(conn, lambda: tracks.add(conn, AUTHOR, crossing, only_along=["bre"]))
+    assert no["kept"] is False and no["followed"] == {"metres": 0, "routes": []} and no["length_m"] == pytest.approx(1000, abs=5)
+    assert conn.execute("SELECT (SELECT count(*) FROM ops.track_raw) + (SELECT count(*) FROM ops.track) + (SELECT count(*) "
+                        "FROM ops.track_line)").fetchone()[0] == 0
+    assert conn.execute("SELECT count(*) FROM ops.event WHERE subject = 'track'").fetchone()[0] == 0 and set(shelf.rglob("*.gpx")) == before
+    # Beside the route for 700 m, eight metres off: kept, and said to follow it.
+    yes = act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, first(line, 700) + [0, 8]), only_along=["bre"]))
+    assert "bre18" in yes["followed"]["routes"] and yes["followed"]["metres"] == pytest.approx(yes["length_m"], abs=FOLLOW) and yes["length_m"] > 600
+    assert yes["area"] == "bre" and tracks.followed(conn, yes["id"], ["jot"]) == {"metres": 0, "routes": []}
+    assert act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, first(line, 700) + [0, 8]), only_along=["jot"]))["again"]
+    # Of other areas than those asked for, the same walk another day is not kept. Not asked to follow, the walk across is.
+    other = act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, first(line, 700) + [0, 8], t0=START + 86400), only_along=["jot"]))
+    assert other["kept"] is False and other["followed"]["metres"] == 0
+    kept = act(conn, lambda: tracks.add(conn, AUTHOR, crossing))
+    assert kept["length_m"] == pytest.approx(1000, abs=5) and tracks.path(conn.execute(
+        "SELECT r.sha256 FROM ops.track t JOIN ops.track_raw r ON r.id = t.raw_id WHERE t.id = %s", (kept["id"],)).fetchone()[0]).exists()
+    assert len(set(shelf.rglob("*.gpx")) - before) == len(tracks.files(conn)) == 2
+    # Along the route a short way, off to a top and back, and along it a short way more: beside it for more than
+    # half a kilometre in all, and following it nowhere.
+    top = across(line, 600)[150:]
+    twice = np.vstack([line[len(line) // 2 - 60:len(line) // 2], top, top[::-1], line[len(line) // 2:len(line) // 2 + 60]])
+    no = act(conn, lambda: tracks.add(conn, AUTHOR, as_gpx(conn, twice, t0=START + 2 * 86400), only_along=["bre"]))
+    assert no["kept"] is False and no["followed"]["metres"] == 0 and no["length_m"] > 800
+
+
+def test_the_page_and_the_command_line_ask_for_tracks_along_the_routes_only(conn, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "editor", "Test Editor")
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    line = longest(conn, route)
+    with psycopg.connect(dbname=TEST_DB, autocommit=True) as owner, TestClient(create_app()) as client:
+        owner.execute("SET ROLE stiflyt2_owner")
+        try:
+            access.set_state(owner, "tracks", "all", "test")
+            no = client.post(f"{V1}/tracks", params={"only_along": True}, content=as_gpx(conn, across(line)), headers=PAGE)
+            assert no.status_code == 200 and no.json()["kept"] is False and client.get(f"{V1}/tracks", params={"area": "bre"}).json() == []
+            yes = client.post(f"{V1}/tracks", params={"only_along": True}, content=as_gpx(conn, first(line, 700) + [0, 8]), headers=PAGE)
+            assert yes.status_code == 201 and "bre18" in yes.json()["followed"]["routes"]
+        finally:
+            owner.execute("DELETE FROM access.feature WHERE key = 'tracks'")
+    for name, xy in (("across.gpx", across(line, 800)), ("along.gpx", first(line, 600) + [0, -6])):
+        (tmp_path / name).write_bytes(as_gpx(conn, xy, t0=START + 86400))
+    told = CliRunner().invoke(cli, ["tracks", "take-in", str(tmp_path / "across.gpx"), str(tmp_path / "along.gpx"), "--by", "Kari",
+                                    "--only-along-routes"])
+    assert told.exit_code == 0 and '"added": 1' in told.output and '"not_along": 1' in told.output, told.output
+    assert sorted(t["made_by"] for t in tracks.listing(conn, "bre")) == ["Kari", "Test Editor"]
+
+
+# --- from Garmin Connect ----------------------------------------------------------------------------------------------
+
+class Garmin:
+    """Garmin Connect as the library gives it: a person's activities, the latest first, and the GPX of each."""
+
+    class ActivityDownloadFormat:
+        GPX = "gpx"
+
+    def __init__(self, listed, files, too_many_after=None):
+        self.listed, self.files, self.fetched, self.too_many_after = listed, files, [], too_many_after
+
+    def get_activities(self, start, limit):
+        return self.listed[start:start + limit]
+
+    def download_activity(self, activity_id, dl_fmt=None):
+        assert dl_fmt == "gpx"
+        if self.too_many_after is not None and len(self.fetched) >= self.too_many_after:
+            raise garmin.TooMany("429")
+        self.fetched.append(activity_id)
+        if activity_id not in self.files:
+            raise garmin.NotThere("404")
+        return self.files[activity_id]
+
+
+def activity(n, kind, began=None, metres=0.0, day="2025-08-14"):
+    """An activity as Garmin lists it: where it began as lon, lat, or nowhere (done indoors)."""
+    return {"activityId": n, "activityName": f"{kind} {n}", "activityType": {"typeKey": kind}, "startTimeLocal": f"{day} 08:00:00",
+            "startLongitude": began[0] if began else None, "startLatitude": began[1] if began else None,
+            "distance": metres, "hasPolyline": began is not None}
+
+
+def at(conn, xy):
+    """A point in metres (EPSG:25833) as lon, lat."""
+    return conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 4326) AS p) q",
+                        (float(xy[0]), float(xy[1]))).fetchone()
+
+
+def test_of_a_persons_activities_at_garmin_those_within_reach_of_a_route_are_fetched_and_those_along_one_kept(conn, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "garmin_dir", tmp_path)
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    line = longest(conn, route)
+    over = across(line)
+    listed = [activity(1, "hiking", at(conn, line[0]), 700),                                # along the route
+              activity(2, "trail_running", at(conn, over[0]), 1000),                       # began 500 m off, and crossed it
+              activity(3, "running", (10.75, 59.95), 10_000),                              # at home, far from any of them
+              activity(4, "mountain_biking", at(conn, line[0]), 20_000),                   # on the route, on a bike
+              activity(5, "strength_training"),                                            # indoors
+              activity(6, "hiking", (-105.6, 40.3), 15_000),                               # abroad
+              activity(7, "hiking", at(conn, line[0] + [0, 30_000]), 2000),                # 30 km off, and 2 km long
+              activity(8, "hiking", at(conn, line[10]), 5000),                             # listed, and gone at Garmin
+              activity(9, "hiking", at(conn, line[0]), 700, day="2019-07-01")]             # before the day asked from
+    files = {"1": as_gpx(conn, first(line, 700) + [0, 8]), "2": as_gpx(conn, over, t0=START + 3600)}
+    asked = Garmin(listed, files)
+    dry = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], since="2020-01-01", dry_run=True)
+    assert dry["listed"] == 8 and dry["counts"]["would_fetch"] == 3 and asked.fetched == [] and not list(tmp_path.rglob("*"))
+    told = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], since="2020-01-01", pause=0)
+    assert asked.fetched == ["1", "2", "8"] and told["stopped"] is None
+    assert told["counts"] == {"other_kind": 1, "no_position": 1, "far": 3, "fetched": 2, "kept": 1, "not_along": 1, "no_track": 1}
+    assert told["other_kinds"] == {"mountain_biking": 1}
+    assert told["kept"] == [{"day": "2025-08-14", "name": "hiking 1", "km": 0.7, "area": "bre", "routes": told["kept"][0]["routes"]}]
+    assert "bre18" in told["kept"][0]["routes"]
+    kept = tracks.listing(conn, "bre")
+    assert [(t["name"], t["origin"], t["made_by"]) for t in kept] == [("hiking 1", "garmin:1", "Test Editor")]
+    assert conn.execute("SELECT count(*) FROM ops.track_raw").fetchone()[0] == 1
+    # The next time, nothing is fetched twice; what is new is looked at.
+    asked.listed.insert(0, activity(10, "hiking", at(conn, line[0]), 700, day="2025-08-20"))
+    asked.files["10"] = as_gpx(conn, first(line, 700) + [0, -8], t0=START + 6 * 86400)
+    more = garmin.fetch(conn, asked, AUTHOR, areas=["bre"], pause=0)
+    assert asked.fetched[3:] == ["10", "9"] and more["counts"] == {"looked_at_before": 8, "fetched": 1, "kept": 1, "no_track": 1}
+    # With further areas asked for, what lay far from the routes then or did not follow them is looked at anew.
+    wider = garmin.fetch(conn, asked, AUTHOR, areas=["bre", "jot"], pause=0)
+    assert asked.fetched[5:] == ["2"] and wider["counts"] == {"looked_at_before": 6, "far": 3, "fetched": 1, "not_along": 1}
+    # Looked at anew, what is kept already is not fetched; and where Garmin says it is asked too much, the rest waits.
+    busy = Garmin(listed, files, too_many_after=0)
+    again = garmin.fetch(conn, busy, AUTHOR, areas=["bre", "jot"], again=True, pause=0)
+    assert busy.fetched == [] and again["counts"]["here_before"] == 2 and "asked too much" in again["stopped"]
+    assert garmin.fetch(conn, asked, AUTHOR, areas=["bre", "jot"], pause=0)["counts"]["fetched"] == 1
+
+
+def test_signing_in_at_garmin_keeps_what_it_gives_and_what_was_kept_before_stands_where_it_fails(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    monkeypatch.setattr(settings, "garmin_dir", tmp_path)
+
+    class Library:
+        class Garmin:
+            def __init__(self, email=None, password=None, prompt_mfa=None):
+                self.password, self.code = password, prompt_mfa
+
+            def login(self, where):
+                if self.password is None:
+                    assert (Path(where) / garmin.TOKENS).exists()
+                    return
+                assert not (Path(where) / garmin.TOKENS).exists()           # asked anew, not taken from what was kept
+                if self.password != "right" or self.code() != "123456":
+                    raise garmin.Refused("401 Unauthorized\nmore")
+                (Path(where) / garmin.TOKENS).write_text("new")
+
+    monkeypatch.setattr(garmin, "_library", lambda: Library)
+    with pytest.raises(garmin.Unavailable, match="has not signed in"):
+        garmin.client("Kari Nordmann")
+    assert "has not signed in" in CliRunner().invoke(cli, ["tracks", "from-garmin", "--by", "Kari Nordmann"]).output
+    garmin.sign_in("Kari Nordmann", "kari@example.org", "right", lambda: "123456")
+    where = garmin.kept_at("Kari Nordmann")
+    assert where == tmp_path / "kari-nordmann" and (where / garmin.TOKENS).read_text() == "new" and where.stat().st_mode & 0o777 == 0o700
+    (where / garmin.TOKENS).write_text("old")
+    with pytest.raises(garmin.Unavailable, match="did not let that in: 401 Unauthorized$"):
+        garmin.sign_in("Kari Nordmann", "kari@example.org", "wrong", lambda: "123456")
+    assert (where / garmin.TOKENS).read_text() == "old" and [f.name for f in where.iterdir()] == [garmin.TOKENS]
+    assert isinstance(garmin.client("Kari Nordmann"), Library.Garmin)

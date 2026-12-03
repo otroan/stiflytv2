@@ -86,6 +86,15 @@ step is still started on their word; the details of each are further down.
    The check against the height model and Naismith's rule is built (the
    same day): what it says waits for tracks with times and heights, and
    then for a decision on whether the rule needs a factor.
+   *From Garmin Connect, built 2026-12-02* ([reference](reference/tracks.md),
+   "From Garmin Connect"): of all a person's activities there, those that
+   began within reach of a route are fetched, and those that follow one for
+   half a kilometre are kept (`stiflyt2 tracks from-garmin`, after the
+   person has signed in at Garmin from the command line). Waits for the
+   route responsible to sign in. Left: the same choice where files are
+   dropped in the Tracks lens (the endpoint takes `only_along`); a way in
+   that Garmin itself offers (its developer programme, for organisations on
+   application), should more people than one or two want this.
 4. **The route card**: a page to print with what a work party needs, from
    all of the above: map cut-outs, profile, open work, signs, heritage
    sites.

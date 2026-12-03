@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # GPX tracks as they came, each kept once by the digest of its file. What the tracks are (their points, heights
     # and times) is in the database; the files go to the bucket too.
     tracks_dir: Path = Path("var/tracks")
+    # What Garmin Connect gives a person who has signed in there from the command line, to fetch their tracks
+    # with later (`stiflyt2.garmin`): a directory for each, as good as their password. On this disk only.
+    garmin_dir: Path = Path("var/garmin")
     # A bucket (object storage that speaks S3) for the files people add. With none (s3_bucket empty), everything
     # stays on this disk. With one, the disk is a shelf and a cache: original photos are taken off it once the
     # bucket has them; the copies to show stay up to files_cache_bytes together; thumbnails and tracks stay.

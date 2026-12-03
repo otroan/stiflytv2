@@ -123,7 +123,8 @@ hanging on the routes themselves.
 - **Photos** from the routes, where they were taken.
 - **GPX tracks** as phones and watches logged them: cleaned of jumps, stops
   and rides, a stretch laid on a track, and checked against the height model
-  and Naismith's rule.
+  and Naismith's rule. Of everything a person has at Garmin Connect, the
+  tracks that follow a route are fetched and kept, and nothing else.
 - **Who owns the ground** a route crosses, from the property register: for
   those given it by name only.
 

@@ -21,6 +21,10 @@ Nothing is guessed in: no point is moved but those of a stop, nothing is
 smoothed. The cleaned track says what it comes to: length, time walking
 (without the stops), and the climb by the device's heights.
 
+A track may be asked to be kept only where it follows a route (`only_along`):
+one that came from somewhere else, among everything a watch has logged, then
+leaves nothing behind.
+
 Only signed-in people with the feature see tracks; adding and changing them
 needs the editor or operations role as well. Every change is an event and can
 be taken back (`ops/undo.py`); a track taken away keeps what came, so that Undo
@@ -68,7 +72,21 @@ RIDE_S = 60             # faster than one walks for a minute or more,
 RIDE_M = 300            # and this far: a ride (a car, a boat, a lift), and no walk
 NEAR_ROUTE_M = 100      # a track is of the areas of the routes it comes this near
 AREA_M = 2000           # and of the area of the route nearest its middle, this near
+FOLLOW_STEP_M = 25      # a track is asked this often along it whether a route passes within NEAR_ROUTE_M;
+FOLLOWS_PIECE_M = 300   # it follows a route where it stays that near for this far or more (crossing one is less),
+FOLLOWS_M = 500         # and is a track along the routes when that comes to this much in all
 _SRID = 25833
+
+# The routes a track may follow, of the areas named: ours in use, and DNT's in Turrutebasen, its foot routes and its
+# ski trails (the winter routes of an area are DNT's before they are made ours).
+ROUTES = """
+    SELECT r.code, v.geom FROM core.route r JOIN core.route_leg rl ON rl.route_id = r.id
+    JOIN core.edge e ON e.id = rl.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id
+    WHERE r.status = 'active' AND lower(left(r.code, 3)) = ANY(%(areas)s)
+    UNION ALL SELECT s.code, s.geom FROM source_index.route s
+    WHERE s.area_prefix = ANY(%(areas)s) AND s.maintainer ~ '(^|; )DNT'
+    UNION ALL SELECT w.code, w.geom FROM source_index.winter_route w
+    WHERE w.area_prefix = ANY(%(areas)s) AND w.maintainer ~ '(^|; )DNT'"""
 
 
 def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
@@ -445,6 +463,46 @@ def _area_of(conn, track: str, key: str) -> str | None:
     return found[0] if found else None
 
 
+def areas_here(conn) -> list[str]:
+    """The areas with routes in use here, by the three letters their codes begin with."""
+    return [a for (a,) in conn.execute("SELECT DISTINCT lower(left(code, 3)) FROM core.route WHERE status = 'active' ORDER BY 1")]
+
+
+def followed(conn, track: str, areas: list[str]) -> dict:
+    """How far a track goes along the routes of the areas named (`ROUTES`): the metres of it, cleaned, that stay
+    within NEAR_ROUTE_M of a route for FOLLOWS_PIECE_M or more, and the routes it goes along so, the one it
+    follows furthest first (a stretch is often of several routes). Crossing a route, or walking beside one for a
+    short way, is not following it."""
+    got = conn.execute("""SELECT ST_AsEWKB(l.geom) FROM ops.track t JOIN ops.track_line l ON l.track_id = t.id AND l.key = t.line_key
+                          WHERE t.id = %s::uuid""", (track,)).fetchone()
+    parts = [_resampled(p, FOLLOW_STEP_M) for p in _parts_of(got[0] if got else None) if len(p) > 1]
+    if not parts or not areas:
+        return {"metres": 0, "routes": []}
+    every = np.concatenate(parts)
+    near = [set(codes or ()) for (codes,) in conn.execute(f"""
+        SELECT (SELECT array_agg(DISTINCT coalesce(s.code, '')) FROM ({ROUTES}) s
+                WHERE ST_DWithin(s.geom, ST_SetSRID(ST_MakePoint(u.x, u.y), {_SRID}), %(near)s))
+        FROM unnest(%(x)s::float8[], %(y)s::float8[]) WITH ORDINALITY AS u(x, y, n) ORDER BY u.n""",
+        {"areas": areas, "near": NEAR_ROUTE_M, "x": every[:, 0].tolist(), "y": every[:, 1].tolist()})]
+    metres, along, at = 0.0, {}, 0
+    for p in parts:
+        here, steps = near[at:at + len(p)], np.diff(p[:, 4])
+        at += len(p)
+        i = 0
+        while i < len(p):
+            j = i
+            while here[i] and j + 1 < len(p) and here[j + 1]:
+                j += 1
+            if float(steps[i:j].sum()) >= FOLLOWS_PIECE_M:
+                metres += float(steps[i:j].sum())
+                for k in range(i, j):
+                    for code in here[k] & here[k + 1]:
+                        along[code] = along.get(code, 0.0) + float(steps[k])
+            i = j + 1
+    return {"metres": round(metres), "routes": [c for c, m in sorted(along.items(), key=lambda cm: (-cm[1], cm[0]))
+                                                if c and m >= FOLLOWS_PIECE_M / 3][:12]}
+
+
 # --- adding ----------------------------------------------------------------------------------------------------------
 
 def _made(conn, author, raw_id: str, name: str, area: str | None, origin: str) -> dict:
@@ -465,9 +523,15 @@ def _again(conn, author, raw_id: str, name: str, area: str | None, origin: str) 
     return _made(conn, author, raw_id, name, area, origin)
 
 
+class _NotKept(Exception):
+    """Raised where a track is made, so that one that is not kept leaves nothing behind."""
+
+
 def add(conn, author, data: bytes, *, name: str | None = None, area: str | None = None, origin: str = "upload",
-        filename: str | None = None) -> dict:
-    """Keep a track from a GPX file. The same file added again is the track already kept (`again`)."""
+        filename: str | None = None, only_along: list[str] | None = None) -> dict:
+    """Keep a track from a GPX file. The same file added again is the track already kept (`again`). With
+    `only_along` (areas, by their three letters), it is kept only where it follows their routes (`followed`): one
+    that does not leaves nothing behind, and is answered with `kept` false and how far it did go along them."""
     if not data:
         raise Invalid(tx("there is no file"))
     if len(data) > MOST_BYTES:
@@ -476,14 +540,28 @@ def add(conn, author, data: bytes, *, name: str | None = None, area: str | None 
     stem = (filename or "").rsplit("/", 1)[-1].rsplit(".", 1)[0].strip() or None
     kept = conn.execute("SELECT id::text, named FROM ops.track_raw WHERE sha256 = %s", (sha,)).fetchone()
     if kept:
-        return _again(conn, author, kept[0], (name or "").strip() or kept[1] or stem or "A track", area, origin)
-    parts, named, has_height, has_time = parse(data)
+        there = conn.execute("SELECT id::text FROM ops.track WHERE raw_id = %s ORDER BY made_at LIMIT 1", (kept[0],)).fetchone()
+        if there:
+            return one(conn, there[0]) | {"again": True}
+        named = kept[1]                # taken away since: what came is here still, and the track is made of it anew
+    else:
+        parts, named, has_height, has_time = parse(data)
+    try:
+        with conn.transaction():
+            raw_id = kept[0] if kept else conn.execute("""
+                INSERT INTO ops.track_raw (sha256, ext, bytes, points, has_time, has_height, named, geom)
+                VALUES (%s, 'gpx', %s, %s, %s, %s, %s, ST_Transform(ST_GeomFromEWKB(%s), %s)) RETURNING id::text""",
+                (sha, len(data), sum(len(p) for p in parts), has_time, has_height, named, _ewkb(parts, 4326), _SRID)).fetchone()[0]
+            made = _made(conn, author, raw_id, (name or "").strip() or named or stem or "A track",
+                         (area or "").lower() or None, origin)
+            if only_along is not None:
+                made["followed"] = followed(conn, made["id"], only_along)
+                if made["followed"]["metres"] < FOLLOWS_M:
+                    raise _NotKept
+    except _NotKept:
+        return {"kept": False, "name": made["name"], "length_m": made["length_m"], "followed": made["followed"]}
     filestore.keep(path(sha), data)
-    raw_id = conn.execute("""
-        INSERT INTO ops.track_raw (sha256, ext, bytes, points, has_time, has_height, named, geom)
-        VALUES (%s, 'gpx', %s, %s, %s, %s, %s, ST_Transform(ST_GeomFromEWKB(%s), %s)) RETURNING id::text""",
-        (sha, len(data), sum(len(p) for p in parts), has_time, has_height, named, _ewkb(parts, 4326), _SRID)).fetchone()[0]
-    return _made(conn, author, raw_id, (name or "").strip() or named or stem or "A track", (area or "").lower() or None, origin)
+    return made
 
 
 def add_line(conn, author, wkt: str, *, name: str | None, area: str | None, origin: str) -> dict:

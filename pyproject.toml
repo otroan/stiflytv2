@@ -26,6 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+# Tracks from Garmin Connect (`stiflyt2 tracks from-garmin`): the way in that Garmin's own app uses, not one it offers.
+garmin = ["garminconnect>=0.3.21"]
 
 [project.scripts]
 stiflyt2 = "stiflyt2.cli:app"

@@ -81,3 +81,74 @@ cuts), `GET /api/v1/tracks/{id}/gpx` (`?cleaned=true`), `PATCH` (`name`,
 `area`) and `DELETE` on one, `POST /api/v1/tracks/{id}/cuts` with
 `from_point` and `to_point`, `DELETE /api/v1/tracks/{id}/cuts/{n}`, and
 `GET`/`POST /api/v1/tracks/undo`. An assistant has `route_tracks`.
+
+## Only the tracks along the routes
+
+A watch has logged everything its owner did, most of it nowhere near a
+route. A track can be asked to be kept only where it follows one. It
+*follows* the routes where it stays within 100 m of one for 300 m or more:
+crossing a route, or walking beside one for a short way, is not following
+it. It is kept when that comes to 500 m in all. One that does not leaves
+nothing behind: no file, no points, no entry in the log of changes.
+
+The routes that count are those of the areas with routes in use here
+(`bre`, `jot`, …): the routes in use themselves, and DNT's in Turrutebasen
+in the same areas, its foot routes and its ski trails (an area's winter
+routes are DNT's before they are made ours). The track is asked every 25 m
+along it, cleaned, which routes pass within 100 m (`tracks.followed`).
+
+- `stiflyt2 tracks take-in FILES --by NAME --only-along-routes` counts those
+  not kept as `not_along`.
+- `POST /api/v1/tracks?only_along=true` answers 201 with the track and
+  `followed` (the metres along routes, and the routes, the one it follows
+  furthest first), or 200 with `kept` false and how far it did go along
+  them.
+
+## From Garmin Connect
+
+`stiflyt2 tracks from-garmin --by NAME` goes through everything a person
+has at Garmin Connect and keeps the tracks along the routes, as theirs. It
+is made to fetch little:
+
+1. The list of activities is read, 200 at a time: for each, its kind, the
+   day, where it began and how long it was.
+2. Left out without being fetched: the kinds that are no walk and no ski
+   trip (on wheels, on water, by engine or lift, in the air:
+   `garmin.OTHER_WAYS`); those with no position (done indoors); and those
+   that began further from every route than they are long, with 500 m to
+   spare. One that began further off cannot have reached a route.
+3. The rest are fetched as GPX, a second apart, and kept only where they
+   follow a route, as above. A track's name is the activity's, and its
+   `origin` is `garmin:` and the activity's number.
+4. What has been looked at is written in the person's ledger (the
+   activity's number, day and kind, and what came of it: no positions, no
+   names), so that the next run fetches what is new and nothing twice.
+
+`--dry-run` goes through the list and says how many would be fetched,
+fetching and keeping nothing. `--also tnm,dov` lets DNT's routes of further
+areas count, `--since 2020-01-01` leaves out what is older, `--again` begins
+the ledger anew (what is kept already is still not fetched), and `--list`
+names each track kept. Otherwise it prints counts: how many were listed,
+left out as of another kind, with no position or too far off, fetched, kept
+and not kept; the kinds left out; and `elsewhere`, how many of those too
+far off began within reach of DNT's coded routes of other areas, by area,
+which is what `--also` would bring. Where Garmin says it is asked too much,
+the run stops and the rest is fetched the next time.
+
+The person signs in first, once, at a terminal on the server:
+`stiflyt2 tracks garmin-sign-in --by NAME` asks for the e-mail address, the
+password and the one-time code where Garmin wants one. The password is not
+kept. What Garmin gives in return is kept in a directory for each person
+under `var/garmin/` (`settings.garmin_dir`), which only the service's user
+can read and which is in no copy and no bucket: it is as good as the
+password for as long as Garmin takes it. Removing the directory forgets it
+here; Garmin's own account settings are where it is revoked.
+
+Garmin offers no way in for a person's own programs. This goes the way its
+phone app goes, through the library `garminconnect`, which is not installed
+with the rest (`pip install 'stiflyt2[garmin]'`), only reads (the list, and
+the track of an activity), and may stop working the day Garmin changes
+something there. Tracks saved from Garmin Connect one by one as GPX are
+taken in with `tracks take-in --only-along-routes` instead. (The export of
+a whole account that Garmin sends on request holds the watch's own files,
+FIT, which are not read here.)

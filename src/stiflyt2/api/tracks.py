@@ -72,14 +72,22 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return tracks.lines(conn, area, season=season)
 
     @app.post(V1, status_code=201)
-    async def add(request: Request, author: Adder, area: Area = None,
+    async def add(request: Request, response: Response, author: Adder, area: Area = None,
                   name: Annotated[str | None, Query(max_length=200)] = None,
-                  filename: Annotated[str | None, Query(max_length=300)] = None) -> dict:
-        """Add a track: the GPX file as the body. The same file again is the track already kept (`again`)."""
+                  filename: Annotated[str | None, Query(max_length=300)] = None,
+                  only_along: Annotated[bool, Query(description="Keep it only where it follows a route of the areas "
+                                                                "here")] = False) -> dict:
+        """Add a track: the GPX file as the body. The same file again is the track already kept (`again`). With
+        `only_along`, one that follows no route here for half a kilometre is not kept (200, `kept` false, and how
+        far it did go along them)."""
         data = await request.body()
         with write.connection() as conn:
-            return undo.kept_as_made(conn, author, lambda: tracks.add(conn, author, data, name=name, area=area,
-                                                                      filename=filename))
+            along = tracks.areas_here(conn) if only_along else None
+            made = undo.kept_as_made(conn, author, lambda: tracks.add(conn, author, data, name=name, area=area,
+                                                                      filename=filename, only_along=along))
+        if made.get("kept") is False:
+            response.status_code = 200
+        return made
 
     @app.get(f"{V1}/compared")
     def compared(_: May, area: Area = None, season: Season = seasons.SUMMER) -> dict:

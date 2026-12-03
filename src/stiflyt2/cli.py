@@ -1196,6 +1196,8 @@ def tracks_take_in(
                                                      "…, wkt in EPSG:25833)")],
     by: Annotated[str, typer.Option("--by", help="The name they are added under")],
     area: Annotated[str | None, typer.Option("--area", help="The area of those that are near no route")] = None,
+    only_along_routes: Annotated[bool, typer.Option("--only-along-routes", help="Keep a GPX file only where it "
+                                 "follows a route of the areas here for half a kilometre or more")] = False,
 ) -> None:
     """Take tracks in: GPX files as they are, or v1's tracks (lines alone) from a CSV export of its table. A file
     taken in before is the track already kept. Prints counts only."""
@@ -1207,9 +1209,10 @@ def tracks_take_in(
     from stiflyt2.ops import tracks
 
     author = Author(by, "api")
-    told = {"added": 0, "again": 0, "refused": 0}
+    told = {"added": 0, "again": 0, "refused": 0} | ({"not_along": 0} if only_along_routes else {})
     csv.field_size_limit(sys.maxsize)
-    with psycopg.connect(settings.api_dsn) as conn:
+    with psycopg.connect(settings.api_dsn, autocommit=True) as conn:
+        along = tracks.areas_here(conn) if only_along_routes else None
         for f in files:
             if f.suffix.lower() == ".csv":
                 with f.open(newline="", encoding="utf-8") as rows:
@@ -1221,12 +1224,73 @@ def tracks_take_in(
                 try:
                     with conn.transaction():
                         made = (tracks.add_line(conn, author, wkt, name=name, area=where, origin=origin) if wkt else
-                                tracks.add(conn, author, gpx.read_bytes(), area=where, origin=origin, filename=gpx.name))
-                    told["again" if made.get("again") else "added"] += 1
+                                tracks.add(conn, author, gpx.read_bytes(), area=where, origin=origin, filename=gpx.name,
+                                           only_along=along))
+                    told["not_along" if made.get("kept") is False else "again" if made.get("again") else "added"] += 1
                 except Invalid as e:
                     told["refused"] += 1
                     typer.echo(f"{gpx.name if gpx else origin}: {e}", err=True)
     typer.echo(json.dumps(told))
+
+
+@tracks_app.command("garmin-sign-in")
+def tracks_garmin_sign_in(
+    by: Annotated[str, typer.Option("--by", help="Whose Garmin Connect this is: the name their tracks are added under")],
+) -> None:
+    """Sign in at Garmin Connect, once, so that `tracks from-garmin` can fetch this person's tracks. Asks for the
+    e-mail address, the password (not kept) and the one-time code where Garmin wants one; what Garmin gives in
+    return is kept on this disk, and is as good as the password for as long as Garmin takes it."""
+    from stiflyt2 import garmin
+
+    email = typer.prompt("E-mail address at Garmin Connect")
+    password = typer.prompt("Password (not kept)", hide_input=True)
+    try:
+        garmin.sign_in(by, email, password, lambda: typer.prompt("The one-time code Garmin sent"))
+    except garmin.Unavailable as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"Signed in. What Garmin gave is kept in {garmin.kept_at(by)}.")
+
+
+@tracks_app.command("from-garmin")
+def tracks_from_garmin(
+    by: Annotated[str, typer.Option("--by", help="Whose Garmin Connect to fetch from: the name the tracks are added under")],
+    also: Annotated[str | None, typer.Option("--also", help="Further areas whose routes of DNT's count, by their "
+                                             "three letters with commas between, e.g. tnm,dov")] = None,
+    since: Annotated[str | None, typer.Option("--since", help="Only activities from this day on, e.g. 2020-01-01")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Go through the list and say how many would be fetched; "
+                                          "fetch and keep nothing")] = False,
+    again: Annotated[bool, typer.Option("--again", help="Look anew at what has been looked at before")] = False,
+    listed: Annotated[bool, typer.Option("--list", help="Name each track that was kept")] = False,
+) -> None:
+    """Fetch a person's tracks from Garmin Connect: of all their activities, those that began within reach of a
+    route of the areas here are fetched as GPX, and those that follow a route for half a kilometre or more are
+    kept. The rest is not kept, and nothing is fetched twice. The person signs in first: `tracks garmin-sign-in`."""
+    import re
+
+    from stiflyt2 import garmin
+    from stiflyt2.api.auth import Author
+    from stiflyt2.ops import tracks
+
+    if also and not re.fullmatch(r"[A-Za-z]{3}(,[A-Za-z]{3})*", also):
+        raise typer.BadParameter("areas are named by their three letters, with commas between: tnm,dov", param_hint="--also")
+    if since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", since):
+        raise typer.BadParameter("a day is written 2020-01-01", param_hint="--since")
+    try:
+        asked = garmin.client(by)
+        with psycopg.connect(settings.api_dsn, autocommit=True) as conn:
+            areas = sorted({*tracks.areas_here(conn), *(also.lower().split(",") if also else ())})
+            told = garmin.fetch(conn, asked, Author(by, "api"), areas=areas, since=since, dry_run=dry_run, again=again)
+    except garmin.Unavailable as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    kept = told.pop("kept")
+    if listed:
+        for t in kept:
+            typer.echo(f"{t['day']}  {t['km']:6.1f} km  {t['area'] or '-'}  {', '.join(t['routes'])}  {t['name']}")
+    typer.echo(json.dumps({"areas": areas, **told}, ensure_ascii=False))
+    if told["stopped"]:
+        raise typer.Exit(1)
 
 
 @tracks_app.command("check")
