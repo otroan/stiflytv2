@@ -251,6 +251,8 @@ ol.covers li { margin-bottom: 6px; }
 .maplibregl-ctrl button.photo-switch[aria-pressed=true] { color: #fff; background: #3949ab; }
 .maplibregl-ctrl button.track-switch { color: var(--muted); }
 .maplibregl-ctrl button.track-switch[aria-pressed=true] { color: #fff; background: #1a9641; }
+.maplibregl-ctrl button.heritage-switch { color: var(--muted); }
+.maplibregl-ctrl button.heritage-switch[aria-pressed=true] { color: #fff; background: #7b1fa2; }
 .maplibregl-ctrl button.post-switch { color: var(--muted); }
 .maplibregl-ctrl button.post-switch[aria-pressed=true] { color: #fff; background: var(--sign); }
 @media (max-width: 760px) {

@@ -234,6 +234,9 @@ map.on("click", e => {
   if (issue) { openEntry(issue.properties.id); return; }
   const hit = map.queryRenderedFeatures(box, { layers: [view === "signs" ? "sites" : "site-posts"] })[0];
   if (hit) { openSite(hit.properties.key); return; }
+  // A heritage site, where the click is on no route and means nothing else (among the owners it asks who owns the
+  // ground there): what it is, and the way to what Riksantikvaren says of it.
+  if (view !== "landowners" && !(routesOpen() && routesAt(e.point).length)) { const h = heritageAt(box); if (h) { showHeritage(h, e.lngLat); return; } }
   if (!routesOpen()) return;
   // Among the routes, the reports and the issues a click on one opens it there; where several run together, it asks which.
   const at = routesAt(e.point);
@@ -307,8 +310,9 @@ function showTip(e) {
             + (at.length > 1 ? tx`, shared by ${at.length} routes` : "")) : "");
       };
     } else if (!at.length) {
-      const beside = under(["tracks"]);
+      const beside = under(["tracks"]), old = !beside && under(["heritage-fill"]);
       if (beside) { key = `t${beside.properties.id}`; body = trackTip(beside); }
+      else if (old) { key = `h${old.properties.id}`; body = () => heritageSaid(old.properties, false); }
     }
   }
   if (!body) { tip.remove(); tipSays = ""; return; }
@@ -334,7 +338,8 @@ map.on("mousemove", e => {
   showTip(e);
   const issues = [...(map.getLayoutProperty("entries", "visibility") === "visible" ? ["entries", "entry-lines"] : []),
                   ...(map.getLayoutProperty("photos", "visibility") === "visible" ? ["photos", "photo-groups"] : []),
-                  ...(view === "tracks" && map.getLayer("tracks") && !placing ? ["tracks"] : [])];
+                  ...(view === "tracks" && map.getLayer("tracks") && !placing ? ["tracks"] : []),
+                  ...(heritageShown && map.getLayer("heritage-fill") && view !== "landowners" && view !== "planner" ? ["heritage-fill"] : [])];
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"

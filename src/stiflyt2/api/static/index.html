@@ -437,7 +437,8 @@ const GROUPS = [
   { name: tx("Junction or dead end"), ids: ["meetings"], swatch: "ring", color: C.meeting, from: 11 },
   { name: tx("Route end to its anchor"), ids: ["end_links"], swatch: "", color: C.apart, from: 12 },
   { name: tx("Route info point"), ids: ["info_points"], swatch: "dot", color: C.trail, from: 10, off: true },
-  { name: tx("Heritage site"), ids: ["heritage-fill", "heritage-line", "heritage-zone"], swatch: "box", color: C.heritage, from: 12 },
+  { name: tx("Heritage site"), ids: ["heritage-fill", "heritage-line", "heritage-zone"], swatch: "box", color: C.heritage, from: 12,
+    remember: "stiflyt2.heritage", off: localStorage.getItem("stiflyt2.heritage") === "off" },      // the front page's choice too
   { name: tx("Property parcel"), ids: ["parcels"], swatch: "box", color: C.parcel, from: 13, off: true },
 ];
 const layersBox = document.getElementById("layers");

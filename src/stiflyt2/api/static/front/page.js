@@ -240,6 +240,7 @@ function render() {
   drawIssues();
   drawPhotos();
   drawTracks();
+  drawHeritage();
   drawReports();
   drawLandowners();
   const url = addressOf({ view, area, route, site: open, entry: entryOpen, report: reportOpen, track: trackOpen, season });       // what a change of yours led to is in the address too

@@ -480,6 +480,16 @@ if (await js(`hasPhotos()`)) {
   check("the photo button hides the photos on the map, and says so", await until(`map.getLayoutProperty("photos", "visibility") === "none" && photoSwitch.getAttribute("aria-pressed") === "false" && localStorage.getItem("stiflyt2.photos") === "off"`, 5));
   await clickOn(`document.querySelector("button.photo-switch")`);
   check("and shows them again", await until(`map.getLayoutProperty("photos", "visibility") === "visible" && photoSwitch.getAttribute("aria-pressed") === "true"`, 5), pressed);
+  // Heritage sites are a layer of their own too, whatever part is shown: under everything of ours, with a button
+  // among the map's own that hides them and shows them again. The choice is remembered.
+  check("the heritage sites are a layer on the map here too, under the routes, with a button of their own",
+    await until(`!heritageControl.box.hidden && Boolean(map.getLayer("heritage-fill")) && map.getLayoutProperty("heritage-fill", "visibility") === "visible" && heritageSwitch.getAttribute("aria-pressed") === "true"
+      && map.getStyle().layers.findIndex(l => l.id === "heritage-zone") < map.getStyle().layers.findIndex(l => l.id === "routes")`, 10), await js(`view`));
+  await clickOn(`document.querySelector("button.heritage-switch")`);
+  check("the heritage button hides them, and says so", await until(`["heritage-fill", "heritage-line", "heritage-zone"].every(id => map.getLayoutProperty(id, "visibility") === "none")
+    && heritageSwitch.getAttribute("aria-pressed") === "false" && localStorage.getItem("stiflyt2.heritage") === "off"`, 5));
+  await clickOn(`document.querySelector("button.heritage-switch")`);
+  check("and shows them again", await until(`map.getLayoutProperty("heritage-fill", "visibility") === "visible" && heritageSwitch.getAttribute("aria-pressed") === "true" && localStorage.getItem("stiflyt2.heritage") === "on"`, 5));
   await toPart("lens-routes");
   await until(`view === "routes"`, 10);
   // Among the signs too, to see which side of the path a post stands on; a click on a site still opens the site.
