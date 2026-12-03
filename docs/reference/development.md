@@ -92,9 +92,13 @@ asked, the same way (`stiflyt2/say.py`): English is the text in the code, and
 | `listed(names)`, `num(18.8, 1)`, `day(date)` | | a, b and c; a decimal number; a day, as the language writes them |
 
 The pages name their language with every request (the header
-`X-Stiflyt-Lang`, sent with `THROUGH`); a file fetched by a link names it in
-its address (`lang=nb`). An assistant and a script name none and are answered
-in English, and what is kept in the database (what was taken back, the title
+`X-Stiflyt-Lang`, sent with `THROUGH`); a file or a page fetched by a link
+names it in its address (`lang=nb`: the corrections for Kartverket, the sheet
+of landowners, the route card); and the pages leave it with the browser (the
+cookie `stiflyt2_lang`) for what the browser is sent to without them: the
+guide, which is a page for each language (`guide.html`, `guide.nb.html`), and
+the pages for signing an assistant in. An assistant and a script name none and
+are answered in English, and what is kept in the database (what was taken back, the title
 of an item of work) is kept in English whoever asked. A sentence is one whole
 text here too: "{0} runs there" and "{0} run there" are two, not one with a
 piece put in. `tests/test_say.py` reads the code and fails when a marked text

@@ -30,6 +30,7 @@ from stiflyt2.domain import factsheet
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import issues, photos, reports, signs
+from stiflyt2.say import day, language, later, tx
 
 # What may be on a card, in the order it comes, with whether it is chosen when nobody has said.
 PARTS = {
@@ -48,11 +49,11 @@ NEEDS = {"issues": "issues", "upkeep": "reports", "photos": "photos", "owners": 
 HERITAGE_M = 150            # a heritage site this near the route is on the card
 TILES = "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator"
 WIDTH, MAP_H, PROFILE_H = 718, 540, 170
-PROTECTION = {"AUT": "automatically protected", "VED": "protected by decision", "FJE": "removed",
-              "IKKE": "not protected", "UAV": "not determined", "LIST": "listed"}
-GROUND = {"trail": "path", "tractor_road": "tractor road", "road": "road", "glacier": "glacier", "water": "over water",
-          "off_trail": "no path", "connector": "connector"}
-ISSUE_WORDS = {"closed": "Closed", "warning": "Warning"}
+PROTECTION = {"AUT": later("automatically protected"), "VED": later("protected by decision"), "FJE": later("removed"),
+              "IKKE": later("not protected"), "UAV": later("not determined"), "LIST": later("listed")}
+GROUND = {"trail": later("path"), "tractor_road": later("tractor road"), "road": later("road"), "glacier": later("glacier"),
+          "water": later("over water"), "off_trail": later("no path"), "connector": later("connector")}
+ISSUE_WORDS = {"closed": later("Closed"), "warning": later("Warning")}
 e = html.escape
 
 
@@ -75,10 +76,10 @@ def gather(conn, route: str, parts: list[str], notices: bool = True) -> dict:
     try:
         uuid.UUID(route)
     except ValueError:
-        raise NotFound(f"no route in use has the id {route}") from None
+        raise NotFound(tx("no route in use has the id {0}", route)) from None
     row = conn.execute("SELECT code, season FROM core.route WHERE id = %s AND status = 'active'", (route,)).fetchone()
     if not row:
-        raise NotFound(f"no route in use has the id {route}")
+        raise NotFound(tx("no route in use has the id {0}", route))
     code, season = row
     facts = factsheet.of_route(conn, route)
     walked = on_route.Route(conn, route)
@@ -170,7 +171,7 @@ def _signs(conn, route: str, code: str, area: str, walked: on_route.Route) -> li
             at_m = None
         boards = [s for p in site["posts"] if not p["taken_out"] for s in p["signs"]
                   if not s.get("taken_out") and code in (s.get("routes") or [])]
-        out.append({"name": site["name"] or (f"by {site['near']['name']}" if site.get("near") else "A sign site"),
+        out.append({"name": site["name"] or (tx("by {0}", site["near"]["name"]) if site.get("near") else tx("A sign site")),
                     "code": site.get("code"), "at_m": at_m, "lon": site["lon"], "lat": site["lat"], "signs": boards})
     return sorted(out, key=lambda s: (s["at_m"] is None, s["at_m"] or 0))
 
@@ -180,7 +181,7 @@ def _signs(conn, route: str, code: str, area: str, walked: on_route.Route) -> li
 def _hm(minutes: int | None) -> str:
     if minutes is None:
         return "–"
-    return f"{minutes // 60} h {minutes % 60:02d} min" if minutes >= 60 else f"{minutes} min"
+    return tx("{0} h {1} min", minutes // 60, format(minutes % 60, "02d")) if minutes >= 60 else tx("{0} min", minutes)
 
 
 def _km(m: float | None, digits: int = 1) -> str:
@@ -243,9 +244,9 @@ def _map(card: dict) -> str:
 
     # Tiles one zoom closer, at half size or a little more: sharper on paper.
     tiles, side = [], 128 * f
-    for tx in range(math.floor(ox / 128), math.floor((ox + WIDTH / f) / 128) + 1):
+    for col in range(math.floor(ox / 128), math.floor((ox + WIDTH / f) / 128) + 1):
         for ty in range(math.floor(oy / 128), math.floor((oy + MAP_H / f) / 128) + 1):
-            tiles.append(f'<img src="{TILES}/{z + 1}/{ty}/{tx}.png" alt="" style="left:{(tx * 128 - ox) * f:.1f}px;'
+            tiles.append(f'<img src="{TILES}/{z + 1}/{ty}/{col}.png" alt="" style="left:{(col * 128 - ox) * f:.1f}px;'
                          f'top:{(ty * 128 - oy) * f:.1f}px;width:{side + 0.6:.1f}px;height:{side + 0.6:.1f}px">')
     paths = []
     for x in lines:
@@ -321,7 +322,7 @@ def _profile(card: dict) -> str:
     samples = [(m, z, ice) for m, z, ice, *_ in h.get("samples") or []]
     known = [s for s in samples if s[1] is not None]
     if len(known) < 2:
-        return '<p class="none">No heights are known for its line yet.</p>'
+        return f'<p class="none">{tx("No heights are known for its line yet.")}</p>'
     total = max(card["metres"], known[-1][0]) or 1
     zs = [s[1] for s in known]
     step = 100 if max(zs) - min(zs) > 300 else 50
@@ -388,51 +389,52 @@ def _profile(card: dict) -> str:
 def _facts(card: dict) -> str:
     f, whole = card["facts"]["route"], card["facts"]["whole"]
     there, back = whole.get("there") or {}, whole.get("back") or {}
-    length = (f"{_km(whole['on_foot_m'])} on foot"
-              + (f", {_km(whole['over_glacier_m'])} of it over glacier" if whole.get("over_glacier_m") else "")
-              + (f", and {_km(whole['over_water_m'])} over water" if whole.get("over_water_m") else ""))
-    rows = [("Length", length)]
+    length = (tx("{0} on foot", _km(whole["on_foot_m"]))
+              + (tx(", {0} of it over glacier", _km(whole["over_glacier_m"])) if whole.get("over_glacier_m") else "")
+              + (tx(", and {0} over water", _km(whole["over_water_m"])) if whole.get("over_water_m") else ""))
+    rows = [(tx("Length"), length)]
     if there:
-        rows.append(("Climbs", (f"{_metres_text(there['up_m'])} up and {_metres_text(there['down_m'])} down, "
-                                f"walked from {e(f['from'] or 'its start')}")))
-        rows.append(("Time", (f"{_hm(there.get('minutes'))} that way, {_hm(back.get('minutes'))} back "
-                              "<span class='sub'>(Naismith's rule, no rests)</span>")))
+        rows.append((tx("Climbs"), tx("{0} up and {1} down, walked from {2}", _metres_text(there["up_m"]),
+                                      _metres_text(there["down_m"]), e(f["from"] or tx("its start")))))
+        rule = tx("(Naismith's rule, no rests)")
+        rows.append((tx("Time"), tx("{0} that way, {1} back", _hm(there.get("minutes")), _hm(back.get("minutes")))
+                     + f" <span class='sub'>{rule}</span>"))
     if whole.get("high_m") is not None:
-        rows.append(("Height", f"from {_metres_text(whole['low_m'])} to {_metres_text(whole['high_m'])} above sea level"))
-    grading = {"G": "Green, easy", "B": "Blue, medium", "R": "Red, demanding", "S": "Black, expert"}
+        rows.append((tx("Height"), tx("from {0} to {1} above sea level", _metres_text(whole["low_m"]), _metres_text(whole["high_m"]))))
+    grading = {"G": tx("Green, easy"), "B": tx("Blue, medium"), "R": tx("Red, demanding"), "S": tx("Black, expert")}
     if f.get("grading"):
-        rows.append(("Grading", f'<span class="grade {f["grading"]}"></span>{grading.get(f["grading"], f["grading"])}'))
+        rows.append((tx("Grading"), f'<span class="grade {f["grading"]}"></span>{grading.get(f["grading"], f["grading"])}'))
     elif f.get("grading_by_numbers"):
-        rows.append(("Grading", (f'<span class="grade {f["grading_by_numbers"]}"></span>{grading.get(f["grading_by_numbers"])} '
-                                 "<span class='sub'>by its length and climb alone: nobody has set it</span>")))
+        rows.append((tx("Grading"), (f'<span class="grade {f["grading_by_numbers"]}"></span>{grading.get(f["grading_by_numbers"])} '
+                                     f"<span class='sub'>{tx('by its length and climb alone: nobody has set it')}</span>")))
     if whole.get("not_marked_m"):
-        rows.append(("Marking", f"{_km(whole['not_marked_m'])} of it is not marked"))
+        rows.append((tx("Marking"), tx("{0} of it is not marked", _km(whole["not_marked_m"]))))
     if f.get("maintained_by"):
-        rows.append(("Looked after by", e(", ".join(m.replace("DNT | ", "") for m in f["maintained_by"]))))
-    state = [w for w, on in (("discontinued", f.get("discontinued")), ("not published", f.get("unpublished"))) if on]
+        rows.append((tx("Looked after by"), e(", ".join(m.replace("DNT | ", "") for m in f["maintained_by"]))))
+    state = [w for w, on in ((tx("discontinued"), f.get("discontinued")), (tx("not published"), f.get("unpublished"))) if on]
     if state:
-        rows.append(("State", e(", ".join(state))))
+        rows.append((tx("State"), e(", ".join(state))))
     return '<dl class="facts">' + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows) + "</dl>"
 
 
 def _where(x: dict) -> str:
     if x["about"] == "route":
-        return "the whole route"
+        return tx("the whole route")
     if x.get("parts"):
         return ", ".join(f"{_km(p['from_m'])}–{_km(p['to_m'])}".replace(" km–", "–") for p in x["parts"])
-    return f"at {_km(x['at_m'])}" if x.get("at_m") is not None else "not on the route any more"
+    return tx("at {0}", _km(x["at_m"])) if x.get("at_m") is not None else tx("not on the route any more")
 
 
 def _issue_rows(found: list[dict]) -> str:
     rows = []
     for x in found:
-        when = x["made_at"].strftime("%-d %b %Y") if hasattr(x["made_at"], "strftime") else str(x["made_at"])[:10]
+        when = day(x["made_at"]) if hasattr(x["made_at"], "strftime") else str(x["made_at"])[:10]
         valid = ""
         if x["notice"]:
-            valid = f" until {x['valid_until']}" if x.get("valid_until") else " until further notice"
+            valid = " " + (tx("until {0}", x["valid_until"]) if x.get("valid_until") else tx("until further notice"))
         rows.append(f'<tr><td class="num"><span class="issue {"notice" if x["notice"] else ""}">{x.get("n", "")}</span></td>'
-                    f'<td><strong>{e(x["says"][:1].upper() + x["says"][1:])}</strong>{valid}<div>{e(x["text"])}</div></td>'
-                    f'<td class="where">{_where(x)}</td><td class="when">{e(x["state"])}<div class="sub">{when}</div></td></tr>')
+                    f'<td><strong>{e(_first(tx(x["says"])))}</strong>{valid}<div>{e(x["text"])}</div></td>'
+                    f'<td class="where">{_where(x)}</td><td class="when">{e(tx(x["state"]))}<div class="sub">{when}</div></td></tr>')
     return "<table class='list issues'>" + "".join(rows) + "</table>"
 
 
@@ -441,108 +443,117 @@ def render(card: dict, owners: dict | None = None, by: str | None = None) -> str
     f, parts = card["facts"], card["parts"]
     route = f["route"]
     title = f"{card['code']} {route.get('name') or ''}".strip()
-    body = [(f'<header class="band">{STONE}<div><div class="kind">Route card</div><h1><span class="code">{e(card["code"])}</span> '
+    body = [(f'<header class="band">{STONE}<div><div class="kind">{tx("Route card")}</div><h1><span class="code">{e(card["code"])}</span> '
              f'{e(route.get("name") or "")}</h1></div></header>')]
     for n in card["notices"]:
-        body.append(f'<div class="notice"><strong>{e(ISSUE_WORDS.get(n["kind"], n["says"]))}</strong> '
-                    f'{"until " + e(str(n["valid_until"])) if n.get("valid_until") else "until further notice"}: {e(n["text"])}</div>')
+        body.append(f'<div class="notice"><strong>{e(tx(ISSUE_WORDS.get(n["kind"], n["says"])))}</strong> '
+                    f'{tx("until {0}", e(str(n["valid_until"]))) if n.get("valid_until") else tx("until further notice")}: {e(n["text"])}</div>')
     body.append(_facts(card))
     if "map" in parts:
-        body.append(f'<section class="mapbox">{_map(card)}<div class="legend"><span><i class="l route"></i>marked</span>'
-                    '<span><i class="l unmarked"></i>not marked</span><span><i class="l ice"></i>glacier</span>'
-                    '<span><i class="d place"></i>hut, parking, place</span><span><i class="d issue"></i>issue</span>'
-                    + ('<span><i class="d heritage"></i>heritage site</span>' if "heritage" in parts else "")
-                    + ('<span><i class="d sign"></i>sign site</span>' if "signs" in parts else "") + "</div></section>")
+        body.append(f'<section class="mapbox">{_map(card)}<div class="legend"><span><i class="l route"></i>{tx("marked")}</span>'
+                    f'<span><i class="l unmarked"></i>{tx("not marked")}</span><span><i class="l ice"></i>{tx("glacier")}</span>'
+                    f'<span><i class="d place"></i>{tx("hut, parking, place")}</span><span><i class="d issue"></i>{tx("issue")}</span>'
+                    + (f'<span><i class="d heritage"></i>{tx("heritage site")}</span>' if "heritage" in parts else "")
+                    + (f'<span><i class="d sign"></i>{tx("sign site")}</span>' if "signs" in parts else "") + "</div></section>")
     if "profile" in parts:
-        body.append(f"<section><h2>Height profile</h2>{_profile(card)}</section>")
+        body.append(f"<section><h2>{tx('Height profile')}</h2>{_profile(card)}</section>")
     if "description" in parts:
         theirs = card.get("utno") or {}
         ours = (route.get("description"), route.get("description_back"))
         texts = ours if any(ours) else (theirs.get("there"), theirs.get("back"))
-        body.append("<section><h2>Description</h2>" + (
-            (f'<p class="sub">From UT.no (ut.no/rutebeskrivelse/{theirs["number"]}): none of our own is written yet.</p>'
+        body.append(f"<section><h2>{tx('Description')}</h2>" + (
+            (f'<p class="sub">{tx("From UT.no (ut.no/rutebeskrivelse/{0}): none of our own is written yet.", theirs["number"])}</p>'
              if not any(ours) else "") + _both_ways(route, *texts)
-            if any(texts) else '<p class="none">None is written yet.</p>')
-                    + (f'<p class="sub">On UT.no: ut.no/rutebeskrivelse/{e(str(route["utno_id"]))}</p>' if route.get("utno_id") else "") + "</section>")
+            if any(texts) else f'<p class="none">{tx("None is written yet.")}</p>')
+                    + (f'<p class="sub">{tx("On UT.no: ut.no/rutebeskrivelse/{0}", e(str(route["utno_id"])))}</p>' if route.get("utno_id") else "")
+                    + "</section>")
     if "walk" in parts:
         rows = []
         for s in f["sections"]:
-            ground = ", ".join(k for k, _ in sorted((s.get("ground") or {}).items(), key=lambda g: -g[1])[:2] if k != "not said")
-            what = GROUND.get(s["kind"], s["kind"]) + ("" if s["marked"] is not False else ", not marked")
-            rows.append(f"<tr><td class='km'>{_km(s['from_m'])}</td><td><strong>{e(_first(s['from']))}</strong> → {e(s['to'] or 'its end')}"
+            ground = ", ".join(tx(k) for k, _ in sorted((s.get("ground") or {}).items(), key=lambda g: -g[1])[:2] if k != "not said")
+            what = tx(GROUND.get(s["kind"], s["kind"])) + ("" if s["marked"] is not False else tx(", not marked"))
+            rows.append(f"<tr><td class='km'>{_km(s['from_m'])}</td><td><strong>{e(_first(s['from']))}</strong> → {e(s['to'] or tx('its end'))}"
                         f"<div class='sub'>{e(what)}{(', ' + e(ground)) if ground else ''}"
-                        f"{(', with ' + e(', '.join(s['also']))) if s.get('also') else ''}</div></td>"
+                        f"{tx(', with {0}', e(', '.join(s['also']))) if s.get('also') else ''}</div></td>"
                         f"<td class='num'>{_length(s['length_m'])}</td><td class='num'>↑{s['up_m']} ↓{s['down_m']}</td>"
                         f"<td class='num'>{_hm(s['minutes'])}</td></tr>")
         steep = f.get("steep") or []
-        body.append("<section><h2>Section by section</h2><table class='list walk'><tr><th>km</th><th>From → to</th><th>Length</th>"
-                    "<th>Up, down (m)</th><th>Time</th></tr>" + "".join(rows) + "</table>"
-                    + ("<p class='sub'>Steep: " + "; ".join(f"{_km(s['from_m'])}–{_km(s['to_m'])} {s['going']}, {s['percent']} %" for s in steep[:8])
-                       + ".</p>" if steep else "") + "</section>")
+        body.append(f"<section><h2>{tx('Section by section')}</h2><table class='list walk'><tr><th>km</th><th>{tx('From → to')}</th>"
+                    f"<th>{tx('Length')}</th><th>{tx('Up, down (m)')}</th><th>{tx('Time')}</th></tr>" + "".join(rows) + "</table>"
+                    + ("<p class='sub'>" + tx("Steep: {0}.", "; ".join(
+                        f"{_km(s['from_m'])}–{_km(s['to_m'])} {tx(s['going'])}, {s['percent']} %" for s in steep[:8])) + "</p>"
+                       if steep else "") + "</section>")
     if "heritage" in parts:
         found = card.get("heritage") or []
-        rows = [f"<tr><td class='km'>{_km(h['at_m'])}</td><td><strong>{e(h['name'] or ('A heritage site' if h['kind'] == 'lokalitet' else 'A monument'))}</strong>"
-                f"{(' <span class=sub>(' + str(h['monuments']) + ' monuments)</span>') if h['monuments'] > 1 else ''}"
-                f"<div class='sub'>{e(PROTECTION.get(h['protection'] or '', h['protection'] or ''))}"
-                f"{(', no. ' + e(str(h['site_id'] or h['id'].split('-')[0]))) if h.get('id') else ''}"
-                f"{', not visible on the ground' if h['visible'] is False else ''}, {round(h['off_m'])} m from the route</div>"
+        rows = [f"<tr><td class='km'>{_km(h['at_m'])}</td><td><strong>{e(h['name'] or (tx('A heritage site') if h['kind'] == 'lokalitet' else tx('A monument')))}</strong>"
+                f"{(' <span class=sub>' + tx('({0} monuments)', h['monuments']) + '</span>') if h['monuments'] > 1 else ''}"
+                f"<div class='sub'>{e(tx(PROTECTION.get(h['protection'] or '', h['protection'] or '')))}"
+                f"{tx(', no. {0}', e(str(h['site_id'] or h['id'].split('-')[0]))) if h.get('id') else ''}"
+                f"{tx(', not visible on the ground') if h['visible'] is False else ''}{tx(', {0} m from the route', round(h['off_m']))}</div>"
                 f"{('<div class=info>' + e(_cut(h['info'], 260)) + '</div>') if h.get('info') else ''}</td></tr>" for h in found]
-        body.append("<section><h2>Heritage sites near it</h2>"
-                    + (f"<table class='list heritage'>{''.join(rows)}</table><p class='sub'>Within {HERITAGE_M} m of the route, "
-                       "from Kulturminnesøk (Riksantikvaren). Automatically protected sites may not be disturbed.</p>"
-                       if found else f"<p class='none'>None is known within {HERITAGE_M} m of it.</p>") + "</section>")
+        within = tx("Within {0} m of the route, from Kulturminnesøk (Riksantikvaren). Automatically protected sites may not "
+                    "be disturbed.", HERITAGE_M)
+        body.append(f"<section><h2>{tx('Heritage sites near it')}</h2>"
+                    + (f"<table class='list heritage'>{''.join(rows)}</table><p class='sub'>{within}</p>"
+                       if found else f"<p class='none'>{tx('None is known within {0} m of it.', HERITAGE_M)}</p>") + "</section>")
     if "issues" in parts:
-        body.append("<section><h2>Open issues and notices</h2>"
-                    + (_issue_rows(card["issues"]) if card["issues"] else "<p class='none'>Nothing is open on this route.</p>") + "</section>")
+        body.append(f"<section><h2>{tx('Open issues and notices')}</h2>"
+                    + (_issue_rows(card["issues"]) if card["issues"] else f"<p class='none'>{tx('Nothing is open on this route.')}</p>")
+                    + "</section>")
     if "upkeep" in parts:
         s = card.get("upkeep") or {}
         def last(kind: str, word: str) -> str:
             x = s.get(kind)
             if not x:
-                return f"<div>{word}: <strong>never reported</strong></div>"
-            day = str(x["done_on"])[:4] if x.get("year_only") else str(x["done_on"])
-            return (f"<div>{word}: <strong>{day}</strong>{', part of it' if not x.get('all_of_it') else ''}"
-                    f"{', due' if x.get('due') else ''}</div>")
+                return f"<div>{word}: <strong>{tx('never reported')}</strong></div>"
+            when = str(x["done_on"])[:4] if x.get("year_only") else str(x["done_on"])
+            return (f"<div>{word}: <strong>{when}</strong>{tx(', part of it') if not x.get('all_of_it') else ''}"
+                    f"{tx(', due') if x.get('due') else ''}</div>")
         rows, before = [], None
         for r in card.get("reports") or []:      # the same text as the report above is not said again
             said = r.get("text") if r.get("text") != before else None
             before = r.get("text")
             rows.append(f"<tr><td class='when'>{str(r['done_on'])[:4] if r['year_only'] else r['done_on']}</td>"
-                        f"<td><strong>{e(r['says'][:1].upper() + r['says'][1:])}</strong>"
+                        f"<td><strong>{e(_first(tx(r['says'])))}</strong>"
                         f"{('<div>' + e(_cut(said, 200)) + '</div>') if said else ''}</td></tr>")
-        body.append("<section><h2>Inspections and work parties</h2>" + last("inspection", "Last inspected") + last("work", "Last work party")
+        body.append(f"<section><h2>{tx('Inspections and work parties')}</h2>" + last("inspection", tx("Last inspected")) + last("work", tx("Last work party"))
                     + (f"<table class='list reports'>{''.join(rows)}</table>" if rows else "") + "</section>")
     if "photos" in parts:
         shots = card.get("photos") or []
-        body.append("<section><h2>Photos near it</h2>" + (
+        body.append(f"<section><h2>{tx('Photos near it')}</h2>" + (
             "<div class='photos'>" + "".join(f"<figure><img src='/api/v1/photos/{p['id']}/thumb' alt=''>"
                                               f"<figcaption>{e(p.get('caption') or '')} {str(p['taken_at'])[:10] if p.get('taken_at') else ''}</figcaption></figure>"
-                                              for p in shots) + "</div>" if shots else "<p class='none'>None taken near it.</p>") + "</section>")
+                                              for p in shots) + "</div>" if shots else f"<p class='none'>{tx('None taken near it.')}</p>") + "</section>")
     if "signs" in parts:
         rows = []
         arrow = {"venstre": "←", "høyre": "→", "rett fram": "↑"}
         for s in card.get("signs") or []:
-            boards = "".join(f"<div>{arrow.get(b.get('direction'), '')} {e(b.get('text') or 'no name')}"
+            boards = "".join(f"<div>{arrow.get(b.get('direction'), '')} {e(b.get('text') or tx('no name'))}"
                              f"{(' ' + str(b['km']).replace('.', ',') + ' km') if b.get('km') is not None else ''}</div>" for b in s["signs"])
             rows.append(f"<tr><td class='km'>{_km(s['at_m'])}</td><td><strong>{e(s['name'])}</strong>"
                         f"{(' <span class=sub>' + e(s['code']) + '</span>') if s.get('code') else ''}{boards}</td></tr>")
-        body.append("<section><h2>Signs along it</h2>" + (f"<table class='list signs'>{''.join(rows)}</table>" if rows
-                                                          else "<p class='none'>No sign sites on it.</p>") + "</section>")
+        body.append(f"<section><h2>{tx('Signs along it')}</h2>" + (f"<table class='list signs'>{''.join(rows)}</table>" if rows
+                                                                    else f"<p class='none'>{tx('No sign sites on it.')}</p>") + "</section>")
     if "owners" in parts and owners is not None:
-        body.append("<section><h2>Who owns the ground</h2>" + _owners(owners) + "</section>")
-    made = card["made"].strftime("%-d %b %Y")
-    body.append(f"<footer>Made {made}{' by ' + e(by) if by else ''} in Stiflyt v2. Sources: Kartverket (Turrutebasen, "
-                "topographic map, heights, property map), Riksantikvaren (Kulturminnesøk), DNT's own records."
-                + (" Names and addresses of owners are personal data: for the work on the route, not to be passed on." if owners else "")
+        body.append(f"<section><h2>{tx('Who owns the ground')}</h2>" + _owners(owners) + "</section>")
+    made = day(card["made"])
+    body.append("<footer>"
+                + (tx("Made {0} by {1} in Stiflyt v2. Sources: Kartverket (Turrutebasen, topographic map, heights, property map), "
+                      "Riksantikvaren (Kulturminnesøk), DNT's own records.", made, e(by)) if by else
+                   tx("Made {0} in Stiflyt v2. Sources: Kartverket (Turrutebasen, topographic map, heights, property map), "
+                      "Riksantikvaren (Kulturminnesøk), DNT's own records.", made))
+                + (" " + tx("Names and addresses of owners are personal data: for the work on the route, not to be passed on.")
+                   if owners else "")
                 + "</footer>")
-    return PAGE.format(title=e(title), body="".join(body))
+    return PAGE.format(title=e(title), body="".join(body), lang=language(), kind=tx("route card"))
 
 
 def _both_ways(route: dict, there: str | None, back: str | None) -> str:
     """A route's description each way, under the places it goes between: the way it is walked first."""
     a, b = route.get("from"), route.get("to")
     heads = ((f"{a} → {b}", f"{b} → {a}") if a and b and a != b
-             else (f"From {a}, as the route runs", f"From {a}, the other way round") if a else ("As the route is walked", "The other way"))
+             else (tx("From {0}, as the route runs", a), tx("From {0}, the other way round", a)) if a
+             else (tx("As the route is walked"), tx("The other way")))
     said = [(h, t) for h, t in zip(heads, (there, back), strict=True) if t]
     if len(said) == 1 and not back:
         return _paras(said[0][1])
@@ -567,11 +578,11 @@ def _owners(found: dict) -> str:
         rows.append(f"<tr><td class='km'>{spans}</td><td><strong>{e(p['label'])}</strong> {e(p.get('name') or '')}"
                     f"<div class='sub'>{e(p.get('municipality') or '')}</div></td><td>{who}</td></tr>")
     note = f"<p class='error'>{e(found['owners_unavailable'])}</p>" if found.get("owners_unavailable") else ""
-    return note + (f"<table class='list owners'>{''.join(rows)}</table>" if rows else "<p class='none'>No property is known along it.</p>")
+    return note + (f"<table class='list owners'>{''.join(rows)}</table>" if rows else f"<p class='none'>{tx('No property is known along it.')}</p>")
 
 
 PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{title}: route card</title>
+<html lang="{lang}"><head><meta charset="utf-8"><title>{title}: {kind}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">

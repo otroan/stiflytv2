@@ -67,11 +67,12 @@ The pages are in the browser's language to begin with: Norwegian for a
 browser set to Norwegian, English otherwise. "EN" and "NO" in the band at the
 top choose the other, and the choice is kept in that browser. Numbers and
 days follow (1 833 m, 30. nov. 2026). What people have written themselves is
-as they wrote it. In Norwegian so far: the front page and all its parts, and
-the route editor. In English still: what the server words itself (what it
-refuses a request with, what a change to a route was, the findings of an area
-and the corrections for Kartverket, the steps of a trip for work), the route
-card and the guide. The words are those
+as they wrote it. In Norwegian: the front page and all its parts, the route
+editor, what the server says (what a change was, findings, refusals, the
+steps of a trip), the route card, the guide and the pages for signing an
+assistant in. In English whoever reads it: what the database keeps in words
+(a route's history says "Taken back: …" as it was written), what an assistant
+is told, and the command line. The words are those
 of the [glossary](norwegian-glossary.md); how a text is marked is in
 [development](development.md), "The language of the pages".
 

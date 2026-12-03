@@ -195,8 +195,13 @@ In this order, each started on the route responsible's word:
      of two kinds now. Left in English on purpose: what only the command line
      says (who is let in, the copies, the bucket), and what an assistant's
      own tools refuse with.
-   - The steps of a trip for work, why something about a sign is adrift; the
-     route card, the guide, the pages for signing an assistant in.
+   - *Built 2026-12-02:* the steps of a trip for work and of a planned walk,
+     why something about a sign or an issue is adrift and what was decided
+     about it, the sheet of landowners along a route; the route card, the
+     guide (`guide.nb.html`, a page of its own), and the pages for signing an
+     assistant in. 253 texts more: 746 in the service's table. A page the
+     browser is sent to without the pages' doing (the guide, the sign-in
+     pages) goes by what the pages last left with the browser, a cookie.
    Kept in English whoever asked: what the database keeps in words (what was
    taken back, in a route's history; the title of an item of work), and what
    an assistant is told.

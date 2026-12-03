@@ -11,8 +11,9 @@ and the parcels it crosses. Click the map to see what is there.
 
 The page is in English or Norwegian as the front page is, by the same choice:
 "EN" and "NO" in the red band ([the front page](front-page.md), "English or
-Norwegian"). What the server words itself is in English in both: what a
-change was, the findings of an area, the corrections for Kartverket.
+Norwegian"). What the server words itself follows the same choice: what a
+change was, the findings of an area, the corrections for Kartverket, a
+refusal.
 
 The search at the top finds your own routes first, by their code or part
 of their name, whatever their state (in use, discontinued, not published) and

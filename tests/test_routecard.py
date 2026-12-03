@@ -64,6 +64,11 @@ def test_a_card_has_the_facts_and_the_parts_chosen_by_default(card):
     assert headings(client.get(f"{V1}/routecard/{route}", params={"with": "walk,signs,description"}).text) == [
         "Description", "Section by section", "Signs along it"]
     assert client.get(f"{V1}/routecard/not-a-route").status_code == 404
+    # In Norwegian for one whose pages are: the link to the card names the language.
+    norsk = client.get(f"{V1}/routecard/{route}", params={"lang": "nb"}).text
+    assert '<html lang="nb">' in norsk and "Rutekort" in norsk and "<dt>Lengde</dt>" in norsk and "til fots" in norsk
+    assert headings(norsk) == ["Høydeprofil", "Beskrivelse", "Strekning for strekning", "Kulturminner i nærheten"]
+    assert '<html lang="en">' in page
 
 
 def test_issues_are_on_it_for_one_who_may_see_them_and_owners_for_one_who_may_ask(card):

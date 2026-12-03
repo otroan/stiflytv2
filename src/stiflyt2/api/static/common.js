@@ -12,6 +12,8 @@ const LANG = (() => {
 const TEXTS = LANG === "nb" && typeof NB !== "undefined" ? NB : null;
 const NUMBERS = TEXTS ? "nb-NO" : "en", DATES = TEXTS ? "nb-NO" : "en-GB";      // how a number and a day are written
 document.documentElement.lang = TEXTS ? "nb" : "en";
+// Left with the browser too, for the pages the server makes by itself (the guide, signing an assistant in).
+document.cookie = `stiflyt2_lang=${TEXTS ? "nb" : "en"}; path=/; max-age=31536000; SameSite=Lax`;
 const untranslated = new Set();         // what was asked for and is not in the table: for whoever keeps the table
 // A text of the page, in the language chosen: tx("Cancel"), or tx`${n} of ${m} done` with what is put in kept apart
 // from the words (the table has "{0} of {1} done"). The spaces around a text are the code's, not the table's.

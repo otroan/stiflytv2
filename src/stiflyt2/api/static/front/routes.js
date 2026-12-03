@@ -218,7 +218,7 @@ function cardForm(r) {
   const make = () => {
     const want = parts.map(p => p[0]).filter(k => chosen.has(k));
     localStorage.setItem("stiflyt2.card", JSON.stringify(want));
-    window.open(new URL(`routecard/${encodeURIComponent(r.id)}?with=${want.join(",")}`, API).href, "_blank", "noopener");
+    window.open(new URL(`routecard/${encodeURIComponent(r.id)}?with=${want.join(",")}${TEXTS ? "&lang=nb" : ""}`, API).href, "_blank", "noopener");
     cardAsk = null; renderRoute();
   };
   return el("div", { class: "card-ask" },

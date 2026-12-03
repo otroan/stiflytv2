@@ -19,6 +19,7 @@ from psycopg_pool import ConnectionPool
 
 from stiflyt2 import access, oauth, practice
 from stiflyt2.api import auth
+from stiflyt2.say import day, language, tx
 
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 A_WHILE = {"Cache-Control": "public, max-age=300"}
@@ -26,7 +27,7 @@ ALONE = {"Cache-Control": "no-store", "X-Frame-Options": "DENY", "Content-Securi
          "Referrer-Policy": "no-referrer"}
 ASKED = ("response_type", "client_id", "redirect_uri", "state", "scope", "resource", "code_challenge",
          "code_challenge_method")
-PAGE = ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+PAGE = ("<!doctype html><html lang={lang}><meta charset=utf-8><meta name=viewport content='width=device-width'>"
         "<title>Stiflyt v2: {title}</title>"
         "<body style='font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:10vh auto;padding:0 20px;color:#1c2329'>"
         "<h1 style='font-size:22px'>{title}</h1>{body}</body></html>")
@@ -34,11 +35,11 @@ BUTTON = "font:inherit;padding:8px 18px;border-radius:6px;border:1px solid #7a1e
 
 
 def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
-    return HTMLResponse(PAGE.format(title=html.escape(title), body=body), status_code=status, headers=ALONE)
+    return HTMLResponse(PAGE.format(title=html.escape(title), body=body, lang=language()), status_code=status, headers=ALONE)
 
 
 def _said(text: str, status: int) -> HTMLResponse:
-    return _page("An assistant cannot be connected", f"<p>{html.escape(text)}</p>", status)
+    return _page(tx("An assistant cannot be connected"), f"<p>{html.escape(text)}</p>", status)
 
 
 def _form(body: bytes) -> dict[str, str]:
@@ -75,10 +76,10 @@ def _own_form(request: Request, form: dict) -> bool:
 
 def _may_do(who: access.Person) -> str:
     if who.edits:
-        return "change the routes, the places and the signs, as you may"
+        return tx("change the routes, the places and the signs, as you may")
     if who.operates:
-        return "decide about signs and report on the routes, as you may. It cannot change the routes, as you cannot"
-    return "look at the routes, the signs and what is reported. It cannot change anything, as you cannot"
+        return tx("decide about signs and report on the routes, as you may. It cannot change the routes, as you cannot")
+    return tx("look at the routes, the signs and what is reported. It cannot change anything, as you cannot")
 
 
 def _consent(request: Request, who: access.Person, ask: dict, said: dict) -> HTMLResponse:
@@ -87,19 +88,21 @@ def _consent(request: Request, who: access.Person, ask: dict, said: dict) -> HTM
     practising = ask["resource"] == oauth.RESOURCES[1]
     hidden = "".join(f"<input type=hidden name='{k}' value='{html.escape(said[k], quote=True)}'>" for k in ASKED if k in said)
     hidden += f"<input type=hidden name=key value='{html.escape(_key(request), quote=True)}'>"
+    name = html.escape(who.name or "")
+    asks = (tx("<strong>{0}</strong> (of {1}) asks to work in Stiflyt as <strong>{2}</strong>, in the <strong>practice "
+               "copy</strong>, where nothing done is real.", client, of, name) if practising else
+            tx("<strong>{0}</strong> (of {1}) asks to work in Stiflyt as <strong>{2}</strong>.", client, of, name))
+    may = tx("It will be able to {0}. What it does is recorded under your name, as having come through an assistant.", _may_do(who))
+    back = tx("When you answer, you are sent back to <strong>{0}</strong>. Say yes only if it was you who asked to connect "
+              "it, just now.", where)
+    withdraw = tx("You can withdraw it at any time under <a href='{0}'>assistants connected as you</a>.", oauth.CONNECTIONS)
     body = (
-        f"<p><strong>{client}</strong> (of {of}) asks to work in Stiflyt as <strong>{html.escape(who.name or '')}</strong>"
-        f"{', in the <strong>practice copy</strong>, where nothing done is real' if practising else ''}.</p>"
-        f"<p>It will be able to {_may_do(who)}. What it does is recorded under your name, as having come through an "
-        "assistant.</p>"
-        f"<p>When you answer, you are sent back to <strong>{where}</strong>. Say yes only if it was you who asked "
-        "to connect it, just now.</p>"
+        f"<p>{asks}</p><p>{may}</p><p>{back}</p>"
         f"<form method=post action='{oauth.AUTHORIZE}'>{hidden}"
-        f"<button name=answer value=allow style='{BUTTON}background:#7a1e2c;color:#fff'>Allow</button> "
-        f"<button name=answer value=deny style='{BUTTON}background:#fff;color:#7a1e2c'>Cancel</button></form>"
-        f"<p style='color:#5b6770;font-size:14px'>You can withdraw it at any time under "
-        f"<a href='{oauth.CONNECTIONS}'>assistants connected as you</a>.</p>")
-    return _page(f"Let {ask['client']['name']} work as you?", body)
+        f"<button name=answer value=allow style='{BUTTON}background:#7a1e2c;color:#fff'>{tx('Allow')}</button> "
+        f"<button name=answer value=deny style='{BUTTON}background:#fff;color:#7a1e2c'>{tx('Cancel')}</button></form>"
+        f"<p style='color:#5b6770;font-size:14px'>{withdraw}</p>")
+    return _page(tx("Let {0} work as you?", ask["client"]["name"]), body)
 
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
@@ -124,10 +127,10 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def checked(request: Request, said: dict) -> tuple[access.Person | None, dict | None, Response | None]:
         """The person and what is asked of them, or what to answer instead."""
         if not oauth.on():
-            return None, None, _said("Signing in is not set up on this server.", 404)
+            return None, None, _said(tx("Signing in is not set up on this server."), 404)
         who = _person(request)
         if not who:
-            return None, None, _said("Open this in the browser where you are signed in to Stiflyt.", 401)
+            return None, None, _said(tx("Open this in the browser where you are signed in to Stiflyt."), 401)
         try:
             with write.connection() as conn:
                 ask = oauth.asked(conn, said)
@@ -136,9 +139,9 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         if ask["wrong"]:
             return who, ask, _back(ask, 302, error=ask["wrong"][0], error_description=ask["wrong"][1])
         if not who.has("assistant"):
-            return who, ask, _said(f"Connecting an assistant is not switched on for you: {auth.FEATURES['assistant'].ask}.", 403)
+            return who, ask, _said(tx("Connecting an assistant is not switched on for you: {0}.", auth.FEATURES["assistant"].ask), 403)
         if ask["resource"] == oauth.RESOURCES[1] and not (who.has("practice") and practice.offered()):
-            return who, ask, _said("There is no practice copy for you to connect an assistant to.", 403)
+            return who, ask, _said(tx("There is no practice copy for you to connect an assistant to."), 403)
         return who, ask, None
 
     @app.get(oauth.AUTHORIZE, include_in_schema=False)
@@ -157,7 +160,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             if instead:
                 return instead
             if not _own_form(request, form):
-                return _said("That answer did not come from the page you were shown. Go back to the assistant and connect again.", 400)
+                return _said(tx("That answer did not come from the page you were shown. Go back to the assistant and connect again."), 400)
             if form.get("answer") != "allow":
                 return _back(ask, 303, error="access_denied", error_description="the person said no")
             with write.connection() as conn:
@@ -187,27 +190,28 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """The assistants that work as the one who is signed in, each to be withdrawn."""
         who = _person(request)
         if not oauth.on() or not who:
-            return _said("Open this in the browser where you are signed in to Stiflyt.", 401)
+            return _said(tx("Open this in the browser where you are signed in to Stiflyt."), 401)
         with read.connection() as conn:
             mine = oauth.connections(conn, who.email)
         key = html.escape(_key(request), quote=True)
 
         def row(c: dict) -> str:
-            where = " in the practice copy" if c["resource"] == oauth.RESOURCES[1] else ""
-            used = f"last used {c['last_used_at']:%-d %b %Y}" if c["last_used_at"] else "not used yet"
-            return (f"<li style='margin:10px 0'><strong>{html.escape(c['client_name'])}</strong>{where}, "
-                    f"connected {c['created_at']:%-d %b %Y}, {used} "
+            named = f"<strong>{html.escape(c['client_name'])}</strong>"
+            used = tx("last used {0}", day(c["last_used_at"])) if c["last_used_at"] else tx("not used yet")
+            said = tx("{0}, connected {1}, {2}", tx("{0} in the practice copy", named) if c["resource"] == oauth.RESOURCES[1] else named,
+                      day(c["created_at"]), used)
+            return (f"<li style='margin:10px 0'>{said} "
                     f"<form method=post action='{oauth.CONNECTIONS}/{c['id']}' style='display:inline'>"
                     f"<input type=hidden name=key value='{key}'>"
-                    f"<button style='{BUTTON}padding:2px 10px;background:#fff;color:#7a1e2c'>Disconnect</button></form></li>")
+                    f"<button style='{BUTTON}padding:2px 10px;background:#fff;color:#7a1e2c'>{tx('Disconnect')}</button></form></li>")
 
         rows = "".join(row(c) for c in mine)
-        body = (f"<p>Signed in as {html.escape(who.name or '')}.</p>"
-                + (f"<ul style='padding-left:18px'>{rows}</ul>" if mine else "<p>No assistant is connected as you.</p>")
-                + "<p style='color:#5b6770;font-size:14px'>An assistant is connected from the assistant itself: add this "
-                  "service's address ending in <code>/mcp</code> there, and it sends you here to say yes.</p>"
-                  "<p><a href='/'>Back to the routes</a></p>")
-        return _page("Assistants connected as you", body)
+        how = tx("An assistant is connected from the assistant itself: add this service's address ending in <code>/mcp</code> "
+                 "there, and it sends you here to say yes.")
+        body = (f"<p>{tx('Signed in as {0}.', html.escape(who.name or ''))}</p>"
+                + (f"<ul style='padding-left:18px'>{rows}</ul>" if mine else f"<p>{tx('No assistant is connected as you.')}</p>")
+                + f"<p style='color:#5b6770;font-size:14px'>{how}</p><p><a href='/'>{tx('Back to the routes')}</a></p>")
+        return _page(tx("Assistants connected as you"), body)
 
     @app.post(oauth.CONNECTIONS + "/{grant}", include_in_schema=False)
     async def withdraw(grant: int, request: Request) -> Response:
@@ -216,9 +220,9 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         def work() -> Response:
             who = _person(request)
             if not oauth.on() or not who:
-                return _said("Open this in the browser where you are signed in to Stiflyt.", 401)
+                return _said(tx("Open this in the browser where you are signed in to Stiflyt."), 401)
             if not _own_form(request, form):
-                return _said("That did not come from the page you were shown.", 400)
+                return _said(tx("That did not come from the page you were shown."), 400)
             try:
                 with write.connection() as conn:
                     oauth.disconnect(conn, grant, who.email)

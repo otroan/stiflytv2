@@ -3,8 +3,9 @@
 English is the text in the code. Norwegian (bokmål) is looked up by it in `lang/nb.json`, as the pages look
 theirs up in `api/static/lang/nb.js` (docs/reference/development.md, "The language of the pages"); a text the
 table lacks is said in English. The pages name their language with each request (the header X-Stiflyt-Lang, or
-`lang` in the address of a file that is fetched by a link); an assistant and a script name none and are answered
-in English, and what is kept in the database is in English whoever asked.
+`lang` in the address of a file that is fetched by a link), and leave it with the browser for the pages it is sent
+to without them (the cookie stiflyt2_lang: the guide, the pages for signing an assistant in). An assistant and a
+script name none and are answered in English, and what is kept in the database is in English whoever asked.
 
     raise Conflict(tx("{0} came after, and touches the same stretches: take that back first", what))
     many(n, "stretch", "stretches")         # "3 stretches", "3 strekninger"
@@ -24,6 +25,7 @@ from urllib.parse import parse_qs
 
 LANGS = ("en", "nb")
 HEADER = "x-stiflyt-lang"
+COOKIE = "stiflyt2_lang"
 _lang: ContextVar[str] = ContextVar("stiflyt2_lang", default="en")
 _TABLES: dict[str, dict[str, str]] = {"nb": json.loads((Path(__file__).parent / "lang" / "nb.json").read_text())}
 
@@ -96,5 +98,8 @@ class Language:
         named = next((v for k, v in scope["headers"] if k == HEADER.encode()), b"").decode("latin-1")
         if not named:       # a file fetched by a link carries no header of ours: the address says it
             named = (parse_qs(scope.get("query_string", b"").decode("latin-1")).get("lang") or [""])[0]
+        if not named:       # and a page the browser is sent to says it by what the pages last left with the browser
+            cookies = next((v for k, v in scope["headers"] if k == b"cookie"), b"").decode("latin-1")
+            named = next((c.split("=", 1)[1].strip() for c in cookies.split(";") if c.strip().startswith(COOKIE + "=")), "")
         with speaking(named):
             await self.app(scope, receive, send)

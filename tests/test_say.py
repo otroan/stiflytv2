@@ -20,7 +20,7 @@ from stiflyt2.domain import places
 SRC = Path(__file__).resolve().parents[1] / "src/stiflyt2"
 V1 = "/api/v1"
 # Texts that are put together where they are said, one for each word of a list of the code's own.
-PUT_TOGETHER = {f"the {word}" for *_, word in places.NAMED_AFTER} | {seasons.SUMMER, seasons.WINTER}
+PUT_TOGETHER = {f"the {word}" for *_, word in places.NAMED_AFTER} | {seasons.SUMMER, seasons.WINTER} | {"up", "down"}
 
 
 def table() -> dict[str, str]:
@@ -89,3 +89,9 @@ def test_a_request_is_answered_in_the_language_it_names(loaded):
         assert client.get(nowhere, params={"lang": "nb"}).json() == {"detail": "stedet finnes ikke"}       # a link
         assert client.get(nowhere, headers={"X-Stiflyt-Lang": "tlh"}).json() == {"detail": "no such place"}
         assert client.get(nowhere).json() == {"detail": "no such place"}        # and the next one is not
+        # A page the browser is sent to has neither: it goes by what the pages last left with the browser.
+        norsk = {"Cookie": "stiflyt2_lang=nb"}
+        assert "How to use it" in client.get("/guide").text
+        assert "Slik brukes det" in client.get("/guide", headers=norsk).text
+        assert client.get(nowhere, headers=norsk).json() == {"detail": "stedet finnes ikke"}
+        assert client.get(nowhere, headers={**norsk, "X-Stiflyt-Lang": "en"}).json() == {"detail": "no such place"}

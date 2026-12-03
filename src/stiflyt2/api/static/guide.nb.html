@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stiflyt v2: slik brukes det</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+  :root { --ink: #16242e; --muted: #5a6872; --line: #dfe4e8; --wash: #f1f4f6; --sign: #7a1e2c; --path: #1565c0;
+          --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+          --tight: "Barlow Semi Condensed", "Barlow", "Arial Narrow", sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.55 var(--body); color: var(--ink); background: #fff; }
+  main { max-width: 39rem; margin: 0 auto; padding: 40px 22px 96px; }
+  .plate { display: inline-block; background: var(--sign); color: #fff; padding: 12px 22px 13px 36px; margin-left: -8px;
+           clip-path: polygon(18px 0, 100% 0, 100% 100%, 18px 100%, 0 50%); }
+  .plate h1 { font: 600 30px/1.1 var(--tight); margin: 0; }
+  .plate p { margin: 2px 0 0; font-size: 15px; opacity: .9; }
+  .lead { font-size: 19px; margin: 26px 0 8px; }
+  h2 { font: 600 22px/1.2 var(--tight); margin: 44px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+  p { margin: 10px 0; }
+  dl { margin: 12px 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+  dt { font: 500 15px/1.6 var(--tight); white-space: nowrap; }
+  dt span { display: inline-block; padding: 0 8px; border-radius: 3px; background: var(--wash); }
+  dt .yours { background: var(--sign); color: #fff; }
+  dd { margin: 0; }
+  .say { font-weight: 500; }
+  .quiet { color: var(--muted); font-size: 15px; }
+  a { color: var(--path); }
+  a:focus-visible { outline: 2px solid var(--path); outline-offset: 2px; }
+  @media (max-width: 30rem) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 8px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="plate"><h1>Stiflyt v2</h1><p>Slik brukes det</p></div>
+
+  <p class="lead">Dette handler om ruteeditoren, på <a href="/ruter">/ruter</a>. <a href="/">Forsiden</a> viser områdene og rutene deres, og har skiltene.</p>
+  <p class="lead">Det er her rutene rettes. Det du ser, er vår egen kopi av hver rute, lagt
+  over Kartverkets Turrutebase og de kartlagte stiene og veiene. Det du endrer her, er vårt; ingenting
+  sendes noe sted før noen gir det videre.</p>
+  <p><a href="/ruter">Tilbake til kartet</a></p>
+
+  <h2>Finne en rute</h2>
+  <p>Velg et område til venstre (jot er Jotunheimen, bre Breheimen). Alle rutene i området listes med
+  hvordan det står til med dem. Klikk på en for å åpne den; <span class="say">‹ Alle ruter</span> tar deg tilbake. Når du velger et område, flytter kartet seg dit.</p>
+  <dl>
+    <dt><span>Ikke vår ennå</span></dt><dd>Turrutebasen har den, og ingen her har tatt den inn. Åpne den og gjør den til vår for å arbeide med den.</dd>
+    <dt><span>Må rettes</span></dt><dd>Noe ved den må ses på: den er i biter, et endepunkt er ikke ved noe sted, den har ikke navn.</dd>
+    <dt><span>Til sjekk</span></dt><dd>Ingenting må rettes, og ingen har sagt at den er riktig.</dd>
+    <dt><span class="yours">Ferdig</span></dt><dd>Noen har sett på den og sagt at den er riktig.</dd>
+    <dt><span>Nedlagt</span></dt><dd>Oppgitt i terrenget, og beholdt her for historikkens skyld.</dd>
+    <dt><span>Ikke publisert</span></dt><dd>Beholdes her, og vises ikke for publikum.</dd>
+  </dl>
+  <p>Over områdene velger du hvem sine ruter du vil se: alles, eller bare det én forening vedlikeholder.
+  <span class="say">Alle områdene side om side</span> viser hvor mange kilometer på bakken rutene i hvert område
+  dekker, og hvor mye av det som er merket, der en strekning som flere ruter deler, telles én gang.</p>
+  <p>Under lista er <span class="say">Merkelige ting å se på</span> og <span class="say">Foreslåtte rettinger</span>
+  stedet å begynne i et område du ikke kjenner: det første er det som ser rart ut, det andre er det som kan
+  rettes med ett klikk.</p>
+
+  <h2>Hvor høyt den går</h2>
+  <p>En åpen rute sier hva den stiger: meter opp og ned, gått fra det første endepunktet til det siste, og
+  laveste og høyeste punkt. Under står høydeprofilen, med snø og is skravert og stedene den passerer
+  merket av. Pek på profilen, så vises punktet på kartet; klikk, så går kartet dit. Høydene
+  er Kartverkets. En linje som nettopp er flyttet, får høydene sine neste gang ruta åpnes.</p>
+
+  <h2>Endre hvor en rute går</h2>
+  <p>Når en rute er åpen, er linja gul, og de to endepunktene er store prikker.</p>
+  <dl>
+    <dt>Dra et endepunkt</dt><dd>dit ruta skal ende. Den følger linjene som fører dit. Slipp på ruta selv, så kortes den inn dit.</dd>
+    <dt>Dra linja</dt><dd>for å sende ruta en annen vei, via punktet der du slipper.</dd>
+    <dt>Klikk på en strekning</dt><dd>for å ta den ut av ruta, eller for å si hva den er: sti, vei, bre, merket eller ikke.</dd>
+    <dt>Ende på egen start</dt><dd>og ruta blir en rundtur, som kommer tilbake en annen vei enn den gikk.</dd>
+  </dl>
+  <p>Ingenting av dette flytter en linje på kartet, og ingenting av det endrer en annen rute. Der ingen av våre
+  linjer fører, følger ruta de kartlagte stiene og veiene, og det blir nye strekninger hos oss.</p>
+
+  <h2>Rette selve linja</h2>
+  <p>Når linja ligger feil på kartet, velger du <span class="say">Rett selve linja</span>. Nå flytter et drag
+  et kryss, eller trekker linja inn på en sti. En strekning er delt: alle ruter som går der, flytter seg med den. Bruk
+  det når terrenget er tegnet feil, ikke når en rute skal gå en annen vei.</p>
+
+  <h2>Når du har gjort feil</h2>
+  <p><span class="say">Angre</span>, øverst i kartet, tar tilbake din egen siste endring i kartet,
+  og kan trykkes igjen for å gå lenger tilbake. Den tar aldri tilbake noe andre har gjort.</p>
+  <p>Ligger det du vil ha bort, lenger tilbake, åpner du ruta og velger
+  <span class="say">Sett den tilbake slik den var …</span> under historikken. Den lister endringene i den ruta; velg
+  hvor langt tilbake du vil. Det som ble gjort med andre ruter i mellomtiden, står.</p>
+
+  <h2>Si at en rute er riktig</h2>
+  <p><span class="say">Ferdig med denne ruta</span> sier at du har sett på den og at den er riktig. Ingenting
+  annet setter det: en rute som er rettet, er ikke dermed ferdig. En rute som ikke lenger går, settes som
+  <span class="say">nedlagt</span>, med hvorfor og fra når, og beholdes. En som ikke skal
+  vises, settes som <span class="say">ikke publisert</span>.</p>
+
+  <h2>Beskrivelsen UT.no har</h2>
+  <p><span class="say">Hent beskrivelsen fra UT.no</span> leser rutas side på UT.no og viser hva
+  den sier. Første gang spør den hvilken side det er: finn ruta på UT.no og lim inn adressen til
+  siden. Ingenting endres før du velger <span class="say">Ta dem som beskrivelser</span>, og du kan
+  endre teksten først. UT.no beskriver en rute én gang for hver retning; her blir de to én tekst, hver
+  under veien den går.</p>
+
+  <h2>Andre arbeider også</h2>
+  <p>Endringene dine registreres under navnet ditt. Når noen andre endrer noe, blir kartet ditt oppdatert
+  i løpet av noen sekunder, og foten av venstre side sier hvem det var. Hadde du ruta åpen, vises
+  den slik den er nå.</p>
+  <p>Endrer du en strekning som noen nettopp har endret, får du beskjed, og ingenting skrives over: se
+  på den slik den er, og gjør det på nytt om det fortsatt er ønsket.</p>
+
+  <h2>Når den ikke vil gjøre det du ønsker</h2>
+  <p>Et avslag er en setning som sier hvorfor. Les den: som regel sier den hva du kan gjøre i stedet. Gjør den ikke det, eller
+  ser noe feil ut, velger du <span class="say">Noe som er feil eller mangler her?</span> nederst på
+  venstre side og skriver hva du ville gjøre og hva som skjedde. Ruta du har åpen og delen av kartet
+  du ser på, noteres sammen med det. Slik blir verktøyet bedre.</p>
+
+  <h2>Hvem som kan gjøre hva</h2>
+  <p>En leser ser. En ruteansvarlig endrer ruter. Er du logget inn for å se og trenger å endre, ber du om å bli
+  ruteansvarlig.</p>
+  <p class="quiet">En assistent kan handle for deg når du har koblet den til som deg. Det den endrer, registreres under
+  navnet ditt som kommet gjennom en assistent, og din Angre tar det ikke tilbake: det gjør assistenten, eller
+  du setter ruta tilbake fra historikken.</p>
+</main>
+</body>
+</html>

@@ -31,12 +31,12 @@ from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
-from stiflyt2.say import tx
+from stiflyt2.say import later, tx
 
 features.feature("reports", "report inspections and work parties on the routes, and see when each was last done",
                  "ask to be given the feature `reports`")
 
-KINDS = {"inspection": "inspection", "work": "work party", "note": "diary note"}
+KINDS = {"inspection": later("inspection"), "work": later("work party"), "note": later("diary note")}
 DONE = ("clearing", "marking", "signs", "bridges", "boards", "drainage", "other")
 CONDITIONS = ("good", "fair", "poor")
 # Decided 2026-11-23: a route is inspected every third year and has a work party every tenth; between, the

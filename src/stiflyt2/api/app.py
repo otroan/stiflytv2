@@ -111,8 +111,8 @@ def create_app() -> FastAPI:
 
     @app.get("/guide", include_in_schema=False)
     def guide() -> FileResponse:
-        """How to use it, for someone new."""
-        return FileResponse(STATIC / "guide.html", headers={"Cache-Control": "no-cache"})
+        """How to use it, for someone new: in the language the pages were last shown in."""
+        return FileResponse(STATIC / ("guide.nb.html" if say.language() == "nb" else "guide.html"), headers={"Cache-Control": "no-cache"})
 
     @app.get(f"{V1}/status")
     def status() -> list[dict]:

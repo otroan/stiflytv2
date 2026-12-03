@@ -36,16 +36,17 @@ from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
-from stiflyt2.say import tx
+from stiflyt2.say import later, tx
 
 features.feature("issues", "mark on the map what is wrong or to be done on a route, and say when a route is closed",
                  "ask to be given the feature `issues`")
 
-KINDS = {"closed": "closed", "warning": "warning", "clearing": "to be cleared", "marking": "marking to be mended",
-         "sign": "a sign or post", "bridge": "a bridge", "wet": "wet ground", "other": "something else"}
+KINDS = {"closed": later("closed"), "warning": later("warning"), "clearing": later("to be cleared"),
+         "marking": later("marking to be mended"), "sign": later("a sign or post"), "bridge": later("a bridge"),
+         "wet": later("wet ground"), "other": later("something else")}
 NOTICES = ("closed", "warning")         # said to walkers, from a date until a date
 ABOUT = ("spot", "part", "route")
-STATES = ("reported", "planned", "done", "dismissed")
+STATES = (later("reported"), later("planned"), later("done"), later("dismissed"))
 OPEN = ("reported", "planned")
 MOST_PARTS = on_route.MOST_PARTS
 

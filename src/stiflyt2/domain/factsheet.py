@@ -20,6 +20,7 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import height
 from stiflyt2.domain import routes
+from stiflyt2.say import later, tx
 
 NEAR_M = 200            # a name this near the line is passed
 WIDE_M = 600            # what is large is passed at a distance: its name lies in the middle of it
@@ -27,19 +28,20 @@ WIDE = ["isbre", "innsjø", "vann", "dal", "botn", "fjell"]
 BESIDE_M = 60           # a bridge, a ford or an info point this near belongs to the route
 STEEP = 0.20            # steeper than this, over STEEP_OVER_M or more, is a steep part
 STEEP_OVER_M = 200
-WATER = {"Elv": "river", "Innsjø": "lake", "InnsjøRegulert": "lake", "FerskvannTørrfall": "dry riverbed",
-         "Havflate": "sea"}
+WATER = {"Elv": later("river"), "Innsjø": later("lake"), "InnsjøRegulert": later("lake"), "FerskvannTørrfall": later("dry riverbed"),
+         "Havflate": later("sea")}
 SCRAP_M = 30            # a section shorter than this is no section of a walk
 WITHIN_PLACE_M = 400    # nor is the way between two arrival points of one place, up to this long
 LAKE_LEAST_M = 20       # a line drawn a few metres into a lake it runs along is the map, not the path
-GROUND = {"ÅpentOmråde": "open", "Skog": "forest", "Myr": "bog", "SnøIsbre": "snow and ice",
-          "DyrketMark": "farmland", "Steintipp": "rock fill", None: "not said", **WATER}
+GROUND = {"ÅpentOmråde": later("open"), "Skog": later("forest"), "Myr": later("bog"), "SnøIsbre": later("snow and ice"),
+          "DyrketMark": later("farmland"), "Steintipp": later("rock fill"), None: "not said", **WATER}
 # Of Stedsnavn: what lies in the terrain, and the few built things a walker steers by.
 NAME_GROUPS = ["terreng", "ferskvann", "markslag", "sjø"]
 NAME_TYPES = ["seterStøl", "turisthytte", "hotell", "fjellgard", "bru", "klopp", "vad", "mindreBrukonstruksjon"]
 CROSSINGS = {"bru": "bridge", "klopp": "footbridge", "mindreBrukonstruksjon": "bridge", "vad": "ford"}
-KIND = {"trail": "path", "tractor_road": "tractor road", "road": "road", "glacier": "glacier", "water": "water",
-        "off_trail": "pathless ground", "connector": "a link at a place", "other": "other ground"}
+KIND = {"trail": later("path"), "tractor_road": later("tractor road"), "road": later("road"), "glacier": later("glacier"),
+        "water": later("water"), "off_trail": later("pathless ground"), "connector": later("a link at a place"),
+        "other": later("other ground")}
 BRIDGE = 5              # Turrutebasen's code for a bridge among its info points (`tilrettelegging`)
 NOT_KNOWN = [
     "What the path is like underfoot (stony, wet, boardwalk, scree), and how clear it is on the ground.",
@@ -189,7 +191,7 @@ def of_route(conn, route_id: str) -> dict:
         if here:
             return here["name"]
         if joins or leaves or meets:
-            return "the junction with " + ", ".join(joins + leaves + meets)
+            return tx("the junction with {0}", ", ".join(joins + leaves + meets))
         return None
 
     sections: list[dict] = []
@@ -207,9 +209,10 @@ def of_route(conn, route_id: str) -> dict:
                 or nxt["others"] != leg["others"] or nxt["a"] != leg["b"]):
             continue
         if not there and not last:
-            there = ("where the route goes over water, or breaks off" if nxt["a"] != leg["b"]
-                     else f"where {KIND[leg['kind']]} becomes {KIND[nxt['kind']]}" if nxt["kind"] != leg["kind"]
-                     else "where the marking " + ("begins" if nxt["marked"] else "ends" if leg["marked"] else "is no longer known")
+            there = (tx("where the route goes over water, or breaks off") if nxt["a"] != leg["b"]
+                     else tx("where {0} becomes {1}", tx(KIND[leg["kind"]]), tx(KIND[nxt["kind"]])) if nxt["kind"] != leg["kind"]
+                     else (tx("where the marking begins") if nxt["marked"] else tx("where the marking ends") if leg["marked"]
+                           else tx("where the marking is no longer known"))
                      if nxt["marked"] != leg["marked"] else None)
         sections.append({"from_m": round(walked[first]["at0"]), "to_m": round(leg["at1"]),
                          "length_m": round(leg["at1"] - walked[first]["at0"]),
