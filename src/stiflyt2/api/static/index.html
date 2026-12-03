@@ -105,6 +105,9 @@
   .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .num { color: var(--muted); font: 500 14px var(--tight); white-space: nowrap; font-variant-numeric: tabular-nums; }
   label.layer { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+  .maplibregl-ctrl button.track-switch, .maplibregl-ctrl button.heritage-switch { color: var(--muted); }
+  .maplibregl-ctrl button.track-switch[aria-pressed=true] { color: #fff; background: var(--gpx); }
+  .maplibregl-ctrl button.heritage-switch[aria-pressed=true] { color: #fff; background: var(--heritage); }
   .swatch { width: 22px; height: 0; border-top: 3px solid; flex: none; }
   .swatch.dash { border-top-style: dashed; }
   .swatch.box { height: 12px; border: 2px solid; opacity: .8; }
@@ -454,6 +457,19 @@ for (const g of GROUPS) {
   g.swatch_el = sw;
   g.row = el("label", { class: "layer", hidden: g.feature ? "" : false }, box, sw, g.name, el("span", { class: "zoomnote" }, g.from ? tx`zoom ${g.from}+` : ""));
   layersBox.append(g.row);
+}
+// The tracks and the heritage sites have a button among the map's own as well, as on the front page: the same
+// choice as their row among the layers, which follows it.
+for (const [key, cls, mark, hide, show] of [
+    ["stiflyt2.tracks", "track-switch", trackMark, tx("Hide the GPX tracks on the map"), tx("Show the GPX tracks on the map")],
+    ["stiflyt2.heritage", "heritage-switch", heritageMark, tx("Hide the heritage sites on the map"), tx("Show the heritage sites on the map (drawn from zoom 12)")]]) {
+  const g = GROUPS.find(g => g.remember === key);
+  const button = el("button", { type: "button", class: cls, onclick: () => g.box.click() }, mark());
+  const said = () => { button.setAttribute("aria-pressed", String(g.box.checked)); button.title = g.box.checked ? hide : show; button.setAttribute("aria-label", button.title); };
+  g.box.addEventListener("change", said);
+  said();
+  g.button = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: g.feature ? "" : false }, button);
+  map.addControl({ onAdd: () => g.button, onRemove: () => g.button.remove() }, "top-right");
 }
 map.on("load", () => {
   for (const g of GROUPS) if (g.off) for (const id of g.ids) map.setLayoutProperty(id, "visibility", "none");
@@ -1684,7 +1700,7 @@ function renderPlace(place, problem) {
 refreshEditing();
 const meAsked = get("auth/me");
 let myFeatures = [];
-meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = !myFeatures.includes(g.feature); loadGpx(); }).catch(() => {});
+meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = g.button.hidden = !myFeatures.includes(g.feature); loadGpx(); }).catch(() => {});
 meAsked.then(me => {
   practiceMark(me, document.querySelector("footer"));
   roleSwitch(me, document.querySelector("footer"));

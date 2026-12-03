@@ -219,8 +219,8 @@ map.on("click", e => {
   if (placing) { const node = placing.node; stopPlacing(); change(() => send("POST", "signs/posts", { node, lon: e.lngLat.lng, lat: e.lngLat.lat })); return; }
   if (view === "planner") { if (!planIgnoreClick) planAt(e.lngLat); return; }      // anywhere: a point of the walk
   const box = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
-  // Among the tracks a click on one opens it.
-  if (view === "tracks") { const t = map.getLayer("tracks") && map.queryRenderedFeatures(box, { layers: ["tracks"] })[0]; if (t && t.properties.id !== trackOpen) openTrack(t.properties.id); return; }
+  // Among the tracks a click on one opens it; off them it is a click on what else is there (a photo, a heritage site).
+  if (view === "tracks") { const t = map.getLayer("tracks") && map.queryRenderedFeatures(box, { layers: ["tracks"] })[0]; if (t) { if (t.properties.id !== trackOpen) openTrack(t.properties.id); return; } }
   // Among the signs a site comes before the photos taken by it: they are there to be looked at beside it. So does
   // the board of a sign post elsewhere, which stands over them.
   const site = view === "signs" ? map.queryRenderedFeatures(box, { layers: ["sites"] })[0] : postBoardAt(e.point);

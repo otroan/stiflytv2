@@ -540,6 +540,7 @@ if (await js(`Boolean(found && found.sites.some(s => s.lon !== null && s.lon !==
 if (await js(`hasTracks()`)) {
   await toPart("tab-tracks");
   check("the tracks part lists the area's tracks", await until(`view === "tracks" && Array.isArray(tracksAll) && /Tracks in/.test(document.querySelector("#panel h2").textContent)`, 15), await text("#panel h2"));
+  check("the photos and the heritage sites are layers there too, each with its button", await until(`(!hasPhotos() || !photoControl.box.hidden) && !heritageControl.box.hidden && map.getLayoutProperty("heritage-fill", "visibility") === "visible"`, 10));
   if (EDIT) {
     editing = true;
     check("and offers to add GPX files", await js(`/Choose GPX files/.test(document.querySelector("#panel .photo-drop").textContent)`));
@@ -820,10 +821,20 @@ if (EDIT && await js(`myFeatures.includes("tracks") && Boolean(EDITOR) && Boolea
     check("the route editor has the GPX tracks among its layers, green and switched on",
       await js(`!${gpx}.row.hidden && ${gpx}.box.checked && map.getPaintProperty("gpx-tracks", "line-color") === C.gpx && C.gpx === "#1a9641" && map.getLayoutProperty("gpx-tracks", "visibility") !== "none"`),
       await js(`[${gpx}.row.hidden, ${gpx}.box.checked, C.gpx, map.getLayoutProperty("gpx-tracks", "visibility")].join(" ")`));
+    // By a button among the map's own, as on the front page, or by their row among the layers: one choice.
+    await clickOn(`document.querySelector("button.track-switch")`);
+    check("their button among the map's own switches them off, the row among the layers follows, and the choice is remembered",
+      await until(`map.getLayoutProperty("gpx-tracks", "visibility") === "none" && !${gpx}.box.checked && document.querySelector("button.track-switch").getAttribute("aria-pressed") === "false"
+        && localStorage.getItem("stiflyt2.tracks") === "off"`, 5));
     await js(`${gpx}.box.click()`);
-    check("switched off there, they are gone from the map, and the choice is remembered", await until(`map.getLayoutProperty("gpx-tracks", "visibility") === "none" && localStorage.getItem("stiflyt2.tracks") === "off"`, 5));
-    await js(`${gpx}.box.click()`);
-    check("and switched on again", await until(`map.getLayoutProperty("gpx-tracks", "visibility") === "visible" && localStorage.getItem("stiflyt2.tracks") === "on"`, 5));
+    check("and their row switches them on again, and the button follows", await until(`map.getLayoutProperty("gpx-tracks", "visibility") === "visible" && localStorage.getItem("stiflyt2.tracks") === "on"
+      && document.querySelector("button.track-switch").getAttribute("aria-pressed") === "true"`, 5));
+    await clickOn(`document.querySelector("button.heritage-switch")`);
+    check("the heritage sites have a button there too, which switches them off", await until(`["heritage-fill", "heritage-line", "heritage-zone"].every(id => map.getLayoutProperty(id, "visibility") === "none")
+      && document.querySelector("button.heritage-switch").getAttribute("aria-pressed") === "false" && localStorage.getItem("stiflyt2.heritage") === "off"`, 5));
+    await clickOn(`document.querySelector("button.heritage-switch")`);
+    check("and on again", await until(`map.getLayoutProperty("heritage-fill", "visibility") === "visible" && document.querySelector("button.heritage-switch").getAttribute("aria-pressed") === "true"
+      && localStorage.getItem("stiflyt2.heritage") === "on"`, 5));
     await js(`(() => { setFixing(true); const a = trialStretch[Math.floor(trialStretch.length / 2)]; map.jumpTo({ center: a, zoom: 15 }); })()`);
     await until(`map.loaded() && !map.isMoving()`, 15); await sleep(900);
     await click(await onMap(along));

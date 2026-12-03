@@ -43,15 +43,16 @@ It shows what there is and changes nothing about a route; the
   as the photos' does, and the choice is remembered. An issue reported
   within 60 m of a sign site names the site, with what hangs there and a
   way in to it.
-- **Layers of their own, whatever part is shown**: the photos (where one
-  has them), the area's GPX tracks ([tracks](tracks.md)) and the heritage
-  sites each have a button among the map's own that hides and shows them,
-  and the choice is remembered. Heritage sites (Riksantikvaren's, as the
+- **Layers of their own, whatever part is shown**: the area's photos and
+  its GPX tracks ([tracks](tracks.md)), for one who has them, and the
+  heritage sites each have a button among the map's own that hides and
+  shows them, and the choice is remembered. Heritage sites (Riksantikvaren's, as the
   route editor draws them, from zoom 12) lie under everything else: a site
   filled, and the zone kept clear round it dashed. Pointing at one says
   what it is; a click on one, where it is on no route and means nothing
   else, gives the way to what Riksantikvaren says of it. The choice for
-  the tracks and for the heritage sites is the route editor's too.
+  the tracks and for the heritage sites is the route editor's too, which
+  has the same two buttons among its map's own.
 
 The address says where one is, so a view can be linked to and the browser's
 back goes back: `/?area=bre`, `&route=bre8`, `&view=signs`, `&site=…`. With

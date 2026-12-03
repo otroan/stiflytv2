@@ -27,8 +27,9 @@ Every change can be undone (Undo, or Ctrl+Z), as among the issues.
 
 In the route editor the tracks are green lines under your routes, to
 compare them with: those of the area chosen, or with none chosen (a route
-opened from the front page) those of the area the open route is of. "GPX
-track walked here" among the layers switches them off and on.
+opened from the front page) those of the area the open route is of. The
+green button among the map's own switches them off and on, as on the front
+page, and so does "GPX track walked here" among the layers.
 With "Fix the line itself", a stretch offers "Lay it on a GPX track…": the
 tracks that pass both its ends within 60 m, unbroken, each with the length
 the stretch would have and how far its ends lie from the track; pointing at

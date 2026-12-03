@@ -173,8 +173,9 @@ async function placedPhoto(e) {
 // The photos on the map: a point where each was taken, among the routes, the issues and the reports.
 function drawPhotos() {
   whenLoaded(() => {
-    // Among the signs too: what a photo shows of a site tells which side of the path its post stands on.
-    const here = hasPhotos() && ["routes", "signs", "issues", "photos", "reports"].includes(view), on = here && photosShown && photosAll && photosFor === area;
+    // In whatever part an area is shown, as the tracks and the heritage sites are: among the signs, what a photo
+    // shows of a site tells which side of the path its post stands on.
+    const here = hasPhotos() && Boolean(area), on = here && photosShown && photosAll && photosFor === area;
     photoControl.box.hidden = !here;
     photoSwitch.setAttribute("aria-pressed", String(photosShown));
     photoSwitch.title = photosShown ? tx("Hide the photos on the map") : tx("Show the photos on the map");

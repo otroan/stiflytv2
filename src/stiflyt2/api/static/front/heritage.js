@@ -6,14 +6,11 @@
 const HERITAGE_PURPLE = "#7b1fa2";      // the route editor's (its --heritage)
 const HERITAGE_LAYERS = ["heritage-fill", "heritage-line", "heritage-zone"];
 let heritageShown = localStorage.getItem("stiflyt2.heritage") !== "off";
-// The looped square that road signs and maps mark a place worth seeing with.
 const heritageSwitch = el("button", { type: "button", class: "heritage-switch", onclick: () => {
   heritageShown = !heritageShown;
   localStorage.setItem("stiflyt2.heritage", heritageShown ? "on" : "off");
   drawHeritage();
-} }, svg("svg", { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true", style: "display:block;margin:auto" },
-  svg("path", { d: "M7 7V5.2A1.8 1.8 0 1 0 5.2 7H11V5.2A1.8 1.8 0 1 1 12.8 7H11V11H12.8A1.8 1.8 0 1 1 11 12.8V11H7V12.8A1.8 1.8 0 1 1 5.2 11H7V7",
-    fill: "none", stroke: "currentColor", "stroke-width": 1.4, "stroke-linejoin": "round" })));
+} }, heritageMark());
 const heritageControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group" }, heritageSwitch); return this.box; }, onRemove() { this.box.remove(); } };
 map.addControl(heritageControl, "top-right");
 

@@ -19,9 +19,7 @@ const trackSwitch = el("button", { type: "button", class: "track-switch", onclic
   tracksShown = !tracksShown;
   localStorage.setItem("stiflyt2.tracks", tracksShown ? "on" : "off");
   drawTracks();
-} }, svg("svg", { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true", style: "display:block;margin:auto" },
-  svg("path", { d: "M3.5 14.5c1.5-5 3.5-1 5.5-5s3-1.5 5.5-6", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-dasharray": "2.6 2.4" }),
-  svg("circle", { cx: 3.5, cy: 14.5, r: 1.7, fill: "currentColor" }), svg("circle", { cx: 14.5, cy: 3.5, r: 1.7, fill: "currentColor" })));
+} }, trackMark());
 const trackControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, trackSwitch); return this.box; }, onRemove() { this.box.remove(); } };
 map.addControl(trackControl, "top-right");
 const mayAddTracks = () => hasTracks() && (me.features || []).some(f => f === "routes" || f === "signs");

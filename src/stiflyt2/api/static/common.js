@@ -232,6 +232,15 @@ function svg(tag, attrs = {}, ...children) {
   for (const child of children) if (child !== null && child !== undefined) node.append(child);
   return node;
 }
+// The marks on the buttons among the map's own that switch a layer off and on, in both pages: a track somebody
+// walked, and the looped square that road signs and maps mark a place worth seeing with (a heritage site).
+const MARK = { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true", style: "display:block;margin:auto" };
+const trackMark = () => svg("svg", MARK,
+  svg("path", { d: "M3.5 14.5c1.5-5 3.5-1 5.5-5s3-1.5 5.5-6", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-dasharray": "2.6 2.4" }),
+  svg("circle", { cx: 3.5, cy: 14.5, r: 1.7, fill: "currentColor" }), svg("circle", { cx: 14.5, cy: 3.5, r: 1.7, fill: "currentColor" }));
+const heritageMark = () => svg("svg", MARK,
+  svg("path", { d: "M7 7V5.2A1.8 1.8 0 1 0 5.2 7H11V5.2A1.8 1.8 0 1 1 12.8 7H11V11H12.8A1.8 1.8 0 1 1 11 12.8V11H7V12.8A1.8 1.8 0 1 1 5.2 11H7V7",
+    fill: "none", stroke: "currentColor", "stroke-width": 1.4, "stroke-linejoin": "round" }));
 function go(center, zoom) {
   const to = { center, zoom: Math.max(map.getZoom(), zoom) };
   if (calm) map.jumpTo(to); else map.flyTo(to);
