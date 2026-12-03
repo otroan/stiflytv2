@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """What is secret (a password, a key) is left out where the settings are shown: a test that fails, or an error
+    that is logged, shows them whole."""
     model_config = SettingsConfigDict(env_prefix="STIFLYT2_", env_file=".env", extra="ignore")
 
     # libpq connection strings. The importer connects as stiflyt2_import, which
@@ -20,8 +22,8 @@ class Settings(BaseSettings):
     # in and being listed in access.person, and `editor` above is not used. Without one, the
     # service answers only on localhost, as the one editor named above.
     google_client_id: str = ""
-    google_client_secret: str = ""
-    session_secret: str = ""                # signs the session cookie; changing it signs everybody out
+    google_client_secret: str = Field("", repr=False)
+    session_secret: str = Field("", repr=False)     # signs the session cookie; changing it signs everybody out
     public_url: str = ""                    # e.g. https://stiflyt2.example.org: where Google sends people back
     # Sign-in for an assistant (`stiflyt2.oauth`): an assistant's client sends its person here to sign in and say
     # that it may work as them. A client says who it is by the address of its own description of itself; only one
@@ -38,7 +40,7 @@ class Settings(BaseSettings):
     # A practice copy takes the real service's word for who is asking: this is the word they share, given to the
     # copy when it is started. The real service reads it from the file `key` in practice_dir, where there is a
     # copy, and sends what practising people ask on to practice_upstream (`stiflyt2.practice`).
-    practice_key: str = ""
+    practice_key: str = Field("", repr=False)
     practice_dir: Path = Path("var/practice")
     practice_upstream: str = "http://127.0.0.1:8110"
     data_dir: Path = Path("var/raw")
@@ -53,8 +55,8 @@ class Settings(BaseSettings):
     # bucket has them; the copies to show stay up to files_cache_bytes together; thumbnails and tracks stay.
     s3_endpoint: str = ""                   # e.g. https://hel1.your-objectstorage.com
     s3_bucket: str = ""
-    s3_access_key: str = ""
-    s3_secret_key: str = ""
+    s3_access_key: str = Field("", repr=False)
+    s3_secret_key: str = Field("", repr=False)
     s3_region: str = ""                     # the first word of the endpoint's name where empty (hel1)
     s3_prefix: str = ""                     # put before every name in the bucket, e.g. "stiflyt2/"
     s3_addressing: str = "virtual"          # how the bucket is named in an address: virtual (bucket.host) or path
@@ -71,15 +73,15 @@ class Settings(BaseSettings):
     # address (a push service such as an ntfy topic). Neither set: nothing is sent, the page still says it.
     alert_to: str = ""
     alert_from: str = ""
-    alert_url: str = ""
+    alert_url: str = Field("", repr=False)      # an address that whoever knows it can post to
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
-    smtp_password: str = ""
+    smtp_password: str = Field("", repr=False)
     # Kartverket's Matrikkel API, for who owns a property (the feature `landowners`): an account granted DNT on
     # application. The names v1 uses are read too.
     matrikkel_username: str = Field("", validation_alias=AliasChoices("STIFLYT2_MATRIKKEL_USERNAME", "MATRIKKEL_USERNAME"))
-    matrikkel_password: str = Field("", validation_alias=AliasChoices("STIFLYT2_MATRIKKEL_PASSWORD", "MATRIKKEL_PASSWORD"))
+    matrikkel_password: str = Field("", repr=False, validation_alias=AliasChoices("STIFLYT2_MATRIKKEL_PASSWORD", "MATRIKKEL_PASSWORD"))
     matrikkel_url: str = "https://www.matrikkel.no/matrikkelapi/wsapi/v1"
 
 
