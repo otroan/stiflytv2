@@ -565,7 +565,21 @@ if (await js(`hasTracks()`)) {
     await clickOn(`[...document.querySelectorAll("#panel button")].find(b => b.textContent === "Put it back")`);
     check("put back, it is one part again", await until(`trackShown && trackShown.parts === 1 && trackShown.cuts && trackShown.cuts.length === 0`, 15), await text("#panel"));
     const trial = await js("trackOpen");
-    await js(`fetch("/api/v1/tracks/" + trackOpen, { method: "DELETE", headers: THROUGH }).then(() => visit({ track: null })).then(loadTracks)`);
+    // The area's tracks are a layer of their own, whatever part is shown: among the routes they are on the map too,
+    // and a button among the map's own hides them and shows them again. The choice is remembered.
+    await js(`visit({ track: null })`);
+    await toPart("lens-routes");
+    check("among the routes the area's tracks are on the map too, green, with a button of their own among the map's",
+      await until(`view === "routes" && !trackControl.box.hidden && map.getLayoutProperty("tracks", "visibility") === "visible" && map.getSource("tracks")._data.features.length > 0
+        && map.getLayoutProperty("track-open", "visibility") === "none" && map.getPaintProperty("tracks", "line-color") === "#1a9641"`, 10),
+      await js(`[view, trackControl.box.hidden, map.getLayoutProperty("tracks", "visibility"), map.getPaintProperty("tracks", "line-color")].join(" ")`));
+    await clickOn(`document.querySelector("button.track-switch")`);
+    check("the track button hides them, and says so", await until(`map.getLayoutProperty("tracks", "visibility") === "none" && trackSwitch.getAttribute("aria-pressed") === "false" && localStorage.getItem("stiflyt2.tracks") === "off"`, 5));
+    await clickOn(`document.querySelector("button.track-switch")`);
+    check("and shows them again", await until(`map.getLayoutProperty("tracks", "visibility") === "visible" && trackSwitch.getAttribute("aria-pressed") === "true" && localStorage.getItem("stiflyt2.tracks") === "on"`, 5));
+    await toPart("tab-tracks");
+    await until(`view === "tracks"`, 10);
+    await js(`fetch("/api/v1/tracks/" + ${JSON.stringify(trial)}, { method: "DELETE", headers: THROUGH }).then(() => visit({ track: null })).then(loadTracks)`);
     check("taken away, the trial track is gone", await until(`!(tracksAll || []).some(t => t.id === ${JSON.stringify(trial)}) && !trackOpen`, 10));
     editing = false;
   }
@@ -787,6 +801,15 @@ if (EDIT && await js(`myFeatures.includes("tracks") && Boolean(EDITOR) && Boolea
       const body = '<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Trial along</name><trkseg>' + pts.join("") + '</trkseg></trk></gpx><!-- ' + Date.now() + ' -->';
       const r = await fetch(new URL("tracks", API), { method: "POST", headers: { ...THROUGH, "Content-Type": "application/gpx+xml" }, body }); return r.ok ? (await r.json()).id : "refused " + r.status; })()`);
     check("a trial track along a stretch is added", /^[0-9a-f-]{36}$/.test(tid), tid);
+    // The tracks are a layer among the editor's own, green, to switch off and on; the choice is the front page's too.
+    const gpx = `GROUPS.find(g => g.remember === "stiflyt2.tracks")`;
+    check("the route editor has the GPX tracks among its layers, green and switched on",
+      await js(`!${gpx}.row.hidden && ${gpx}.box.checked && map.getPaintProperty("gpx-tracks", "line-color") === C.gpx && C.gpx === "#1a9641" && map.getLayoutProperty("gpx-tracks", "visibility") !== "none"`),
+      await js(`[${gpx}.row.hidden, ${gpx}.box.checked, C.gpx, map.getLayoutProperty("gpx-tracks", "visibility")].join(" ")`));
+    await js(`${gpx}.box.click()`);
+    check("switched off there, they are gone from the map, and the choice is remembered", await until(`map.getLayoutProperty("gpx-tracks", "visibility") === "none" && localStorage.getItem("stiflyt2.tracks") === "off"`, 5));
+    await js(`${gpx}.box.click()`);
+    check("and switched on again", await until(`map.getLayoutProperty("gpx-tracks", "visibility") === "visible" && localStorage.getItem("stiflyt2.tracks") === "on"`, 5));
     await js(`(() => { setFixing(true); const a = trialStretch[Math.floor(trialStretch.length / 2)]; map.jumpTo({ center: a, zoom: 15 }); })()`);
     await until(`map.loaded() && !map.isMoving()`, 15); await sleep(900);
     await click(await onMap(along));

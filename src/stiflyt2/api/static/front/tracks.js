@@ -1,7 +1,7 @@
 // GPX tracks walked on the routes (the feature `tracks`): a lens of their own, with the area's tracks on the map and
 // a track open: what it comes to, what cleaning took out, and parts cut out by hand. Adding and changing them needs
 // the editor or operations role as well; the server refuses the rest.
-const TRACK_PINK = "#d81b60";
+const TRACK_GREEN = "#1a9641";     // a track somebody walked: green, the route editor's too (its --gpx)
 let tracksAll = null, tracksFor = null, trackLines = null;     // the area's tracks, and their lines to draw
 let trackOpen = null;              // the id of the track open
 let trackShown = null;             // the track open as fetched: its lines, its stops and its cuts
@@ -12,6 +12,18 @@ let trackRenaming = false;
 let trackCompared = null;          // what the area's checked tracks come to together
 let trackChecking = false;
 const hasTracks = () => (me.features || []).includes("tracks");
+// The area's tracks are a layer of their own, whatever part of the page is shown: switched off and on by a button
+// among the map's own, as the photos are. The choice is remembered, and is the route editor's too.
+let tracksShown = localStorage.getItem("stiflyt2.tracks") !== "off";
+const trackSwitch = el("button", { type: "button", class: "track-switch", onclick: () => {
+  tracksShown = !tracksShown;
+  localStorage.setItem("stiflyt2.tracks", tracksShown ? "on" : "off");
+  drawTracks();
+} }, svg("svg", { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true", style: "display:block;margin:auto" },
+  svg("path", { d: "M3.5 14.5c1.5-5 3.5-1 5.5-5s3-1.5 5.5-6", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-dasharray": "2.6 2.4" }),
+  svg("circle", { cx: 3.5, cy: 14.5, r: 1.7, fill: "currentColor" }), svg("circle", { cx: 14.5, cy: 3.5, r: 1.7, fill: "currentColor" })));
+const trackControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, trackSwitch); return this.box; }, onRemove() { this.box.remove(); } };
+map.addControl(trackControl, "top-right");
 const mayAddTracks = () => hasTracks() && (me.features || []).some(f => f === "routes" || f === "signs");
 const lasting = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : tx`${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
 const walkedOn = t => t.started_at ? new Date(t.started_at).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" }) : null;
@@ -20,18 +32,18 @@ const clock = s => new Date(s).toLocaleTimeString(DATES, { hour: "2-digit", minu
 whenLoaded(() => {
   for (const id of ["tracks", "track-came", "track-open", "track-stops", "track-pick"]) map.addSource(id, { type: "geojson", data: empty });
   const width = ["interpolate", ["linear"], ["zoom"], 8, 1.5, 15, 3];
-  // Under the places and the sign sites: the area's tracks thin, the one open strong, and the track as it came dashed
-  // under it, so that what cleaning and cutting took out shows.
+  // Under the places and the sign sites, over the routes: the area's tracks thin, the one open strong, and the track
+  // as it came dashed under it, so that what cleaning and cutting took out shows.
   map.addLayer({ id: "track-came", type: "line", source: "track-came", layout: { visibility: "none", "line-join": "round" },
     paint: { "line-color": "#6b7780", "line-width": 1.5, "line-dasharray": [2, 2] } }, "places");
   map.addLayer({ id: "tracks", type: "line", source: "tracks", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": TRACK_PINK, "line-width": width, "line-opacity": ["case", ["get", "open"], 0, 0.75] } }, "places");
+    paint: { "line-color": TRACK_GREEN, "line-width": width, "line-opacity": ["case", ["get", "open"], 0, 0.75] } }, "places");
   map.addLayer({ id: "track-open", type: "line", source: "track-open", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": TRACK_PINK, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 5] } }, "places");
+    paint: { "line-color": TRACK_GREEN, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 5] } }, "places");
   map.addLayer({ id: "track-stops", type: "circle", source: "track-stops", layout: { visibility: "none" },
-    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3, 15, 6], "circle-color": "#fff", "circle-stroke-color": TRACK_PINK, "circle-stroke-width": 2 } }, "places");
+    paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3, 15, 6], "circle-color": "#fff", "circle-stroke-color": TRACK_GREEN, "circle-stroke-width": 2 } }, "places");
   map.addLayer({ id: "track-pick", type: "circle", source: "track-pick",
-    paint: { "circle-radius": 7, "circle-color": "#fff", "circle-stroke-color": TRACK_PINK, "circle-stroke-width": 3 } });
+    paint: { "circle-radius": 7, "circle-color": "#fff", "circle-stroke-color": TRACK_GREEN, "circle-stroke-width": 3 } });
 });
 
 async function loadTracks() {
@@ -208,9 +220,17 @@ function placedTrackCut(e) {
 function drawTracks() {
   whenLoaded(() => {
     if (!map.getLayer("tracks")) return;
-    const on = hasTracks() && view === "tracks" && tracksFor === area, shown = on && trackOpen && trackShown && trackShown.id === trackOpen && trackShown.line;
-    for (const id of ["tracks", "track-came", "track-open", "track-stops"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-    map.getSource("tracks").setData(on && trackLines ? { type: "FeatureCollection", features: trackLines.features.map(f => ({ ...f, properties: { ...f.properties, open: f.properties.id === trackOpen } })) } : empty);
+    // The area's tracks in whatever part of the page, where the switch says so; the one open, with what cleaning
+    // took out and its stops, among the tracks only, whatever the switch says.
+    const here = hasTracks() && Boolean(area), on = here && tracksShown && tracksFor === area, lens = here && view === "tracks" && tracksFor === area;
+    const shown = lens && trackOpen && trackShown && trackShown.id === trackOpen && trackShown.line;
+    trackControl.box.hidden = !here;
+    trackSwitch.setAttribute("aria-pressed", String(tracksShown));
+    trackSwitch.title = tracksShown ? tx("Hide the GPX tracks on the map") : tx("Show the GPX tracks on the map");
+    trackSwitch.setAttribute("aria-label", trackSwitch.title);
+    map.setLayoutProperty("tracks", "visibility", on ? "visible" : "none");
+    for (const id of ["track-came", "track-open", "track-stops"]) map.setLayoutProperty(id, "visibility", lens ? "visible" : "none");
+    map.getSource("tracks").setData(on && trackLines ? { type: "FeatureCollection", features: trackLines.features.map(f => ({ ...f, properties: { ...f.properties, open: Boolean(shown) && f.properties.id === trackOpen } })) } : empty);
     map.getSource("track-open").setData(shown ? { type: "Feature", properties: {}, geometry: trackShown.line } : empty);
     map.getSource("track-came").setData(shown && trackShown.came ? { type: "Feature", properties: {}, geometry: trackShown.came } : empty);
     map.getSource("track-stops").setData(shown ? { type: "FeatureCollection", features: trackShown.stops.map(s => ({ type: "Feature", properties: { s: s.s, at: s.at }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) } : empty);

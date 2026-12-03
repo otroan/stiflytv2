@@ -22,6 +22,7 @@
     --selected: #ffd600; --together: #00796b; --apart: #e65100; --meeting: #37474f;
     --sign: #7a1e2c;  /* what is yours: the colour of a trail sign plate */
     --water: #0277bd; --ice: #00838f;
+    --gpx: #1a9641;   /* a track somebody walked: the front page's green (TRACK_GREEN) */
     --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
     --tight: "Barlow Semi Condensed", "Barlow", "Arial Narrow", sans-serif;
   }
@@ -222,7 +223,7 @@ document.getElementById("lang").replaceChildren(langSwitch());
 const C = { trail: css("--trail"), path: css("--path"), road: css("--road"), heritage: css("--heritage"),
             parcel: css("--parcel"), selected: css("--selected"), together: css("--together"),
             apart: css("--apart"), meeting: css("--meeting"), sign: css("--sign"), osm: css("--osm"),
-            water: css("--water"), ice: css("--ice") };
+            water: css("--water"), ice: css("--ice"), gpx: css("--gpx") };
 const GONE = "#7a8691", IN_USE = ["!=", ["get", "discontinued"], true];    // a discontinued route is drawn apart
 // A fault in this page is told to the server, where what the tool refuses is kept too. Each fault
 // once, and not what the server has itself answered or a lost connection.
@@ -331,9 +332,9 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 12,
                   "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
         paint: { "text-color": "#12222c", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } },
-      // GPX tracks walked here (the feature `tracks`): under your routes, to lay a stretch on.
+      // GPX tracks walked here (the feature `tracks`): under your routes, to compare them with and to lay a stretch on.
       { id: "gpx-tracks", type: "line", source: "gpx", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#d81b60", "line-width": width(1.2, 2.4), "line-opacity": 0.6 } },
+        paint: { "line-color": C.gpx, "line-width": width(1.4, 2.8), "line-opacity": 0.8 } },
       // Your routes: solid where marked, dashed where not; crossings in their own colours.
       // A route that is discontinued and kept: there, and plainly not one to walk.
       { id: "yours-discontinued", type: "line", source: "ownedroutes", filter: ["==", ["get", "discontinued"], true],
@@ -359,7 +360,7 @@ const map = new maplibregl.Map({
         paint: { "line-color": C.sign, "line-width": 3, "line-dasharray": [0.5, 1.5] } },
       // A stretch as it would be laid on a GPX track, while the track is being chosen.
       { id: "gpx-preview", type: "line", source: "gpxpreview", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#d81b60", "line-width": 4, "line-dasharray": [1, 1.2] } },
+        paint: { "line-color": C.gpx, "line-width": 4, "line-dasharray": [1, 1.2] } },
       { id: "draft-points", type: "circle", source: "draft", filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-radius": 4, "circle-color": C.sign, "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } },
       // What is yours: places, their access points and the connectors between them.
@@ -415,6 +416,9 @@ const GROUPS = [
   { name: tx("Crossing over water"), ids: [], swatch: "dash", color: C.water, from: 0 },
   { name: tx("Crossing over glacier"), ids: [], swatch: "dash", color: C.ice, from: 0 },
   { name: tx("Your route, discontinued"), ids: ["yours-discontinued"], swatch: "dash", color: GONE, from: 0 },
+  // For one who has the feature; the choice is the front page's too, and is remembered.
+  { name: tx("GPX track walked here"), ids: ["gpx-tracks"], swatch: "", color: C.gpx, from: 0, feature: "tracks", remember: "stiflyt2.tracks",
+    off: localStorage.getItem("stiflyt2.tracks") === "off" },
   { name: tx("Place of yours, reviewed"), ids: ["owned-connectors", "owned-access", "owned-places", "owned-names"], swatch: "ring", color: C.sign, from: 0 },
   { name: tx("Place of yours, not reviewed yet"), ids: [], swatch: "ring", color: "#ffffff", stroke: C.sign, from: 0 },
   { name: tx("Place of yours, routes arrive at several spots"), ids: [], swatch: "ring", color: C.apart, stroke: C.sign, from: 0 },
@@ -443,10 +447,12 @@ for (const g of GROUPS) {
   if (g.stroke) sw.style.borderColor = g.stroke;
   const box = g.ids.length ? el("input", { type: "checkbox", checked: !g.off, onchange: e => {
     for (const id of g.ids) map.setLayoutProperty(id, "visibility", e.target.checked ? "visible" : "none");
+    if (g.remember) localStorage.setItem(g.remember, e.target.checked ? "on" : "off");
   } }) : el("span", { style: "width:13px;margin:0 3px 0 4px" });
   if (g.ids.length) g.box = box;
   g.swatch_el = sw;
-  layersBox.append(el("label", { class: "layer" }, box, sw, g.name, el("span", { class: "zoomnote" }, g.from ? tx`zoom ${g.from}+` : "")));
+  g.row = el("label", { class: "layer", hidden: g.feature ? "" : false }, box, sw, g.name, el("span", { class: "zoomnote" }, g.from ? tx`zoom ${g.from}+` : ""));
+  layersBox.append(g.row);
 }
 map.on("load", () => {
   for (const g of GROUPS) if (g.off) for (const id of g.ids) map.setLayoutProperty(id, "visibility", "none");
@@ -1667,7 +1673,7 @@ function renderPlace(place, problem) {
 refreshEditing();
 const meAsked = get("auth/me");
 let myFeatures = [];
-meAsked.then(me => { myFeatures = me.features || []; }).catch(() => {});
+meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = !myFeatures.includes(g.feature); }).catch(() => {});
 meAsked.then(me => {
   practiceMark(me, document.querySelector("footer"));
   roleSwitch(me, document.querySelector("footer"));

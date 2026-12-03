@@ -257,7 +257,10 @@ function showTip(e) {
   let key = "", body = null;
   const board = postBoardAt(e.point), under = board ? () => null : hit;
   const group = under(["photo-groups"]), shot = !group && under(["photos"]), issue = !group && !shot && under(["entries", "entry-lines"]);
-  const stop = !group && !shot && !issue && under(["track-stops"]), track = !group && !shot && !issue && !stop && under(["tracks"]);
+  // A track says what it is among the tracks; elsewhere a route it runs along comes first, and it speaks beside them.
+  const trackTip = f => { const t = (tracksAll || []).find(x => x.id === f.properties.id);
+    return () => el("div", {}, el("strong", {}, f.properties.name), t ? el("div", { class: "sub" }, [walkedOn(t), t.length_m !== null ? km(t.length_m / 1000) : null, tx`added by ${t.made_by}`].filter(Boolean).join(", ")) : ""); };
+  const stop = !group && !shot && !issue && under(["track-stops"]), track = !group && !shot && !issue && !stop && view === "tracks" && under(["tracks"]);
   const post = board || (!group && !shot && !issue && !stop && !track && hit(["site-posts"]));
   if (group) {
     key = `g${group.properties.cluster_id}`;
@@ -271,9 +274,8 @@ function showTip(e) {
     key = `s${stop.properties.at}`;
     body = () => el("div", {}, el("strong", {}, tx`Stood still ${lasting(stop.properties.s)}`), el("div", { class: "sub" }, tx`From ${clock(stop.properties.at)}`));
   } else if (track) {
-    const t = (tracksAll || []).find(x => x.id === track.properties.id);
     key = `t${track.properties.id}`;
-    body = () => el("div", {}, el("strong", {}, track.properties.name), t ? el("div", { class: "sub" }, [walkedOn(t), t.length_m !== null ? km(t.length_m / 1000) : null, tx`added by ${t.made_by}`].filter(Boolean).join(", ")) : "");
+    body = trackTip(track);
   } else if (post) {
     const s = found && found.sites.find(x => x.key === post.properties.key);
     key = `post${post.properties.key}`;
@@ -304,6 +306,9 @@ function showTip(e) {
           p.kind ? el("div", { class: "sub tip-stretch" }, tx`This stretch: ${STRETCH[p.kind] || p.kind}, ${p.marked === true ? tx("marked") : p.marked === false ? tx("not marked") : tx("marking not said")}`
             + (at.length > 1 ? tx`, shared by ${at.length} routes` : "")) : "");
       };
+    } else if (!at.length) {
+      const beside = under(["tracks"]);
+      if (beside) { key = `t${beside.properties.id}`; body = trackTip(beside); }
     }
   }
   if (!body) { tip.remove(); tipSays = ""; return; }

@@ -608,25 +608,44 @@ def _said(row: dict) -> dict:
     return row
 
 
+# The tracks that come within NEAR_ROUTE_M of some routes, asked so that it stays quick with many tracks: a track
+# has thousands of points, and most tracks lie nowhere near the routes asked about. The stretches of the routes
+# are found once; a track is measured against them only where its box reaches the box of one of them, and then
+# by its line simplified to 5 m. `apart` leaves out the tracks that are listed without being measured.
+_NEAR = """
+    {name}_legs AS MATERIALIZED (
+        SELECT v.geom FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id
+        WHERE e.id IN (SELECT rl.edge_id FROM core.route_leg rl JOIN core.route r ON r.id = rl.route_id
+                       WHERE r.status = 'active' AND {which})),
+    {name}_close AS MATERIALIZED (
+        SELECT s.id, s.reach, ST_Simplify(ST_Force2D(s.geom), 5) AS g
+        FROM (SELECT t.id, l.geom, ST_Expand(l.geom, %(near)s) AS reach
+              FROM ops.track t JOIN ops.track_line l ON l.track_id = t.id AND l.key = t.line_key
+              WHERE l.geom IS NOT NULL AND {apart} OFFSET 0) s
+        WHERE EXISTS (SELECT 1 FROM {name}_legs a WHERE a.geom && s.reach)),
+    {name} AS MATERIALIZED (
+        SELECT c.id FROM {name}_close c
+        WHERE EXISTS (SELECT 1 FROM {name}_legs a WHERE a.geom && c.reach AND ST_DWithin(a.geom, c.g, %(near)s)))"""
+
+
 def listing(conn, area: str | None = None, route: str | None = None, *, season: str = seasons.SUMMER) -> list[dict]:
     """The tracks of an area (or that come within 100 m of one of its routes of the season asked for), or those that
     come within 100 m of a route: the latest walked first."""
     season = seasons.known(season)
-    where, params = [], {}
-    near = """EXISTS (SELECT 1 FROM core.route_leg rl JOIN core.route r ON r.id = rl.route_id AND r.status = 'active'
-                      JOIN core.edge e ON e.id = rl.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id
-                      WHERE {which} AND ST_DWithin(v.geom, l.geom, %(near)s))"""
+    near, where, params = [], [], {"near": NEAR_ROUTE_M}
     if area:
         which = "r.season = %(season)s AND (lower(left(r.code, 3)) = %(area)s OR r.id = ANY(%(added)s::uuid[]))"
-        where.append(f"(t.area = %(area)s OR {near.format(which=which)})")
-        params.update(area=area.lower(), added=areas_of.added_to(conn, area, season=season), near=NEAR_ROUTE_M,
-                      season=season)
+        near.append(_NEAR.format(name="by_area", which=which, apart="t.area IS DISTINCT FROM %(area)s"))
+        where.append("(t.area = %(area)s OR t.id IN (SELECT id FROM by_area))")
+        params.update(area=area.lower(), added=areas_of.added_to(conn, area, season=season), season=season)
     if route:
         if not _uuid(route):
             raise NotFound(tx("no such route"))
-        where.append(near.format(which="r.id = %(route)s::uuid"))
-        params.update(route=route, near=NEAR_ROUTE_M)
-    sql = _SHOWN + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY coalesce(l.started_at, t.made_at) DESC"
+        near.append(_NEAR.format(name="by_route", which="r.id = %(route)s::uuid", apart="true"))
+        where.append("t.id IN (SELECT id FROM by_route)")
+        params.update(route=route)
+    sql = (("WITH " + ", ".join(near) if near else "") + _SHOWN + (" WHERE " + " AND ".join(where) if where else "")
+           + " ORDER BY coalesce(l.started_at, t.made_at) DESC")
     return [_said(r) for r in _rows(conn, sql, params)]
 
 

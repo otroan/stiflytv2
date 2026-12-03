@@ -7,9 +7,13 @@ Tracks walked on the routes: cleaned, laid on, and checked against the height mo
 Tracks walked on the routes, as a phone or a watch logged them, for those
 who are signed in and have the feature `tracks`; adding and changing them
 needs the editor or operations role as well. On the front page they are a
-lens of their own under Routes ("Tracks"): the area's tracks as pink lines on
-the map, a list of them (when each was walked, how long it took, who added
-it), and a place to drop GPX files or choose them, many at once. A track is
+lens of their own under Routes ("Tracks"): a list of the area's tracks (when
+each was walked, how long it took, who added it), and a place to drop GPX
+files or choose them, many at once. On the map the area's tracks are green
+lines over the routes, a layer of their own whatever part of the page is
+shown: a button among the map's own switches them off and on, as the
+photos' does, and the choice is remembered (and is the route editor's
+too). Where no route runs, pointing at a track says which it is. A track is
 of the area of the route nearest its middle, and is listed in every area
 whose routes it comes within 100 m of.
 
@@ -21,7 +25,9 @@ drive home begins and ends; each part cut out is listed, with "Put it back".
 "Rename", the file as it came, the track cleaned as GPX, and "Take it away".
 Every change can be undone (Undo, or Ctrl+Z), as among the issues.
 
-In the route editor the area's tracks are pink lines under your routes.
+In the route editor the area's tracks are green lines under your routes,
+to compare them with: "GPX track walked here" among the layers switches
+them off and on.
 With "Fix the line itself", a stretch offers "Lay it on a GPX track…": the
 tracks that pass both its ends within 60 m, unbroken, each with the length
 the stretch would have and how far its ends lie from the track; pointing at
