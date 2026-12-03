@@ -738,6 +738,17 @@ function refreshArea() {
   clearTimeout(areaTimer);
   areaTimer = setTimeout(() => loadArea(true), 1200);
 }
+// The area's GPX tracks (the feature `tracks`), under your routes: asked for when the area is chosen, apart from the
+// rest of what is worked out about it, which takes longer and is often asked for anew before it has come. With no
+// area chosen (a route opened straight from the front page), the tracks of the area the open route is of.
+let gpxFor = null, gpxOf = "";
+function loadGpx(anew) {
+  const area = (areaSelect.value || gpxOf).toLowerCase(), wanted = `${area}|${season}`;
+  if (!/^[a-z]{3}$/.test(area) || !myFeatures.includes("tracks") || (!anew && gpxFor === wanted)) return;
+  gpxFor = wanted;
+  get("tracks.geojson", { area, season })
+    .then(drawn => { if (gpxFor === wanted) whenStyled(() => map.getSource("gpx").setData(drawn)); }).catch(() => { if (gpxFor === wanted) gpxFor = null; });
+}
 async function loadArea(quiet, again) {      // again: what was fetched last is shown anew, as when only what is listed of it changes
   const seq = ++areaSeq;
   const folded = s => s.textContent.replace(/\(\d+\).*/, "").trim();
@@ -750,12 +761,11 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
   if (!quiet) areaRoutes.append(el("li", { class: "empty" }, tx("Working out where the area stands…")));
   try {
     const area = areaSelect.value;
+    loadGpx(!quiet);
     const [anchors, report] = again && areaGot && areaGot.area === area ? areaGot.got : await Promise.all([get("anchors", { area }), get(`areas/${area}/report`, { season })]);
     areaGot = { area, got: [anchors, report] };
     areaSpots = { area: area.toLowerCase(), found: anchors };
     if (areaSelect.value !== area || seq !== areaSeq) return;
-    if (myFeatures.includes("tracks") && !quiet) get("tracks.geojson", { area: area.toLowerCase() })
-      .then(drawn => { if (areaSelect.value === area) whenStyled(() => map.getSource("gpx").setData(drawn)); }).catch(() => {});
     const reload = () => loadArea(false);
     const open = i => i.about === "network" ? showFinding(i) : i.about === "route" ? openOwnedRoute(i.id) : i.about === "place" ? openPlace(i.id) : selectRoute(i.id);
     const R = report.routes, L = report.length, N = report.network, items = report.items;
@@ -1673,7 +1683,7 @@ function renderPlace(place, problem) {
 refreshEditing();
 const meAsked = get("auth/me");
 let myFeatures = [];
-meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = !myFeatures.includes(g.feature); }).catch(() => {});
+meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = !myFeatures.includes(g.feature); loadGpx(); }).catch(() => {});
 meAsked.then(me => {
   practiceMark(me, document.querySelector("footer"));
   roleSwitch(me, document.querySelector("footer"));
@@ -2298,6 +2308,8 @@ async function showOwnedRoute(id, show) {
 function renderOwnedRoute(route, problem, note) {
   selected.hidden = false;
   openRoute = EDITOR ? route : null;
+  gpxOf = (route.code || "").slice(0, 3);
+  loadGpx();
   const can = Boolean(EDITOR), L = route.length;
   const change = async request => {
     try { const next = await request(); await refreshOwned(); refreshEditing(); if (next) renderOwnedRoute(next); refreshArea(); }

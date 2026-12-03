@@ -25,9 +25,10 @@ drive home begins and ends; each part cut out is listed, with "Put it back".
 "Rename", the file as it came, the track cleaned as GPX, and "Take it away".
 Every change can be undone (Undo, or Ctrl+Z), as among the issues.
 
-In the route editor the area's tracks are green lines under your routes,
-to compare them with: "GPX track walked here" among the layers switches
-them off and on.
+In the route editor the tracks are green lines under your routes, to
+compare them with: those of the area chosen, or with none chosen (a route
+opened from the front page) those of the area the open route is of. "GPX
+track walked here" among the layers switches them off and on.
 With "Fix the line itself", a stretch offers "Lay it on a GPX track…": the
 tracks that pass both its ends within 60 m, unbroken, each with the length
 the stretch would have and how far its ends lie from the track; pointing at

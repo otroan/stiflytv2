@@ -803,6 +803,10 @@ if (EDIT && await js(`myFeatures.includes("tracks") && Boolean(EDITOR) && Boolea
     check("a trial track along a stretch is added", /^[0-9a-f-]{36}$/.test(tid), tid);
     // The tracks are a layer among the editor's own, green, to switch off and on; the choice is the front page's too.
     const gpx = `GROUPS.find(g => g.remember === "stiflyt2.tracks")`;
+    // Drawn for the area chosen, or with none chosen (a route opened from the front page) for the open route's area.
+    await js(`loadGpx(true)`);
+    check("the tracks of the open route's area are drawn in the route editor, the trial one among them",
+      await until(`(map.getSource("gpx")._data.features || []).some(f => f.properties.id === ${JSON.stringify(tid)})`, 15), await js(`[areaSelect.value, gpxOf, gpxFor].join(" | ")`));
     check("the route editor has the GPX tracks among its layers, green and switched on",
       await js(`!${gpx}.row.hidden && ${gpx}.box.checked && map.getPaintProperty("gpx-tracks", "line-color") === C.gpx && C.gpx === "#1a9641" && map.getLayoutProperty("gpx-tracks", "visibility") !== "none"`),
       await js(`[${gpx}.row.hidden, ${gpx}.box.checked, C.gpx, map.getLayoutProperty("gpx-tracks", "visibility")].join(" ")`));
