@@ -412,10 +412,13 @@ are clean lines, and making each by hand was the bottleneck.
     before anything is laid. The price is known: a route that leaves the
     path on purpose and comes back, by a way about as long and no further
     off, is laid on the path. It is shown first, and Undo takes it back.
-    Laying every route of an area in one action does not take what lies
-    between (it would have moved 138 km of line on 137 routes, by up to
-    200 m, with nobody looking): the list says how much each route has,
-    and such a route is laid by itself.
+    Laying every route of an area in one action moves no line further
+    than where a mapped line runs beside it (25 m): what lies further off
+    would have been 130 km on 119 routes, counted route by route and
+    moved by up to 200 m, with nobody looking. The list says how much
+    each route has, and such a route is laid by itself. `between_m`
+    counts only what lay further off than 25 m; a few metres between two
+    parts on the same path are simply followed.
 
 ## Built so far, and not yet
 

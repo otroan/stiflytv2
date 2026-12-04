@@ -404,8 +404,13 @@ def test_a_placed_post_remembers_its_arrows_and_a_sign_says_when_a_mended_route_
         return conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 4326) AS p) q",
                             (x, y)).fetchone()
 
-    post = next(p for s in signs.listing(conn, "bre")["sites"] if s["key"].startswith("node:")
-                for p in s["posts"] if any(g["way"] for g in p["signs"]))
+    # bre18 has a post at each end. At the northern one the route leaves eastwards, and a junction moved east goes
+    # along its own stretch, which turns nothing: the southern one is where it is moved past the post.
+    posts = [p for s in signs.listing(conn, "bre")["sites"] if s["key"].startswith("node:")
+             for p in s["posts"] if any(g["way"] for g in p["signs"])]
+    north = dict(conn.execute("SELECT id::text, ST_Y(geom) FROM core.node WHERE id = ANY(%s::uuid[])",
+                              ([p["node"] for p in posts],)).fetchall())
+    post = min(posts, key=lambda p: north[str(p["node"])])
     assert post["assumed"] and all(g["turned"] is None for g in post["signs"]) and signs.turned(conn, "bre") == []
     node = post["node"]
     x, y = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM core.node WHERE id = %s", (node,)).fetchone()

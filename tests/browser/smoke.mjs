@@ -372,8 +372,12 @@ if (await js(`(me.features || []).includes("planner")`)) {
 // Who else is at work now (the feature `presence`): the page says where it is, and shows the others at the foot.
 const others = async (who, shown) => {
   pretend = [who];
-  await js(`document.dispatchEvent(new Event("visibilitychange"))`);
-  const ok = await until(`!document.getElementById("present").hidden && document.getElementById("present").textContent === ${JSON.stringify(shown)}`, 10);
+  let ok = false;
+  // (An answer asked for before this and coming after it puts the page back to nobody: asked again then.)
+  for (let i = 0; i < 4 && !ok; i++) {
+    await js(`document.dispatchEvent(new Event("visibilitychange"))`);
+    ok = await until(`!document.getElementById("present").hidden && document.getElementById("present").textContent === ${JSON.stringify(shown)}`, 4);
+  }
   pretend = null;
   return ok;
 };

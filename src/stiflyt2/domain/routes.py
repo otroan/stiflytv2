@@ -1199,7 +1199,7 @@ def _strays(way: list, line: list) -> float:
     return max((off(p) for p in way), default=0.0)
 
 
-def _beside(conn, coords: list, between: bool = True) -> dict:
+def _beside(conn, coords: list, reach: float = BETWEEN_M) -> dict:
     """A line laid on the mapped paths and roads wherever one runs beside it, and left as it is elsewhere.
 
     The line is looked at every 10 m. Where looks in a row lie within 25 m of a
@@ -1210,8 +1210,10 @@ def _beside(conn, coords: list, between: bool = True) -> dict:
     cut straight): where the mapped way between them is about as long as the
     line is there and keeps within 250 m of it, that way is taken as well.
     Where no mapped line runs beside it or leads on between, or one only
-    crosses it, the line keeps its own shape. Without `between`, only what
-    runs beside a mapped line is taken.
+    crosses it, the line keeps its own shape. `reach` is how far from the
+    line the way between two such parts may lie: no further than 25 m, the
+    line moves nowhere further than where a mapped line runs beside it.
+    `between_m` is how much was taken that lay further off than that.
     """
     walked = [0.0, *itertools.accumulate(math.dist(p, q) for p, q in itertools.pairwise(coords))]
     total = walked[-1]
@@ -1258,7 +1260,7 @@ def _beside(conn, coords: list, between: bool = True) -> dict:
     # Between two parts that follow a mapped line: the mapped way between them, where it is the same path.
     bridges: dict[int, tuple] = {}
     i = 0
-    while between and i < n:
+    while i < n:
         j = i
         while j < n and not ways[j]:
             j += 1
@@ -1267,7 +1269,7 @@ def _beside(conn, coords: list, between: bool = True) -> dict:
             way, length = mapped(tied[i], tied[j]), _Paths.along(own)
             if way and BETWEEN_LEAST * length <= _Paths.along(way[0]) <= BETWEEN_MOST * length + 15:
                 strays = _strays(way[0], own)
-                if strays <= BETWEEN_M:
+                if strays <= reach:
                     bridges[i] = (j, way, strays)
         i = max(j, i + 1)
     out, used, followed, moved, bridged = [coords[0]], set(), 0.0, 0.0, 0.0
@@ -1279,7 +1281,9 @@ def _beside(conn, coords: list, between: bool = True) -> dict:
             skip, way, strays = bridges[i]
             out += way[0]
             used |= way[1]
-            followed, bridged, moved = followed + _Paths.along(way[0]), bridged + _Paths.along(way[0]), max(moved, strays)
+            followed, moved = followed + _Paths.along(way[0]), max(moved, strays)
+            if strays > BESIDE_M:       # further off than what runs beside it: said, since the line moves that far
+                bridged += _Paths.along(way[0])
             continue
         if ways[i]:
             out += ways[i][0]
@@ -1305,7 +1309,7 @@ def _apart(conn, a: list, b: list) -> float:
     return conn.execute("SELECT ST_HausdorffDistance(ST_GeomFromText(%s), ST_GeomFromText(%s))", wkt).fetchone()[0]
 
 
-def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, between: bool = True) -> dict:
+def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, reach: float = BETWEEN_M) -> dict:
     """Lay a stretch on the mapped paths and roads wherever one runs beside it, and between such parts where the
     mapped way between them is the same path (`_beside`); the rest stays as it is.
 
@@ -1313,9 +1317,10 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, between: 
     its ends, this keeps the line where nothing is mapped beside it: for a
     long stretch that is a mapped path in the valley and cairns over the top.
     Returns how much of it has a mapped line beside it and follows one, how
-    much of that lay between parts that ran beside one (`between_m`), its
-    length before and after, and how far it moves at most. A dry run changes
-    nothing. Without `between`, what lies between such parts is left too.
+    much of that lay further off, between parts that ran beside one
+    (`between_m`), its length before and after, and how far it moves at
+    most. A dry run changes nothing. `reach` is how far off the mapped way
+    between two such parts may lie (`_beside`).
     """
     found = conn.execute(f"""
         SELECT ST_AsGeoJSON(r.geom)::json, round({_LEN})::int, r.kind
@@ -1329,10 +1334,10 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, between: 
     # Laid once, the line meets the mapped lines a little differently, and a further look can take
     # a few metres more. It is laid again until nothing more changes, so that doing this twice
     # gives what doing it once gives.
-    first = laid = _beside(conn, old, between)
+    first = laid = _beside(conn, old, reach)
     used, bridged = set(laid["used"]), laid["between_m"]
     for _ in range(BESIDE_PASSES - 1):
-        again = _beside(conn, laid["coords"], between)
+        again = _beside(conn, laid["coords"], reach)
         if _apart(conn, again["coords"], laid["coords"]) < BESIDE_SAME_M:
             break
         laid = again
@@ -1361,13 +1366,14 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, between: 
 
 def compare_with_mapped(conn, route_id: str, author: str, version: int | None = None,
                         dry_run: bool = True, seen: dict | None = None,
-                        leave: frozenset = frozenset(), between: bool = True) -> dict:
+                        leave: frozenset = frozenset(), reach: float = BETWEEN_M) -> dict:
     """The whole route against the mapped paths and roads: how much runs beside one, and what laying it there gives.
 
     A dry run changes nothing and returns the lines as they would be. Otherwise
     every stretch that has a mapped line beside it is laid on it, as one action.
     Comparing many routes, `seen` keeps what is found for a stretch they share.
-    Stretches in `leave` are not changed.
+    Stretches in `leave` are not changed. `reach` is how far off the mapped
+    way between two parts that follow a mapped line may lie (`_beside`).
     """
     if dry_run:     # only looked at: nothing is locked
         route = (_rows(conn, "SELECT code FROM core.route WHERE id = %(id)s AND status = 'active'",
@@ -1380,7 +1386,7 @@ def compare_with_mapped(conn, route_id: str, author: str, version: int | None = 
         SELECT l.edge_id::text, r.kind FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE l.route_id = %s AND r.a_node <> r.b_node ORDER BY l.seq""", (route_id,)).fetchall()
-    was = now = beside = followed = between = 0
+    was = now = beside = followed = bridged = 0
     moves, changed, lines = 0.0, 0, []
     for edge_id, kind in legs:
         if kind in ("water", "glacier", "connector"):
@@ -1389,13 +1395,13 @@ def compare_with_mapped(conn, route_id: str, author: str, version: int | None = 
             one = lay_beside(conn, edge_id, author, dry_run=True)
             was, now, beside = was + one["was_m"], now + one["was_m"], beside + one["beside_m"]
             continue
-        one = seen[edge_id] if seen is not None and edge_id in seen else lay_beside(conn, edge_id, author, dry_run, between)
+        one = seen[edge_id] if seen is not None and edge_id in seen else lay_beside(conn, edge_id, author, dry_run, reach)
         if seen is not None:
             seen[edge_id] = one
         was, now = was + one["was_m"], now + (one["length_m"] if one["changes"] else one["was_m"])
         beside, followed = beside + one["beside_m"], followed + one["followed_m"]
         if one["changes"]:
-            changed, moves, between = changed + 1, max(moves, one["moves_m"]), between + one.get("between_m", 0)
+            changed, moves, bridged = changed + 1, max(moves, one["moves_m"]), bridged + one.get("between_m", 0)
             lines.append(one["geometry"])
     turrutebasen = conn.execute("""
         SELECT round(sum(length_m))::int FROM (
@@ -1408,7 +1414,7 @@ def compare_with_mapped(conn, route_id: str, author: str, version: int | None = 
         _event(conn, author, "route.laid_beside", route_id,
                {"stretches": changed, "from_m": was, "to_m": now, "followed_m": followed})
         _touch(conn, route_id, author)
-    return {"code": route["code"], "beside_m": min(beside, was), "followed_m": followed, "between_m": between,
+    return {"code": route["code"], "beside_m": min(beside, was), "followed_m": followed, "between_m": bridged,
             "was_m": was, "length_m": now, "turrutebasen_m": turrutebasen, "stretches": changed,
             "moves_m": round(moves, 1), "done": not dry_run and changed > 0,
             "geometry": {"type": "GeometryCollection", "geometries": lines}}

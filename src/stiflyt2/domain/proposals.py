@@ -442,9 +442,10 @@ def lay_all_beside(conn, area: str, author: str, *, season: str = seasons.SUMMER
 
     A stretch that a route said to be done runs over is left as it is, also
     where another route shares it: done means a person has found it right.
-    Only what runs beside a mapped line is taken: what lies further off,
-    between two such parts, can move a line by a couple of hundred metres and
-    is laid route by route, where the line it would be is looked at first.
+    No line is moved further than where a mapped line runs beside it (25 m):
+    what lies further off, between two parts that follow a mapped line, can
+    move a line by a couple of hundred metres and is laid route by route,
+    where the line it would be is looked at first.
     """
     mine = worklist.routes_of(conn, area, season=season)
     done = {str(r) for (r,) in conn.execute("SELECT id FROM core.route WHERE status = 'active' AND reviewed")}
@@ -454,7 +455,7 @@ def lay_all_beside(conn, area: str, author: str, *, season: str = seasons.SUMMER
     for route_id in mine:
         if route_id in done:
             continue
-        found = routes.compare_with_mapped(conn, route_id, author, dry_run=False, leave=leave, between=False)
+        found = routes.compare_with_mapped(conn, route_id, author, dry_run=False, leave=leave, reach=routes.BESIDE_M)
         if found["done"]:
             laid, stretches = laid + 1, stretches + found["stretches"]
             was, now = was + found["was_m"], now + found["length_m"]

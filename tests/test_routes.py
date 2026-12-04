@@ -940,7 +940,7 @@ def test_between_two_parts_that_follow_a_mapped_path_a_stretch_takes_the_path_as
 
     with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
         try:
-            routes.make(conn, candidate(conn, "bre22"), AUTHOR)
+            route = routes.make(conn, candidate(conn, "bre22"), AUTHOR)
             edge = str(conn.execute("""SELECT s.subject_id FROM core.source_reference s
                                        JOIN core.edge e ON e.id = s.subject_id AND e.status = 'active'
                                        WHERE s.subject_type = 'edge' AND s.external_id = %s""", (segment,)).fetchone()[0])
@@ -956,17 +956,20 @@ def test_between_two_parts_that_follow_a_mapped_path_a_stretch_takes_the_path_as
             assert seen["changes"] and 0.3 < seen["beside_m"] / seen["was_m"] < 0.5
             assert 0.5 < seen["followed_m"] / seen["was_m"] < 0.72 and 0.12 < seen["between_m"] / seen["was_m"] < 0.3
             assert 55 <= seen["moves_m"] <= 70 and conn.execute(on_it, (*mid, edge)).fetchone()[0] < 0.05      # dry: nothing is changed
-            # A whole area laid in one go takes only what runs beside a path: what lies between is left, to be
-            # looked at route by route.
-            plain = routes.lay_beside(conn, edge, AUTHOR, dry_run=True, between=False)
+            # The route as a whole says the same, which is what its panel shows and its button does.
+            whole = routes.compare_with_mapped(conn, route, AUTHOR)
+            assert whole["between_m"] >= seen["between_m"] and whole["stretches"] >= 1 and whole["moves_m"] >= seen["moves_m"]
+            # A whole area laid in one go moves no line further than where a path runs beside it: what lies
+            # further off is left, to be looked at route by route.
+            plain = routes.lay_beside(conn, edge, AUTHOR, dry_run=True, reach=routes.BESIDE_M)
             assert plain["changes"] and plain["between_m"] == 0 and plain["moves_m"] < 30
             assert plain["followed_m"] < seen["followed_m"] - 0.8 * seen["between_m"]
             with conn.transaction(force_rollback=True):
                 assert proposals.lay_all_beside(conn, "bre", AUTHOR)["routes"] >= 1
                 assert conn.execute(on_it, (*mid, edge)).fetchone()[0] < 0.8
                 assert routes.lay_beside(conn, edge, AUTHOR, dry_run=True)["between_m"] > 0
-            done = routes.lay_beside(conn, edge, AUTHOR)
-            assert done["between_m"] == seen["between_m"] and conn.execute(on_it, (*mid, edge)).fetchone()[0] > 0.97
+            done = routes.compare_with_mapped(conn, route, AUTHOR, dry_run=False)
+            assert done["between_m"] >= seen["between_m"] and conn.execute(on_it, (*mid, edge)).fetchone()[0] > 0.97
             assert conn.execute("SELECT payload->>'between_m' FROM history.event WHERE type = 'edge.laid_beside' AND subject_id = %s "
                                 "ORDER BY seq DESC LIMIT 1", (edge,)).fetchone()[0] == str(seen["between_m"])
             # Beyond where the path ends the line lies as it did, and there is nothing more to do.

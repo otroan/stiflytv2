@@ -158,10 +158,11 @@ again.
 area at once (half a minute for Jotunheimen) and lists those that would
 change, each with its share and its length before and after. A route is laid
 from the list, or all that are not done in one action. All in one action
-take only what runs beside a mapped line: what lies further off, between two
-such parts, is left, and a route that has such parts says how much in the
-list and is laid by itself, where its line is shown first. Stretches that a
-route you have said is done runs over are then left alone.
+move no line further than where a mapped line runs beside it (25 m): what
+lies further off, between two such parts, is left, and a route that has such
+parts says how much in the list and is laid by itself, where its line is
+shown first. Stretches that a route you have said is done runs over are then
+left alone.
 
 ## Proposed repairs
 
