@@ -588,9 +588,11 @@ class OnMapped(Args):
 
 @tool("Lay a route on the mapped paths beside it", changes=True)
 def lay_on_mapped(c: Call, a: OnMapped) -> dict:
-    """Lay a route on the mapped paths and roads wherever one runs beside it (within 25 m); elsewhere its
-    line stays. Dry, it says how much runs beside a mapped line and what the route would become. This moves
-    lines, so every route on those stretches moves too."""
+    """Lay a route on the mapped paths and roads wherever one runs beside it (within 25 m), and between two such
+    parts where the mapped way between them is about as long as the line there and keeps within 250 m of it
+    (`between_m`: a zig-zag drawn with a few corners, a shore cut straight); elsewhere its line stays. Dry, it
+    says how much runs beside a mapped line and what the route would become. This moves lines, so every route
+    on those stretches moves too."""
     rid = _route_id(c.conn, a.route)
     return _lean(routes.compare_with_mapped(c.conn, rid, c.author, routes.detail(c.conn, rid)["version"],
                                             dry_run=a.dry_run))

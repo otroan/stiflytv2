@@ -903,6 +903,81 @@ def test_a_route_is_compared_with_the_mapped_paths_and_laid_on_them_where_they_r
             conn.rollback()
 
 
+def test_between_two_parts_that_follow_a_mapped_path_a_stretch_takes_the_path_as_well(loaded, monkeypatch):
+    """A line drawn with fewer corners than the path it was drawn for lies off it in places: there too it is laid
+    on the path, where the path leads on between two parts that run beside it and is about as long."""
+    import math
+
+    import httpx
+    from conftest import HTTP_CLIENT
+    from test_fkb_wfs import Server
+
+    from stiflyt2.importer.adapters import fkb_wfs
+
+    with psycopg.connect(role_dsn("stiflyt2_import")) as c:
+        # The longest segment of bre22. A mapped path runs along the middle of it, from a fifth to four fifths of
+        # the way: 8 m beside it, then 60 m off it for a third of that, then 8 m beside it again.
+        segment, = c.execute("""SELECT t.id FROM source_index.route r JOIN source_index.route_segment rs ON rs.route_id = r.id
+                                JOIN source_index.trail_segment t ON t.id = rs.segment_id WHERE r.label = 'bre22'
+                                ORDER BY t.length_m DESC LIMIT 1""").fetchone()
+        points = c.execute("""SELECT ST_X(d.geom), ST_Y(d.geom) FROM source_index.trail_segment t,
+                              ST_DumpPoints(ST_Segmentize(ST_LineSubstring(t.geom, 0.2, 0.8), 30)) d
+                              WHERE t.id = %s ORDER BY d.path""", (segment,)).fetchall()
+        box = c.execute("""SELECT floor(ST_XMin(geom) - 500)::int, floor(ST_YMin(geom) - 500)::int,
+                                  ceil(ST_XMax(geom) + 500)::int, ceil(ST_YMax(geom) + 500)::int
+                           FROM source_index.trail_segment WHERE id = %s""", (segment,)).fetchone()
+    n, path = len(points), []
+    for i, (x, y) in enumerate(points):
+        ahead, behind = points[min(i + 1, n - 1)], points[max(i - 1, 0)]
+        along = math.hypot(ahead[0] - behind[0], ahead[1] - behind[1])
+        off = 60 if n // 3 <= i < 2 * n // 3 else 8
+        path.append(f"{x - off * (ahead[1] - behind[1]) / along:.2f} {y + off * (ahead[0] - behind[0]) / along:.2f}")
+    server, real = Server(), HTTP_CLIENT
+    server.features = [(" ".join(path), "sti")]
+    monkeypatch.setattr(fkb_wfs.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(server), **kw))
+    fkb_wfs.run("between", tuple(box))
+    build.build()
+
+    with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+        try:
+            routes.make(conn, candidate(conn, "bre22"), AUTHOR)
+            edge = str(conn.execute("""SELECT s.subject_id FROM core.source_reference s
+                                       JOIN core.edge e ON e.id = s.subject_id AND e.status = 'active'
+                                       WHERE s.subject_type = 'edge' AND s.external_id = %s""", (segment,)).fetchone()[0])
+            # How much of the mapped path the stretch lies on, to a metre: the path laid here, nearest the middle of it.
+            mid = points[n // 2]
+            on_it = """SELECT ST_Length(ST_Intersection(m.geom, ST_Buffer(v.geom, 1))) / ST_Length(m.geom)
+                       FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id,
+                            LATERAL (SELECT p.geom FROM source_index.path p ORDER BY p.geom <-> ST_SetSRID(ST_MakePoint(%s, %s), 25833) LIMIT 1) m
+                       WHERE e.id = %s"""
+            assert conn.execute(on_it, (*mid, edge)).fetchone()[0] < 0.05
+            seen = routes.lay_beside(conn, edge, AUTHOR, dry_run=True)
+            # Three fifths of it has the path to follow: two fifths beside it, and the fifth between, 60 m off.
+            assert seen["changes"] and 0.3 < seen["beside_m"] / seen["was_m"] < 0.5
+            assert 0.5 < seen["followed_m"] / seen["was_m"] < 0.72 and 0.12 < seen["between_m"] / seen["was_m"] < 0.3
+            assert 55 <= seen["moves_m"] <= 70 and conn.execute(on_it, (*mid, edge)).fetchone()[0] < 0.05      # dry: nothing is changed
+            # A whole area laid in one go takes only what runs beside a path: what lies between is left, to be
+            # looked at route by route.
+            plain = routes.lay_beside(conn, edge, AUTHOR, dry_run=True, between=False)
+            assert plain["changes"] and plain["between_m"] == 0 and plain["moves_m"] < 30
+            assert plain["followed_m"] < seen["followed_m"] - 0.8 * seen["between_m"]
+            with conn.transaction(force_rollback=True):
+                assert proposals.lay_all_beside(conn, "bre", AUTHOR)["routes"] >= 1
+                assert conn.execute(on_it, (*mid, edge)).fetchone()[0] < 0.8
+                assert routes.lay_beside(conn, edge, AUTHOR, dry_run=True)["between_m"] > 0
+            done = routes.lay_beside(conn, edge, AUTHOR)
+            assert done["between_m"] == seen["between_m"] and conn.execute(on_it, (*mid, edge)).fetchone()[0] > 0.97
+            assert conn.execute("SELECT payload->>'between_m' FROM history.event WHERE type = 'edge.laid_beside' AND subject_id = %s "
+                                "ORDER BY seq DESC LIMIT 1", (edge,)).fetchone()[0] == str(seen["between_m"])
+            # Beyond where the path ends the line lies as it did, and there is nothing more to do.
+            assert conn.execute("""SELECT ST_Distance(ST_LineInterpolatePoint(t.geom, 0.05), v.geom) + ST_Distance(ST_LineInterpolatePoint(t.geom, 0.95), v.geom)
+                                   FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id, source_index.trail_segment t
+                                   WHERE e.id = %s AND t.id = %s""", (edge, segment)).fetchone()[0] < 0.5
+            assert routes.lay_beside(conn, edge, AUTHOR, dry_run=True)["changes"] is False
+        finally:
+            conn.rollback()
+
+
 def _off_the_end_of_bre14(c) -> tuple:
     """An end of bre14, and a spot 700 m off it that no Turrutebasen segment comes near."""
     return c.execute("""

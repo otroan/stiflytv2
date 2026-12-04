@@ -135,7 +135,20 @@ The line is looked at every 10 m. Where a mapped line runs beside it for
 120 m or more, and is about as long as the line itself there, the route
 takes the mapped line. Where nothing is mapped beside it, or a path only
 crosses it, the line stays as it is. This is for a route that follows a
-mapped path in the valley and cairns over the top. Fixing the line itself,
+mapped path in the valley and cairns over the top.
+
+Between two parts that run beside a mapped line so, the line is often the
+same path drawn with fewer corners: a zig-zag up a slope drawn as three
+straights, a shore cut straight. There the route takes the mapped way
+between the two parts as well, where that way is about as long as the line
+is there (0.6 to 1.5 times) and nowhere lies more than 250 m from it. The
+panel says how much of the route that is, and the line it would be is drawn
+before anything is laid: look at those parts, since a route that leaves the
+path on purpose and comes back to it, by a way about as long, is taken for
+the same. A mapped way that goes round (a path higher up the slope, much
+longer or further off) is not taken, and the line stays as it is there.
+
+Fixing the line itself,
 a click on a stretch offers the same for that stretch alone, beside "Lay all
 of it on the path between its ends", which replaces the whole line with the
 mapped way between its two ends. Laid once, a route stays as it is when laid
@@ -144,8 +157,11 @@ again.
 "Against the mapped paths" in the area section compares every route of the
 area at once (half a minute for Jotunheimen) and lists those that would
 change, each with its share and its length before and after. A route is laid
-from the list, or all that are not done in one action. Stretches that a route
-you have said is done runs over are then left alone.
+from the list, or all that are not done in one action. All in one action
+take only what runs beside a mapped line: what lies further off, between two
+such parts, is left, and a route that has such parts says how much in the
+list and is laid by itself, where its line is shown first. Stretches that a
+route you have said is done runs over are then left alone.
 
 ## Proposed repairs
 

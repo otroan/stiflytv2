@@ -396,6 +396,26 @@ are clean lines, and making each by hand was the bottleneck.
     it changes on top of a person's item still stands in the way of
     discarding that. Operations follows (ADR-004, point 6): there, no item
     is counted for a way in other than the page.
+40. **Between two parts that follow a mapped path, a route takes the path
+    as well** (decided 2026-12-03; `routes._beside`, amending 22). Laid
+    beside the mapped paths, a stretch of 10 km kept its own line for more
+    than half its length: Turrutebasen had drawn a zig-zag up a slope and
+    the way along a valley side with few corners, 25 to 200 m from the path
+    as mapped, so nothing ran "beside" it there, and the route looked as
+    little laid on the path after as before. Laying the whole stretch on
+    the mapped way between its ends (`snap`) was no answer either: the
+    shortest mapped way went by another path, 300 m higher up. So where a
+    part that does not follow a mapped line lies between two that do, the
+    mapped way between the two is taken when it is about as long as the
+    line is there (0.6 to 1.5 times) and keeps within 250 m of it. The
+    result says how much was taken so (`between_m`), and the page says it
+    before anything is laid. The price is known: a route that leaves the
+    path on purpose and comes back, by a way about as long and no further
+    off, is laid on the path. It is shown first, and Undo takes it back.
+    Laying every route of an area in one action does not take what lies
+    between (it would have moved 138 km of line on 137 routes, by up to
+    200 m, with nobody looking): the list says how much each route has,
+    and such a route is laid by itself.
 
 ## Built so far, and not yet
 

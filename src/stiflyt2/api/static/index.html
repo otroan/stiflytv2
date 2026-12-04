@@ -892,7 +892,8 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           onkeydown: k => { if (k.key === "Enter") openOwnedRoute(r.id); } },
         el("span", { class: "code" }, r.code),
         el("span", { class: "grow", style: "white-space:normal" },
-          tx`${Math.round(100 * r.beside_m / r.was_m)} % beside a mapped line. ${km(r.was_m / 1000)} becomes ${km(r.length_m / 1000)}; ${r.stretches === 1 ? tx("one stretch") : tx`${r.stretches} stretches`}, ${Math.round(r.moves_m)} m at most`,
+          tx`${Math.round(100 * r.beside_m / r.was_m)} % beside a mapped line. ${km(r.was_m / 1000)} becomes ${km(r.length_m / 1000)}; ${r.stretches === 1 ? tx("one stretch") : tx`${r.stretches} stretches`}, ${Math.round(r.moves_m)} m at most`
+            + (r.between_m ? tx`. ${km(r.between_m / 1000)} of it lies further off, between parts beside a path, and takes the path there` : ""),
           r.done ? el("span", { class: "tag yours", style: "margin-left:6px" }, tx("done")) : ""),
         EDITOR ? el("button", { class: "btn quiet", onclick: async e => {
           e.stopPropagation(); e.target.disabled = true; e.target.textContent = tx("Doing it…");
@@ -908,7 +909,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           found.routes.length ? tx`${found.routes.length} of ${found.compared} routes would change if laid on them. Where nothing is mapped beside a route, its line stays.`
                               : tx("Every route lies on them wherever they run beside it.")),
         el("div", { class: "actions" },
-          EDITOR && open.length > 1 ? el("button", { class: "btn main", title: tx("One action, which Undo takes back. Stretches of routes you have said are done are left as they are."), onclick: async e => {
+          EDITOR && open.length > 1 ? el("button", { class: "btn main", title: tx("One action, which Undo takes back. Stretches of routes you have said are done are left as they are. Only where a path or road runs beside a route: what lies further off, between such parts, is laid route by route, where the line is shown first."), onclick: async e => {
             e.target.disabled = true; e.target.textContent = tx("Laying them… this takes a while");
             try {
               const did = await send("POST", `areas/${area}/mapped?season=${season}`);
@@ -1870,6 +1871,7 @@ function stretchPopup(f, at) {
       act(tx("Lay it on the path where one runs beside it"), () => attempt(async () => {
         const r = await send("POST", `owned/stretches/${st.edge_id}/beside`, { dry_run: false }, asSeen(st.edge_id));
         return r.changes ? tx`Laid on the mapped path or road for ${km(r.followed_m / 1000)} of it: ${r.length_m} m, from ${r.was_m} m. The rest lies as it did.`
+                           + (r.between_m ? tx` ${km(r.between_m / 1000)} of that lay further off, between parts that ran beside the path, and took the path between them: the line moved ${Math.round(r.moves_m)} m at most.` : "")
                          : tx("No mapped path or road runs beside it for long enough to follow, where it does not lie on one already.");
       })),
       ...(myFeatures.includes("tracks") ? [act(tx("Lay it on a GPX track…"), () => trackChoice(st, at))] : []),
@@ -2433,7 +2435,8 @@ function renderOwnedRoute(route, problem, note) {
       m.stretches ? el("div", { class: "sub", style: "margin-top:4px" },
           tx`Laid on them where they run beside it, it is ${km(m.length_m / 1000)}, against ${km(m.was_m / 1000)} now` +
           (m.turrutebasen_m && m.turrutebasen_m !== m.was_m ? tx` and ${km(m.turrutebasen_m / 1000)} in Turrutebasen` : m.turrutebasen_m ? tx(", which is what Turrutebasen has") : "") +
-          tx`. ${m.stretches === 1 ? tx("One stretch changes") : tx`${m.stretches} stretches change`}, by ${Math.round(m.moves_m)} m at most; where nothing is mapped beside it the line stays.`)
+          tx`. ${m.stretches === 1 ? tx("One stretch changes") : tx`${m.stretches} stretches change`}, by ${Math.round(m.moves_m)} m at most; where nothing is mapped beside it the line stays.` +
+          (m.between_m ? tx` ${km(m.between_m / 1000)} of it lies further off than 25 m, between parts that run beside a path: there it takes the path between them.` : ""))
         : el("div", { class: "sub", style: "margin-top:4px" }, pct ? tx("It lies on them wherever they run beside it.") : tx("Nothing is mapped beside it.")),
       m.stretches ? el("div", { class: "actions" }, show,
         can ? el("button", { class: "btn", title: tx("Changes the line itself, which every route on it shares. Undo takes it back."), onclick: () => attempt(async () => {

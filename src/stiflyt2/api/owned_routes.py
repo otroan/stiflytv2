@@ -263,7 +263,8 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.post("/api/v1/areas/{area}/mapped")
     def lay_all_beside(area: Area, author: Editor, season: Season = seasons.SUMMER) -> dict:
-        """Lay every route of the area that is not done on the mapped paths and roads beside it. One action."""
+        """Lay every route of the area that is not done on the mapped paths and roads beside it. One action.
+        What lies further off, between parts beside a path, is left: that is laid route by route."""
         with write.connection() as conn:
             return proposals.lay_all_beside(conn, area, author, season=season)
 
