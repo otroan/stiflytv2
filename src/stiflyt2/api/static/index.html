@@ -2201,7 +2201,7 @@ function lookAheadFix(to) {
     if (d.node) {
       const lost = (t.drops || []).map(x => tx` The ${x.metres} m stretch between them goes away` + (x.routes ? tx`, also from ${x.routes}` : "") + ".").join("");
       hintBox.textContent = t.outcome === "join" ? tx`Let go: it is joined to ${t.place ? tx`the arrival point of ${t.place}` : tx("the junction here")}, and the two become one.${lost}`
-        : t.outcome === "along" ? tx`Let go: the junction moves ${t.metres} m along this stretch, which is cut back to here.` + (t.carried ? tx(" The routes that run on over it go as they did.") : "")
+        : t.outcome === "along" ? tx`Let go: the junction moves ${t.metres} m along this stretch, which is cut back to here.` + (t.cut_back ? tx(" What else leaves the junction by the same line is cut back with it.") : "") + (t.carried ? tx(" The routes that run on over it go as they did.") : "")
         : t.outcome === "snap" ? tx("Let go: the junction lands on the mapped path or road here.") : tx("Let go: the junction moves here. No mapped path or road lies under it.");
     } else {
       hold([{ type: "Feature", properties: {}, geometry: t.geometry }, point(to, t.followed ? "snap" : "held")]);
@@ -2308,7 +2308,7 @@ map.on("mouseup", e => {
     const r = await send("POST", `owned/nodes/${d.node}/move`, where);
     if (r.outcome === "join") return would.place ? tx`Joined to the arrival point of ${would.place}.` : tx("The two junctions are now one.");
     const said = r.outcome === "along"
-      ? tx`Moved ${Math.round(r.moved_m)} m along its own stretch, which is cut back to there` + (r.carried ? tx(". The routes that ran on over it go as they did.") : ".")
+      ? tx`Moved ${Math.round(r.moved_m)} m along its own stretch, which is cut back to there` + (r.cut_back ? tx(", as is what else left the junction by the same line") : "") + (r.carried ? tx(". The routes that ran on over it go as they did.") : ".")
       : tx`Moved ${Math.round(r.moved_m)} m` + (r.outcome === "snap" ? tx(", onto the mapped path or road.") : ".");
     return meetingOffer(d.node, said);
   }).finally(settled);

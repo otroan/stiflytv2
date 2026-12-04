@@ -1673,23 +1673,33 @@ def _own_stretch_at(conn, node_id: str, at, reach: float) -> dict | None:
 def _move_along(conn, node_id: str, author: str, own: dict, dry_run: bool) -> dict:
     """A junction moved along one of its own stretches: the stretch is cut back to the new spot.
 
-    Where one other stretch there carries the same routes on (they run over both, through the junction), it is
-    carried on along what was cut off, so that those routes go as they did. The ends of the rest move to the new
-    spot, as when a junction is moved anywhere else: their lines are for the person to lay anew.
+    Another stretch there that leaves the junction by the same line (two stretches laid on a path step over to a
+    junction that lies beside it, both by the same few metres) is cut back to the spot with it: the routes do
+    not go out to where the junction lay and back. Of the rest, where one carries the same routes on (they run
+    over both, through the junction), it is carried on along what was cut off, so that those routes go as they
+    did. The ends of the others move to the new spot, as when a junction is moved anywhere else: their lines are
+    for the person to lay anew.
     """
     others = _rows(conn, """
         SELECT e.id::text AS edge, r.kind, e.season, r.a_node::text AS a, r.b_node::text AS b,
                EXISTS (SELECT 1 FROM core.route_leg x JOIN core.route_leg y ON y.route_id = x.route_id
                        JOIN core.route t ON t.id = x.route_id AND t.status = 'active'
-                       WHERE x.edge_id = e.id AND y.edge_id = %(s)s) AS shares
-        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+                       WHERE x.edge_id = e.id AND y.edge_id = %(s)s) AS shares,
+               CASE WHEN r.a_node <> r.b_node AND r.kind <> 'connector' AND ST_Length(o.g) - %(along)s >= %(least)s
+                    THEN ST_HausdorffDistance(ST_LineSubstring(o.g, 0, %(along)s / ST_Length(o.g)), c.piece) <= %(near)s
+                    ELSE false END AS beside, %(along)s / ST_Length(o.g) AS f
+        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+             LATERAL (SELECT CASE WHEN r.a_node = %(n)s THEN r.geom ELSE ST_Reverse(r.geom) END AS g) o,
+             (SELECT ST_LineSubstring(CASE WHEN v.a_node = %(n)s THEN v.geom ELSE ST_Reverse(v.geom) END, 0, %(f)s) AS piece
+              FROM core.edge w JOIN core.edge_revision v ON v.id = w.current_revision_id WHERE w.id = %(s)s) c
         WHERE e.status = 'active' AND %(n)s IN (r.a_node, r.b_node) AND e.id <> %(s)s ORDER BY e.id""",
-        {"n": node_id, "s": own["edge"]})
-    carrying = [o["edge"] for o in others if o["shares"] and o["a"] != o["b"] and o["kind"] == own["kind"]
-                and o["season"] == own["season"]]
+        {"n": node_id, "s": own["edge"], "f": own["f"], "along": own["along_m"], "least": SPLIT_END_M, "near": ALONG_M})
+    beside = [o["edge"] for o in others if o["beside"]]
+    carrying = [o["edge"] for o in others if o["shares"] and not o["beside"] and o["a"] != o["b"]
+                and o["kind"] == own["kind"] and o["season"] == own["season"]]
     carried = carrying[0] if len(carrying) == 1 else None
     if dry_run:
-        return {"outcome": "along", "metres": round(own["along_m"]), "carried": bool(carried)}
+        return {"outcome": "along", "metres": round(own["along_m"]), "carried": bool(carried), "cut_back": len(beside)}
     spot, rest, piece = conn.execute("""
         SELECT ST_LineInterpolatePoint(s.g, %(f)s),
                ST_AsText(CASE WHEN %(from_a)s THEN ST_LineSubstring(s.g, %(f)s, 1)
@@ -1700,7 +1710,13 @@ def _move_along(conn, node_id: str, author: str, own: dict, dry_run: bool) -> di
         WHERE e.id = %(s)s""", {"n": node_id, "s": own["edge"], "f": own["f"], "from_a": own["from_a"]}).fetchone()
     _revise(conn, own["edge"], author, origin="edited", wkt=rest)
     for other in others:
-        if other["edge"] == carried:        # on along what was cut off the other
+        if other["beside"]:                 # it left the junction by the same line: cut back to the spot as well
+            wkt = conn.execute("""
+                SELECT ST_AsText(CASE WHEN r.a_node = %(n)s THEN ST_SetPoint(ST_LineSubstring(r.geom, %(f)s, 1), 0, %(to)s::geometry)
+                                      ELSE ST_SetPoint(ST_LineSubstring(r.geom, 0, 1 - %(f)s), -1, %(to)s::geometry) END)
+                FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %(e)s""",
+                {"n": node_id, "f": other["f"], "to": spot, "e": other["edge"]}).fetchone()[0]
+        elif other["edge"] == carried:      # on along what was cut off the other
             wkt = conn.execute("""
                 SELECT ST_AsText(ST_RemoveRepeatedPoints(
                            CASE WHEN r.b_node = %(n)s THEN ST_MakeLine(r.geom, %(piece)s::geometry)
@@ -1718,9 +1734,9 @@ def _move_along(conn, node_id: str, author: str, own: dict, dry_run: bool) -> di
     conn.execute("UPDATE core.node SET geom = %s, version = version + 1 WHERE id = %s", (spot, node_id))
     _event(conn, author, "node.moved", node_id,
            {"metres": round(own["along_m"], 1), "stretches": len(others) + 1, "along": own["edge"],
-            "carried": carried}, subject="node")
+            "carried": carried, "cut_back": beside}, subject="node")
     return {"moved_m": round(own["along_m"], 1), "stretches": len(others) + 1, "snapped": False,
-            "outcome": "along", "carried": bool(carried)}
+            "outcome": "along", "carried": bool(carried), "cut_back": len(beside)}
 
 
 def move_node(conn, node_id: str, author: str, lon: float, lat: float,

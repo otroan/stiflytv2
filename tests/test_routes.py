@@ -704,7 +704,7 @@ def test_a_junction_moved_along_one_of_its_stretches_cuts_it_back_and_the_routes
     (longer, long_m, _), (other, other_m, _) = stretches_at(node)
     before = routes.detail(conn, route)
     spot = along(node, longer, 100)
-    assert routes.move_node(conn, node, AUTHOR, *spot, dry_run=True) == {"outcome": "along", "metres": 100, "carried": True}
+    assert routes.move_node(conn, node, AUTHOR, *spot, dry_run=True) == {"outcome": "along", "metres": 100, "carried": True, "cut_back": 0}
     moved = routes.move_node(conn, node, AUTHOR, *spot)
     assert (moved["outcome"], moved["moved_m"], moved["stretches"], moved["carried"]) == ("along", 100.0, 2, True)
     now = {e: (m, ends) for e, m, ends in stretches_at(node)}
@@ -733,7 +733,7 @@ def test_a_junction_moved_along_one_of_its_stretches_cuts_it_back_and_the_routes
     node, mine, theirs = meets
     was = {e: m for e, m, _ in stretches_at(node)}
     spot = along(node, mine, 50)
-    assert routes.move_node(conn, node, AUTHOR, *spot, dry_run=True) == {"outcome": "along", "metres": 50, "carried": False}
+    assert routes.move_node(conn, node, AUTHOR, *spot, dry_run=True) == {"outcome": "along", "metres": 50, "carried": False, "cut_back": 0}
     moved = routes.move_node(conn, node, AUTHOR, *spot)
     assert (moved["outcome"], moved["carried"]) == ("along", False)
     now = {e: (m, ends) for e, m, ends in stretches_at(node)}
@@ -980,6 +980,33 @@ def test_between_two_parts_that_follow_a_mapped_path_a_stretch_takes_the_path_as
                        WHERE s.subject_type = 'edge' AND s.external_id = %s""", (segment,)).fetchall()]
                 assert len(parts) == 2 and sorted(part["between_m"] > 0.9 * seen["between_m"] for part in parts) == [False, True]
                 assert min(part["between_m"] for part in parts) == 0
+            # A junction that lies beside the path: each stretch laid on the path steps over to it, by the same few
+            # metres. Moved onto the path, along that step, both are cut back to there: the route does not go out
+            # to where the junction lay and back.
+            with conn.transaction(force_rollback=True):
+                lay = conn.execute("""SELECT ST_X(ll), ST_Y(ll), ST_AsText(g) FROM (SELECT ST_LineInterpolatePoint(t.geom, 0.3) AS g,
+                                             ST_Transform(ST_LineInterpolatePoint(t.geom, 0.3), 4326) AS ll
+                                      FROM source_index.trail_segment t WHERE t.id = %s) q""", (segment,)).fetchone()
+                node = routes.split(conn, edge, AUTHOR, lay[0], lay[1])
+                routes.compare_with_mapped(conn, route, AUTHOR, dry_run=False)
+                meeting = """SELECT ST_Distance(v.geom, ST_GeomFromText(%s, 25833)), ST_Length(v.geom)
+                             FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id
+                             WHERE e.status = 'active' AND %s IN (v.a_node, v.b_node) ORDER BY e.id"""
+                before = conn.execute(meeting, (lay[2], node)).fetchall()
+                assert len(before) == 2 and all(off < 0.01 for off, _ in before)
+                foot = conn.execute("""SELECT ST_X(f), ST_Y(f) FROM (SELECT ST_Transform(ST_ClosestPoint(m.geom, n.geom), 4326) AS f
+                                       FROM core.node n, LATERAL (SELECT p.geom FROM source_index.path p ORDER BY p.geom <-> n.geom LIMIT 1) m
+                                       WHERE n.id = %s) q""", (node,)).fetchone()
+                would = routes.move_node(conn, node, AUTHOR, *foot, dry_run=True)
+                assert would["outcome"] == "along" and 6 <= would["metres"] <= 10 and would["cut_back"] == 1 and not would["carried"]
+                moved = routes.move_node(conn, node, AUTHOR, *foot)
+                assert moved["outcome"] == "along" and moved["cut_back"] == 1 and not moved["carried"]
+                after = conn.execute(meeting, (lay[2], node)).fetchall()
+                assert len(after) == 2 and all(off > 6 for off, _ in after)
+                assert 12 <= sum(m for _, m in before) - sum(m for _, m in after) <= 20
+                assert conn.execute("""SELECT ST_Distance(n.geom, (SELECT p.geom FROM source_index.path p ORDER BY p.geom <-> n.geom LIMIT 1))
+                                       FROM core.node n WHERE n.id = %s""", (node,)).fetchone()[0] < 0.1
+                assert routes.detail(conn, route)["doubles"] == [] and routes.detail(conn, route)["gaps"] == []
             done = routes.compare_with_mapped(conn, route, AUTHOR, dry_run=False)
             assert done["between_m"] >= seen["between_m"] and conn.execute(on_it, (*mid, edge)).fetchone()[0] > 0.97
             assert conn.execute("SELECT payload->>'between_m' FROM history.event WHERE type = 'edge.laid_beside' AND subject_id = %s "

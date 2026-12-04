@@ -1466,6 +1466,8 @@ const NB = {
 "Let go: it is joined to {0}, and the two become one.{1}": "Slipp: det slås sammen med {0}, og de to blir ett.{1}",
 "Let go: the junction moves {0} m along this stretch, which is cut back to here.": "Slipp: krysset flyttes {0} m langs denne strekningen, som kuttes tilbake hit.",
 "The routes that run on over it go as they did.": "Rutene som går videre over den, går som før.",
+"What else leaves the junction by the same line is cut back with it.": "Det andre som går ut fra krysset langs samme linje, kuttes tilbake sammen med den.",
+", as is what else left the junction by the same line": ", og det samme er det andre som gikk ut fra krysset langs samme linje",
 "Let go: the junction lands on the mapped path or road here.": "Slipp: krysset havner på den kartlagte stien eller veien her.",
 "Let go: the junction moves here. No mapped path or road lies under it.": "Slipp: krysset flyttes hit. Ingen kartlagt sti eller vei ligger under.",
 "Let go: the line follows the mapped path or road here": "Slipp: linja følger den kartlagte stien eller veien her",
