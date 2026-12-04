@@ -1209,6 +1209,11 @@ def _beside(conn, coords: list, reach: float = BETWEEN_M) -> dict:
     drawn for the same path with fewer corners (a zig-zag up a slope, a shore
     cut straight): where the mapped way between them is about as long as the
     line is there and keeps within 250 m of it, that way is taken as well.
+    So also from a part that follows a mapped line to the stretch's end,
+    where the junction there lies by a mapped line itself: a route does not
+    stop following the path a little before its junction on it. A stretch
+    that follows a mapped line nowhere is left as it is (that is `snap`'s,
+    asked for by itself).
     Where no mapped line runs beside it or leads on between, or one only
     crosses it, the line keeps its own shape. `reach` is how far from the
     line the way between two such parts may lie: no further than 25 m, the
@@ -1257,14 +1262,15 @@ def _beside(conn, coords: list, reach: float = BETWEEN_M) -> dict:
         if 0 < j - i < BESIDE_RUN and not (i == 0 and j == n):
             ways[i:j] = [None] * (j - i)
         i = max(j, i + 1)
-    # Between two parts that follow a mapped line: the mapped way between them, where it is the same path.
+    # Between two parts that follow a mapped line, or one such part and an end that lies by a mapped line: the
+    # mapped way between them, where it is the same path.
     bridges: dict[int, tuple] = {}
     i = 0
     while i < n:
         j = i
         while j < n and not ways[j]:
             j += 1
-        if 0 < i < j < n and tied[i] and tied[j]:
+        if i < j and (i > 0 or j < n) and tied[i] and tied[j]:
             own = [spots[i], *coords[looks[i][1]:looks[j][1]], spots[j]]
             way, length = mapped(tied[i], tied[j]), _Paths.along(own)
             if way and BETWEEN_LEAST * length <= _Paths.along(way[0]) <= BETWEEN_MOST * length + 15:

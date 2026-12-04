@@ -968,6 +968,18 @@ def test_between_two_parts_that_follow_a_mapped_path_a_stretch_takes_the_path_as
                 assert proposals.lay_all_beside(conn, "bre", AUTHOR)["routes"] >= 1
                 assert conn.execute(on_it, (*mid, edge)).fetchone()[0] < 0.8
                 assert routes.lay_beside(conn, edge, AUTHOR, dry_run=True)["between_m"] > 0
+            # Divided a little before it leaves the path: the stretch that goes on from there begins off the path,
+            # at a junction that lies by it. From the junction on it takes the path as well; the other part has
+            # nothing between to take.
+            with conn.transaction(force_rollback=True):
+                routes.split(conn, edge, AUTHOR, *conn.execute(
+                    """SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_LineInterpolatePoint(t.geom, 0.39), 4326) AS p
+                       FROM source_index.trail_segment t WHERE t.id = %s) q""", (segment,)).fetchone())
+                parts = [routes.lay_beside(conn, str(part), AUTHOR, dry_run=True) for (part,) in conn.execute(
+                    """SELECT s.subject_id FROM core.source_reference s JOIN core.edge e ON e.id = s.subject_id AND e.status = 'active'
+                       WHERE s.subject_type = 'edge' AND s.external_id = %s""", (segment,)).fetchall()]
+                assert len(parts) == 2 and sorted(part["between_m"] > 0.9 * seen["between_m"] for part in parts) == [False, True]
+                assert min(part["between_m"] for part in parts) == 0
             done = routes.compare_with_mapped(conn, route, AUTHOR, dry_run=False)
             assert done["between_m"] >= seen["between_m"] and conn.execute(on_it, (*mid, edge)).fetchone()[0] > 0.97
             assert conn.execute("SELECT payload->>'between_m' FROM history.event WHERE type = 'edge.laid_beside' AND subject_id = %s "

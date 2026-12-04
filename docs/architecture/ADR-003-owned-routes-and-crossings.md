@@ -414,11 +414,18 @@ are clean lines, and making each by hand was the bottleneck.
     off, is laid on the path. It is shown first, and Undo takes it back.
     Laying every route of an area in one action moves no line further
     than where a mapped line runs beside it (25 m): what lies further off
-    would have been 130 km on 119 routes, counted route by route and
+    would have been 160 km on 131 routes, counted route by route and
     moved by up to 200 m, with nobody looking. The list says how much
     each route has, and such a route is laid by itself. `between_m`
     counts only what lay further off than 25 m; a few metres between two
-    parts on the same path are simply followed.
+    parts on the same path are simply followed. The same holds from a
+    part that follows a mapped line to the stretch's end, where the
+    junction there lies by a mapped line (within 25 m): the first route
+    laid so still left the path 200 m before two of its junctions on it.
+    A stretch that follows a mapped line nowhere is not taken, however
+    its ends lie: a route that crosses open ground between two bends of
+    a road is not thereby laid on the road. That stays `snap`, asked
+    for stretch by stretch.
 
 ## Built so far, and not yet
 

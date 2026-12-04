@@ -141,7 +141,11 @@ Between two parts that run beside a mapped line so, the line is often the
 same path drawn with fewer corners: a zig-zag up a slope drawn as three
 straights, a shore cut straight. There the route takes the mapped way
 between the two parts as well, where that way is about as long as the line
-is there (0.6 to 1.5 times) and nowhere lies more than 250 m from it. The
+is there (0.6 to 1.5 times) and nowhere lies more than 250 m from it. So
+also from a part that runs beside a mapped line to the end of the stretch,
+where the junction there lies by a mapped line itself. A stretch that runs
+beside a mapped line nowhere is left as it is: "Lay all of it on the path
+between its ends" is for that, stretch by stretch. The
 panel says how much of the route that is, and the line it would be is drawn
 before anything is laid: look at those parts, since a route that leaves the
 path on purpose and comes back to it, by a way about as long, is taken for
