@@ -137,7 +137,7 @@ are clean lines, and making each by hand was the bottleneck.
    a place collapse to such a loop; they are no longer made into stretches,
    and one that exists does not make a route "branched". A route also stays
    the owner of its candidate after stretches are taken out of it, as long
-   as it holds most of the candidate's segments.
+   as it holds most of the candidate's length (amendment 41).
 
 9. **Done is something a person says** (`route.reviewed`, migration `d0006`).
    Until now any change by a person set it, which left no way to tell a
@@ -426,6 +426,18 @@ are clean lines, and making each by hand was the bottleneck.
     its ends lie: a route that crosses open ground between two bends of
     a road is not thereby laid on the road. That stays `snap`, asked
     for stretch by stretch.
+
+41. **A route owns its candidate by length, not by the number of its
+    segments** (decided 2026-12-07; `routes.owner_of`, amending 8). A
+    route's end was moved from 135 m up another route's line to the hut
+    the route was meant to reach. Its candidate had two segments, 3,085 m
+    and those 135 m, so the route now held one of two: not "most", and
+    the list showed the candidate again as a second route of the same
+    code, "taken out" of the first, with Kartverket asked to take the
+    number off, though the route still ran over 96 % of it. What
+    Kartverket is asked was right all along (it goes segment by segment);
+    only who owns the candidate was judged wrongly. A route now owns its
+    candidate while it holds more than half of the candidate's length.
 
 ## Built so far, and not yet
 

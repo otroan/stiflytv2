@@ -436,10 +436,12 @@ def owner_of(conn, candidate_id: str) -> str | None:
     """The active owned route made from this candidate, if there is one.
 
     It is the route that was made from the candidate's Turrutebasen code and
-    holds most of its segments: a route stays the owner when a person takes
-    stretches out of it. Judged that way, not by the candidate's id, it still
-    holds after the index has been rebuilt with other groupings. A longer
-    route that merely runs over the same stretches does not count.
+    holds most of its length: a route stays the owner when a person takes
+    stretches out of it. Length, not the number of segments: a candidate of
+    two segments, 3,085 m and 135 m, stays its route's when the 135 m are
+    taken out. Judged that way, not by the candidate's id, it still holds
+    after the index has been rebuilt with other groupings. A longer route
+    that merely runs over the same stretches does not count.
     """
     try:
         season = _candidate(conn, candidate_id)["season"]
@@ -447,20 +449,23 @@ def owner_of(conn, candidate_id: str) -> str | None:
         return None
     t = seasons.CANDIDATES[season]
     row = conn.execute(
-        f"""SELECT l.route_id
-            FROM source_index.{t.route_segment} rs
-            JOIN core.source_reference sr ON sr.subject_type = 'edge' AND sr.source_key = 'turrutebasen'
-                                         AND sr.external_id = rs.segment_id AND {_adopted(t.layer)}
-            JOIN core.route_leg l ON l.edge_id = sr.subject_id
-            JOIN core.route r ON r.id = l.route_id AND r.status = 'active' AND r.season = %(season)s
-            WHERE rs.route_id = %(c)s AND EXISTS (
-                SELECT 1 FROM core.source_reference made
-                WHERE made.subject_type = 'route' AND made.subject_id = r.id
-                  AND made.external_id = (SELECT code FROM source_index.{t.route} WHERE id = %(c)s))
-            GROUP BY l.route_id
-            HAVING count(DISTINCT rs.segment_id) * 2 > (SELECT count(*) FROM source_index.{t.route_segment}
-                                                        WHERE route_id = %(c)s)
-            ORDER BY count(DISTINCT rs.segment_id) DESC
+        f"""SELECT held.route_id
+            FROM (SELECT DISTINCT l.route_id, rs.segment_id, s.length_m
+                  FROM source_index.{t.route_segment} rs
+                  JOIN source_index.{t.segment} s ON s.id = rs.segment_id
+                  JOIN core.source_reference sr ON sr.subject_type = 'edge' AND sr.source_key = 'turrutebasen'
+                                               AND sr.external_id = rs.segment_id AND {_adopted(t.layer)}
+                  JOIN core.route_leg l ON l.edge_id = sr.subject_id
+                  JOIN core.route r ON r.id = l.route_id AND r.status = 'active' AND r.season = %(season)s
+                  WHERE rs.route_id = %(c)s AND EXISTS (
+                      SELECT 1 FROM core.source_reference made
+                      WHERE made.subject_type = 'route' AND made.subject_id = r.id
+                        AND made.external_id = (SELECT code FROM source_index.{t.route} WHERE id = %(c)s))) held
+            GROUP BY held.route_id
+            HAVING sum(held.length_m) * 2 > (SELECT sum(s.length_m) FROM source_index.{t.route_segment} rs
+                                             JOIN source_index.{t.segment} s ON s.id = rs.segment_id
+                                             WHERE rs.route_id = %(c)s)
+            ORDER BY sum(held.length_m) DESC, held.route_id
             LIMIT 1""", {"c": candidate_id, "season": season}).fetchone()
     return str(row[0]) if row else None
 

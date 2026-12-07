@@ -219,6 +219,36 @@ def test_a_stray_bit_taken_out_of_its_route_is_not_offered_as_a_route_again(conn
             if c["was"].get("rutenummer") == "bre17"] == ["remove from route"]
 
 
+def test_a_route_keeps_its_candidate_when_a_short_bit_of_it_is_taken_out(conn):
+    """ska21: segments of 3,085 m and 135 m, the 135 m taken out. Here bre21: 53 m, 67 m and 4,863 m, the two
+    short ones taken out. Its route holds one segment of three but nearly all the length: it is still the
+    candidate's route, and the list shows the code once."""
+    from stiflyt2.domain import worklist
+
+    made_from = candidate(conn, "bre21")
+    segments = [s for (s,) in conn.execute("""
+        SELECT rs.segment_id FROM source_index.route_segment rs
+        JOIN source_index.trail_segment t ON t.id = rs.segment_id
+        WHERE rs.route_id = %s ORDER BY t.length_m, rs.segment_id""", (made_from,))]
+    assert len(segments) == 3
+    short = sorted(segments[:2])
+    route = routes.make(conn, made_from, AUTHOR)
+    legs = [e for (e,) in conn.execute("""
+        SELECT l.edge_id::text FROM core.route_leg l
+        JOIN core.source_reference sr ON sr.subject_type = 'edge' AND sr.subject_id = l.edge_id
+                                     AND sr.source_key = 'turrutebasen' AND sr.external_id = ANY(%s)
+        WHERE l.route_id = %s""", (short, route))]
+    assert legs
+    for edge in legs:
+        routes.remove_leg(conn, route, routes.detail(conn, route)["version"], edge, AUTHOR)
+
+    assert routes.owner_of(conn, made_from) == str(route)
+    assert [r["kind"] for r in worklist.worklist(conn, "bre")["all"] if r["code"] == "bre21"] == ["yours"]
+    # Kartverket is still asked to take the number off the bits taken out, and only those.
+    assert sorted(c["lokalid"] for c in corrections.corrections(conn, "bre")
+                  if c["change"] == "remove from route" and c["was"].get("rutenummer") == "bre21") == short
+
+
 def test_kartverket_is_asked_to_take_a_maintainer_off_where_a_person_says_nobody_maintains_it(conn):
     route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     theirs = sorted({m for (ms,) in conn.execute("""
