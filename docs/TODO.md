@@ -645,6 +645,45 @@ lies off the route; Kartverket is asked to take it off"). Only bits the
 route runs over nowhere would keep a row of their own. Split candidates
 (jot91/1, jot91/2) are not touched by this: their labels differ.
 
+### Routes that look like trip suggestions: ska77 and ska79 (decision held, 2026-12-08)
+
+Four routes run down Aurlandsdalen from Østerbø. They share 5.3 km below
+Østerbø; then there are two middle parts (A, 4.5 km; B, 3.3 km) and two
+lower ends (Vassbygdi, 6.0 km; Stondalen, 6.1 km), and the four routes are
+every combination of them:
+
+|                | Middle part A | Middle part B |
+|----------------|---------------|---------------|
+| To Vassbygdi   | ska15         | ska77         |
+| To Stondalen   | ska79         | ska17         |
+
+ska15 ("Aurlandsdalen – Historisk vandrerute") and ska17 have a page on
+UT.no; ska77 and ska79 have none, carry their number alone nowhere (every
+stretch of theirs is ska15's or ska17's too), and came into Turrutebasen on
+the same day as the rest of the valley (2026-09-18). They read more like trip
+suggestions than routes. Inspections and work parties are not doubled by
+them (a report counts for every route over the stretches it covered), but
+the valley is four rows in the lists.
+
+Two ways out, held for now:
+
+- **Variants by letter**: ska77 becomes ska15b (Vassbygdi – Østerbø by
+  middle part B) and ska79 becomes ska17b (Stondalen – Østerbø by middle
+  part A): same ends, another way in the middle. Turrutebasen already
+  names alternatives so (ron16b and ron19b, both ours; syl5a and syl5b),
+  the main route keeping its number. A route's code can be changed (the
+  earlier one is kept); what Kartverket is then asked (the number on those
+  segments changed) is to be looked at before it is done.
+- **Withdrawn**: the two are taken out as routes, nothing of the line is
+  lost, Kartverket is asked to take ska77 and ska79 off, and the two
+  combinations are left to trip suggestions (UT.no, the trip planner).
+
+The numbers of the area are uneven in general (ska1–36 without 6 and 29,
+then 55, 57, 66, 77, 79, 81, 82, 83, added in batches in 2023, 2024 and
+2026), which is the open question above of who hands out the numbers. ska81
+looked like a doubled number and is a route of its own (Sletterust –
+Slettningsbu, on jot60's line).
+
 ## Operations (drift)
 
 The part that is about what happens to routes, as opposed to what the routes
