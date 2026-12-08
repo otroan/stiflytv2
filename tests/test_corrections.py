@@ -171,6 +171,27 @@ def test_a_withdrawn_route_that_others_run_over_has_its_number_taken_off_the_seg
     assert about("bre62") == []
 
 
+def test_a_route_withdrawn_saying_why_has_its_number_taken_off_wherever_it_is(conn):
+    """fem56–fem66: boat legs on Femund with numbers of their own, which nothing else of yours covers. Withdrawn
+    saying why, Kartverket is asked to take the numbers off; withdrawn without, the route is left to others."""
+    from stiflyt2.domain import worklist
+
+    def about():
+        return [c for c in corrections.corrections(conn, "bre")
+                if c["change"] == "remove from route" and c["was"].get("rutenummer") == "bre14"]
+
+    routes.retire(conn, routes.make(conn, candidate(conn, "bre14"), AUTHOR), AUTHOR)
+    assert about() == []
+    routes.retire(conn, routes.make(conn, candidate(conn, "bre14"), AUTHOR), AUTHOR, "  part of another route  ")
+    told = about()
+    assert told and all(c["text"].endswith("bre14 is withdrawn: part of another route") for c in told)
+    row, = [r for r in worklist.worklist(conn, "bre")["all"] if r["code"] == "bre14" and r["kind"] == "candidate"]
+    assert row["problems"] == ["You withdrew it (part of another route), and Kartverket is asked to take the number off"]
+    # Withdrawn once more without a word, the latest withdrawal says: left to others again.
+    routes.retire(conn, routes.make(conn, candidate(conn, "bre14"), AUTHOR), AUTHOR)
+    assert about() == []
+
+
 def test_a_withdrawn_route_of_a_few_metres_has_its_number_taken_off_whatever_runs_there(conn, monkeypatch):
     """jot95: 50 m at Gjendesheim with a number of its own. Withdrawn, it was a number on a stray bit of line."""
     from stiflyt2.domain import worklist

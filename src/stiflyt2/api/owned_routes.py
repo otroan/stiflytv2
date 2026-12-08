@@ -805,8 +805,9 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.detail(conn, route_id)
 
     @app.delete(f"{V1}/{{route_id}}", status_code=204)
-    def retire(route_id: str, author: Editor) -> Response:
-        """Withdraw the route. Its candidates go back to being candidates."""
+    def retire(route_id: str, author: Editor, why: Annotated[str | None, Query(max_length=400)] = None) -> Response:
+        """Withdraw the route. Its candidates go back to being candidates. Said why, Kartverket is asked to take
+        its number off wherever it is."""
         with write.connection() as conn:
-            routes.retire(conn, route_id, author)
+            routes.retire(conn, route_id, author, why)
         return Response(status_code=204)

@@ -601,7 +601,8 @@ def lay_on_mapped(c: Call, a: OnMapped) -> dict:
 class State(Args):
     route: RouteRef
     state: Literal["done", "not done", "discontinued", "in use", "not published", "published", "withdrawn"]
-    why: str | None = Field(None, max_length=400, description="For discontinued and not published: the reason")
+    why: str | None = Field(None, max_length=400, description="For discontinued and not published: the reason. For "
+                            "withdrawn, if given: Kartverket is then asked to take the number off wherever it is")
     since: date | None = Field(None, description="For discontinued: since when (today if left out)")
     the_person_said_so: bool = Field(False, description="True only when the person has said this in the conversation")
 
@@ -618,7 +619,7 @@ def set_state(c: Call, a: State) -> dict:
     now = routes.detail(c.conn, rid)
     version, code = now["version"], now["code"]
     if a.state == "withdrawn":
-        routes.retire(c.conn, rid, c.author)
+        routes.retire(c.conn, rid, c.author, a.why)
         return {"route": code, "withdrawn": True}
     if a.state in ("done", "not done"):
         routes.review(c.conn, rid, version, c.author, done=a.state == "done")

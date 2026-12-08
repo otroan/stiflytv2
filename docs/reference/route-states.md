@@ -54,4 +54,8 @@ only stretch). In the list its Turrutebasen candidate then stands as
 "Withdrawn", with what follows from it: Kartverket is asked to take the
 number off where other routes of yours run over nearly all of it, or where
 all of it is under 100 m (a number on a stray bit of line); otherwise it is
-left as a candidate.
+left as a candidate. Withdrawn saying why (`DELETE
+/api/v1/owned/routes/{id}?why=…`, or the assistant's `set_state` with `why`),
+its number is asked off wherever it is, with what was said: boat legs on
+Femund under numbers of their own, which are part of the walking routes.
+Withdrawn again without a word, the latest withdrawal says.

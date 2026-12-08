@@ -108,6 +108,7 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         WHERE r.area_prefix = %(a)s ORDER BY length(r.code), r.label""", {"a": area})
     clean, left = 0, 0
     withdrawn = routes.withdrawn_by_a_person(conn)
+    said_why = routes.withdrawn_why(conn)
     taken_out = routes.taken_out_by_a_person(conn)
     rows = []       # every route of the area, yours or not, for the one list a person works from
     for c in candidates:
@@ -154,7 +155,9 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                     FROM source_index.{tables.route_segment} rs
                     JOIN source_index.{tables.segment} t ON t.id = rs.segment_id
                     WHERE rs.route_id = %s""", (season, c["id"])).fetchone()[0] or 0
-                row["problems"] = [tx("You withdrew it: other routes of yours run there, and Kartverket is asked "
+                row["problems"] = [tx("You withdrew it ({0}), and Kartverket is asked to take the number off",
+                                      said_why[c["label"]]) if c["label"] in said_why
+                                   else tx("You withdrew it: other routes of yours run there, and Kartverket is asked "
                                       "to take the number off") if covered >= corrections.COVERED
                                    else tx("You withdrew it: a number on a stray bit of line, which Kartverket is asked "
                                            "to take off") if c["length_km"] * 1000 < corrections.STRAY_M

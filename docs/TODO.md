@@ -684,6 +684,29 @@ then 55, 57, 66, 77, 79, 81, 82, 83, added in batches in 2023, 2024 and
 looked like a doubled number and is a route of its own (Sletterust –
 Slettningsbu, on jot60's line).
 
+### Femundsmarka: four combinations of other routes (decision held, 2026-12-09)
+
+fem43/1 (Langen – Moen at Feragen, 17.7 km), fem51 (Langen – Marenvollen,
+23.7 km), fem53 (Ljøsnåvollen – Marenvollen, 25.9 km) and fem54 (Langen –
+Jonasvollen, 28.5 km) are in Turrutebasen as routes of their own, each in two
+pieces, and are not on DNT's route map of Femundsmarka. Each is two or three
+of the numbered routes one after the other (27 and 28; 27 and 29; 26 or 28
+and 29; 31 or 32 and the way to Jonasvollen). Like ska77 and ska79 they read
+as trip suggestions. Left as candidates until it is decided whether they are
+withdrawn (Kartverket then asked to take the numbers off) or kept.
+
+### Paths in Sweden (asked 2026-12-09)
+
+Routes from Femundsmarka end at the border (fem9, fem17, fem18, fem23,
+fem24a, fem24b, fem50): Turrutebasen is Norway's. Their ends are places
+named after where they lead (Skedbrostugan, Grövelsjön, Bolagen) and the
+signs there can give no distance on into Sweden. OpenStreetMap is likely the
+best source of paths on the Swedish side (Lantmäteriet's open data is worth a
+look too). OSM is loaded for the areas already, and the trip planner walks
+its paths as a produced work. Using it to work out a distance on a sign is
+the planner's kind of use; laying our own lines onto it is the open ODbL
+question above ("OpenStreetMap beyond the trip planner").
+
 ### Rondane: three numbers that were copies, withdrawn (2026-12-08)
 
 ron79, ron80 and ron81 were each the line of another route under a second

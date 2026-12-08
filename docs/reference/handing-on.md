@@ -40,7 +40,8 @@ staked, and the ski trails keep no `gradering`:
   where other routes of yours run over (95 % of) what it ran over: a misspelt
   number such as jot03 beside jot3, or one route under two numbers. A route
   withdrawn that nothing else of yours covers is a route left to others, and
-  asks for nothing;
+  asks for nothing, unless you said why when you withdrew it: then its
+  number comes off wherever it is;
 - a `rutenavn`, for a route you have said is done.
 
 Nothing is stored: when Kartverket has made a change and it has been

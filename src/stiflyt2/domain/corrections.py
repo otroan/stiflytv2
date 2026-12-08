@@ -31,8 +31,10 @@ def _why(said: str | None) -> str | None:
     """Why a number comes off, which the question to the database words, in the language asked."""
     since = said and re.fullmatch(r"discontinued since (\S+): (.*)", said, flags=re.DOTALL)
     hidden = said and re.fullmatch(r"not published: (.*)", said, flags=re.DOTALL)
+    gone = said and re.fullmatch(r"withdrawn: (.*)", said, flags=re.DOTALL)
     return (tx("discontinued since {0}: {1}", *since.groups()) if since
-            else tx("not published: {0}", hidden.group(1)) if hidden else said)
+            else tx("not published: {0}", hidden.group(1)) if hidden
+            else tx("withdrawn: {0}", gone.group(1)) if gone else said)
 
 
 def _loop(metres, place) -> str:
@@ -272,7 +274,9 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     withdrawn: dict[str, list] = {}
     for w in _rows(conn, f"""
             WITH gone AS (
-                SELECT DISTINCT c.id, c.code, NULL::text AS why FROM history.event e
+                -- A route a person withdrew: said why, its number comes off wherever it is. Withdrawn more than
+                -- once, the latest withdrawal says.
+               (SELECT DISTINCT ON (c.id) c.id, c.code, 'withdrawn: ' || (e.payload->>'why') AS why FROM history.event e
                 JOIN core.route r ON r.id = e.subject_id AND r.status = 'retired' AND r.season = %(season)s
                 JOIN core.source_reference sr ON sr.subject_type = 'route' AND sr.subject_id = r.id
                      AND sr.source_key = 'turrutebasen'
@@ -283,6 +287,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                                   JOIN core.route y ON y.id = x.subject_id AND y.status = 'active'
                                   WHERE x.subject_type = 'route' AND x.source_key = 'turrutebasen'
                                     AND x.detail->>'label' = c.label)
+                ORDER BY c.id, e.seq DESC)
               UNION
                 SELECT DISTINCT c.id, c.code,
                        'discontinued since ' || to_char(r.discontinued_since, 'FMDD.FMMM.YYYY') || ': ' || r.discontinued_why

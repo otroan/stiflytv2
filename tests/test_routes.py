@@ -756,7 +756,10 @@ def test_two_stretches_that_leave_a_junction_together_are_cut_back_to_where_they
                max(e.id::text) FILTER (WHERE NOT EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = e.id AND l.route_id = %(a)s))
         FROM core.node n JOIN core.edge_revision r ON n.id IN (r.a_node, r.b_node)
         JOIN core.edge e ON e.current_revision_id = r.id AND e.status = 'active'
-        WHERE n.status = 'active' GROUP BY n.id HAVING count(*) = 3 LIMIT 1""", {"a": bre18, "b": bre20}).fetchone()
+        WHERE n.status = 'active' AND n.place_id IS NULL GROUP BY n.id HAVING count(*) = 3
+          AND count(*) FILTER (WHERE EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = e.id AND l.route_id = %(a)s)) = 2
+          AND count(*) FILTER (WHERE EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = e.id AND l.route_id = %(b)s)) = 2
+        ORDER BY n.id LIMIT 1""", {"a": bre18, "b": bre20}).fetchone()
     assert found and all(found), "bre18 and bre20 part at a junction of three stretches"
     node, mine, both, theirs = found
 

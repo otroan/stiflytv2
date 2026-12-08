@@ -588,6 +588,15 @@ def withdrawn_by_a_person(conn) -> set[str]:
         WHERE e.type = 'route.retired' AND e.author <> %s""", (AUTOMATIC,))}
 
 
+def withdrawn_why(conn) -> dict[str, str]:
+    """Labels of candidates whose route a person withdrew saying why, and what they said (the latest)."""
+    return {label: why for label, why in conn.execute("""
+        SELECT DISTINCT ON (sr.detail->>'label') sr.detail->>'label', e.payload->>'why' FROM history.event e
+        JOIN core.source_reference sr ON sr.subject_type = 'route' AND sr.subject_id = e.subject_id
+        WHERE e.type = 'route.retired' AND e.author <> %s
+        ORDER BY sr.detail->>'label', e.seq DESC""", (AUTOMATIC,)) if why}
+
+
 def taken_out_by_a_person(conn) -> dict[str, str]:
     """Labels of candidates that a route of yours was made from and still says so: label -> that route's code.
 
@@ -3202,12 +3211,18 @@ def set_leg(conn, route_id: str, version: int, edge_id: str, author: str,
         _touch(conn, route_id, author)
 
 
-def retire(conn, route_id: str, author: str) -> None:
-    """Withdraw the route. Its edges and nodes stay, for other routes; its candidates are free again."""
+def retire(conn, route_id: str, author: str, why: str | None = None) -> None:
+    """Withdraw the route. Its edges and nodes stay, for other routes; its candidates are free again.
+
+    Said why (fem56–fem66: boat legs that are part of the walking routes, not routes of their own), Kartverket is
+    asked to take its number off wherever it is, as for a route discontinued; without, only where other routes of
+    yours run over what it ran over (`corrections`).
+    """
     _route(conn, route_id)
+    why = (why or "").strip() or None
     conn.execute("""UPDATE core.route SET status = 'retired', version = version + 1,
                     updated_at = now() WHERE id = %s""", (route_id,))
-    _event(conn, author, "route.retired", route_id, {})
+    _event(conn, author, "route.retired", route_id, {"why": why} if why else {})
 
 
 _LEN = "ST_Length(ST_Transform(r.geom, 4326)::geography)"
