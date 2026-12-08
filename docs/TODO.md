@@ -619,6 +619,32 @@ to-do list where two places share a name, and joining two junctions that
 lie a few metres apart from the panel (today: drag one onto the other in
 "Fix the line itself").
 
+### A route's number shown twice in the list (left as it is, 2026-12-07)
+
+Since 2026-12-07 a route owns its Turrutebasen candidate while it holds more
+than half of the candidate's length (ADR-003 amendment 41; before, more than
+half of its segments). A candidate that a route of ours was made from, and
+that the route no longer owns, is listed as a row of its own, greyed, "Taken
+out of …, which was made from it … Kartverket is asked to take the number
+off": the same code twice in the list. That was asked about after a route's
+end was moved off 135 m of its 3,220 m candidate; owning by length fixed that
+case and two more (96 to 97 % and 71 % of the length held), and made three
+others show twice where the route holds most of the segments but 38 to 46 %
+of the length.
+
+As it stands (2026-12-07): rows of that kind where the route still runs over
+part of its candidate, holding 2 to 46 % of it (seven routes in har, bre and
+jot), and rows for bits the route runs over nowhere (two). What Kartverket
+is asked is right in every case: it is worked out segment by segment, not
+from these rows.
+
+Proposed and left for later: show no second row while a route of that code
+still runs over any part of its candidate, and say on the route's own row
+how much line with its number lies away from it ("9.8 km with this number
+lies off the route; Kartverket is asked to take it off"). Only bits the
+route runs over nowhere would keep a row of their own. Split candidates
+(jot91/1, jot91/2) are not touched by this: their labels differ.
+
 ## Operations (drift)
 
 The part that is about what happens to routes, as opposed to what the routes
