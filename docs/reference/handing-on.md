@@ -34,7 +34,8 @@ staked, and the ski trails keep no `gradering`:
   once for all the routes that run along it. A stretch that no route uses
   can be taken away (`DELETE /api/v1/owned/stretches/{id}`), one that came
   from Turrutebasen too: its numbers are asked off as for any segment a
-  route has left, and laid again, the segment becomes a stretch anew;
+  route has left. Finding a way does not offer that segment again; added
+  to a route by its segment, it becomes a stretch anew;
 - a `rutenummer` to take off every segment of a route you have withdrawn,
   where other routes of yours run over (95 % of) what it ran over: a misspelt
   number such as jot03 beside jot3, or one route under two numbers. A route

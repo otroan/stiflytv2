@@ -2923,8 +2923,9 @@ def take_away(conn, edge_id: str, author: str) -> None:
 
     A stretch a route runs along is taken out of the route first. One that came
     from Turrutebasen has its numbers asked off by Kartverket, as any segment a
-    route has left; laid again, its segment becomes a stretch anew. The stretch
-    is kept in the history, and can be undone.
+    route has left. Finding a way does not offer its segment again; added to a
+    route by its segment, it becomes a stretch anew. The stretch is kept in the
+    history, and can be undone.
     """
     found = conn.execute("""
         SELECT e.status, round(ST_Length(r.geom))::int, r.kind,
