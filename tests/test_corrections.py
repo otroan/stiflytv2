@@ -193,6 +193,34 @@ def test_a_withdrawn_route_of_a_few_metres_has_its_number_taken_off_whatever_run
     assert row["problems"] == ["You withdrew it: a number on a stray bit of line, which Kartverket is asked to take off"]
 
 
+def test_a_withdrawn_candidate_that_is_not_one_line_is_not_offered_again(conn):
+    """ron80: the line of ron46 under a second number, with three ends. Made yours to be withdrawn, it is no
+    longer in the list as a route to make yours. Every candidate in the fixtures is one line: the index is
+    told for a while that bre14 has three ends."""
+    from stiflyt2.domain import worklist
+
+    label = "bre14"
+    shaped = """UPDATE source_index.route_shape s SET shape = %s, pieces = %s, ends = %s
+                FROM source_index.route r WHERE r.id = s.route_id AND r.label = %s"""
+    with psycopg.connect(role_dsn("stiflyt2_import")) as index:
+        was = index.execute("""SELECT s.shape, s.pieces, s.ends FROM source_index.route_shape s
+                               JOIN source_index.route r ON r.id = s.route_id WHERE r.label = %s""", (label,)).fetchone()
+        index.execute(shaped, ("branched", 1, 3, label))
+        index.commit()
+        try:
+            before = worklist.worklist(conn, "bre")
+            assert [i for i in before["items"] if i["about"] == "candidate" and i["label"] == label]
+            routes.retire(conn, routes.make(conn, candidate(conn, label), AUTHOR), AUTHOR)
+            after = worklist.worklist(conn, "bre")
+            assert not [i for i in after["items"] if i["about"] == "candidate" and i["label"] == label]
+            assert after["withdrawn_candidates"] == before["withdrawn_candidates"] + 1
+            row, = [r for r in after["all"] if r["code"] == label and r["kind"] == "candidate"]
+            assert row["withdrawn"] and row["problems"][0].startswith("You withdrew it")
+        finally:
+            index.execute(shaped, (*was, label))
+            index.commit()
+
+
 def test_a_stray_bit_taken_out_of_its_route_is_not_offered_as_a_route_again(conn):
     """jot50/1: six metres with the number of jot50 on them, away from the route."""
     from stiflyt2.domain import worklist

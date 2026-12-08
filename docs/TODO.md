@@ -684,6 +684,18 @@ then 55, 57, 66, 77, 79, 81, 82, 83, added in batches in 2023, 2024 and
 looked like a doubled number and is a route of its own (Sletterust –
 Slettningsbu, on jot60's line).
 
+### Rondane: three numbers that were copies, withdrawn (2026-12-08)
+
+ron79, ron80 and ron81 were each the line of another route under a second
+number: ron79 of ron44 (11 segments, all of them), ron80 of ron46 (22 of
+its 23, all but a 12 m stub into Breisjøseter), ron81 of ron38 (11). None
+had a name, a grading or a maintainer of its own, and the three numbers
+follow each other. All three were in the first snapshot (2026-11-14), and
+ron80 lies on segments last edited 2025-01-29, so they are at least that
+old. Withdrawn at the route responsible's word; ron80 was made ours first
+so that its withdrawal counts. Kartverket is asked to take the numbers off
+44 segments (11 + 22 + 11), in the area's corrections.
+
 ## Operations (drift)
 
 The part that is about what happens to routes, as opposed to what the routes

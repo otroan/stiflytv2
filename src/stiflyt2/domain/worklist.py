@@ -137,7 +137,9 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                         out, tx("{0} and {1}", ", ".join(over[:-1]), over[-1])) if over
                 else tx("Taken out of {0}, which was made from it. Kartverket is asked to take the number off", out)]
             continue
-        if c["shape"] in ("line", None):
+        # A withdrawn candidate is withdrawn whatever its shape: one of three ends, made yours to be withdrawn, is
+        # no longer something to make yours (ron80, the line of ron46 under a second number).
+        if c["shape"] in ("line", None) or c["label"] in withdrawn:
             if c["label"] in withdrawn:
                 left += 1  # a person withdrew its route: making in bulk leaves it alone
                 row["withdrawn"] = True
