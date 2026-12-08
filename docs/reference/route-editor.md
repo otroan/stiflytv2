@@ -156,9 +156,9 @@ is on.
   the junction by the same line (two stretches laid on a path both step
   over to a junction that lies beside it: moved onto the path, neither goes
   out to where it lay and back). Where one other stretch there carries the
-  same routes on, it is carried on along what was cut off, so that those
-  routes go as they did (the ends of the rest move along, as anywhere
-  else). After a move the editor offers to lay the stretches that
+  same routes on, from the stretch moved along or from one cut back with
+  it, it is carried on along what was cut off, so that those routes go as
+  they did (the ends of the rest move along, as anywhere else). After a move the editor offers to lay the stretches that
   meet there on the mapped path between their ends, all at once, saying
   what each would become and which routes that moves
   (`POST /api/v1/owned/nodes/{id}/snap`). And where the change turned an

@@ -131,6 +131,15 @@ then, against its length now and in Turrutebasen, how many stretches change
 and by how much at most. "Show it on the map" draws the line it would be;
 "Lay it on them" does it, as one action that Undo takes back.
 
+Laid, two stretches may leave a junction by the same line: the junction lay
+a little off where the paths part, and they now run together on one path
+into it, crossing each other without a junction (ron83 and ron32 for 51 m).
+Laying moves such a junction along to where they part, as dragging it there
+would (see the route editor), and says how many it moved. An arrival point of
+a place, a junction where a route ends, and one where more than two
+stretches leave together or run together further than 500 m stay where
+they are, for the person to look at.
+
 The line is looked at every 10 m. Where a mapped line runs beside it for
 120 m or more, and is about as long as the line itself there, the route
 takes the mapped line. Where nothing is mapped beside it, or a path only
