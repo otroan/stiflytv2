@@ -2,7 +2,9 @@
 
 The groundwork of the feature `planner` (`ops/planner.py`). Made from
 OpenStreetMap's extract of Norway, the one fetched weekly from Geofabrik
-(`importer/adapters/osm.py`), and rebuilt when a new one has come:
+(`importer/adapters/osm.py`), and from a strip of Sweden and Finland along the
+border (`ops/neighbours.py`), so that a way over the border can be walked to
+where it leads; rebuilt when a new extract of Norway has come:
 
 1. Every way one may walk on is read: paths, tracks, footways, steps and
    roads of every kind but motorways and motor roads, and ferries. What
@@ -77,14 +79,26 @@ def kind_of(get) -> tuple[str, bool, bool, bool] | None:
     return highway, private, tunnel, foot in SHUNNED
 
 
-def _ways(pbf: Path):
-    """Every way one may walk on: what it is, and its nodes, one after another (`refs`, from `starts`)."""
+def _files(pbf: Path | list[Path]) -> list[Path]:
+    """The extracts a network is built from: Norway's first, then the strips over the border."""
+    return [pbf] if isinstance(pbf, Path) else list(pbf)
+
+
+def _ways(pbf: Path | list[Path]):
+    """Every way one may walk on: what it is, and its nodes, one after another (`refs`, from `starts`).
+
+    A way in more than one of the extracts (along the border) is taken once."""
     import osmium
 
     meta: list[tuple] = []
     refs, starts = array("q"), array("q", [0])
-    ways = osmium.FileProcessor(str(pbf), osmium.osm.WAY).with_filter(osmium.filter.KeyFilter("highway", "route"))
+    seen: set[int] = set()
+    ways = (w for one in _files(pbf)
+            for w in osmium.FileProcessor(str(one), osmium.osm.WAY).with_filter(osmium.filter.KeyFilter("highway", "route")))
     for w in ways:
+        if w.id in seen:
+            continue
+        seen.add(w.id)
         tags = w.tags
         what = kind_of(tags.get)
         if what is None or len(w.nodes) < 2:
@@ -96,14 +110,19 @@ def _ways(pbf: Path):
     return meta, np.frombuffer(refs, dtype=np.int64), np.frombuffer(starts, dtype=np.int64)
 
 
-def _nodes(pbf: Path, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _nodes(pbf: Path | list[Path], ids: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Where each of the nodes is (longitude, latitude), in the order of `ids`, NaN for one not found; and which
-    of them are fords."""
+    of them are fords. A node in more than one extract is where the first of them has it."""
     import osmium
 
     got, lon, lat, fords = array("q"), array("d"), array("d"), array("q")
-    nodes = osmium.FileProcessor(str(pbf), osmium.osm.NODE).with_filter(osmium.filter.IdFilter(int(i) for i in ids))
+    placed: set[int] = set()
+    nodes = (n for one in _files(pbf)
+             for n in osmium.FileProcessor(str(one), osmium.osm.NODE).with_filter(osmium.filter.IdFilter(int(i) for i in ids)))
     for n in nodes:
+        if n.id in placed:
+            continue
+        placed.add(n.id)
         at = n.location
         if at.valid():
             got.append(n.id)
@@ -286,20 +305,22 @@ AREAS = Path(__file__).with_name("osmconf-areas.ini")
 HUT = "tourism IN ('alpine_hut', 'wilderness_hut')"
 
 
-def _areas(pbf: Path, work: Path):
-    """The glaciers and huts in the extract: (osm id, name, natural, tourism, operator, GeoJSON in longitude
-    and latitude, as GeoJSON is).
+def _areas(pbf: Path | list[Path], work: Path):
+    """The glaciers and huts in the extracts: (osm id, name, natural, tourism, operator, GeoJSON in longitude
+    and latitude, as GeoJSON is), each once.
 
     Read with GDAL, which puts areas together from their ways and relations.
     """
     import json
     import os
 
-    for layer, where in (("points", HUT), ("multipolygons", f"\"natural\" = 'glacier' OR {HUT}")):
+    seen: set[str] = set()
+    for one, (layer, where) in ((one, lw) for one in _files(pbf)
+                                for lw in (("points", HUT), ("multipolygons", f"\"natural\" = 'glacier' OR {HUT}"))):
         dest = work / f"{layer}.geojsons"
         dest.unlink(missing_ok=True)
         p = subprocess.run(
-            ["ogr2ogr", "-f", "GeoJSONSeq", str(dest), str(pbf), layer, "-where", where,
+            ["ogr2ogr", "-f", "GeoJSONSeq", str(dest), str(one), layer, "-where", where,
              "-lco", "COORDINATE_PRECISION=7", "--config", "OSM_CONFIG_FILE", str(AREAS),
              "--config", "CPL_TMPDIR", str(work)],
             capture_output=True, text=True, check=False, env={**os.environ, "OSM_MAX_TMPFILE_SIZE": "1024"})
@@ -315,15 +336,19 @@ def _areas(pbf: Path, work: Path):
                     osm_id = f"w{said['osm_way_id']}"
                 else:
                     osm_id = ("n" if layer == "points" else "r") + str(said["osm_id"])
+                if osm_id in seen:
+                    continue
+                seen.add(osm_id)
                 yield (osm_id, said.get("name"), said.get("natural"), said.get("tourism"), said.get("operator"),
                        json.dumps(feature["geometry"]))
         dest.unlink()
 
 
-def build(conn, pbf: Path, md5: str, made_at=None) -> dict:
+def build(conn, pbf: Path | list[Path], md5: str, made_at=None) -> dict:
     """Build the network from the extract, and put it in place of the one in use. Returns the counts.
 
-    `conn` acts as the database's owner, and is committed.
+    `pbf` is Norway's extract, or it and the strips of the neighbours over the border after it. `conn` acts as
+    the database's owner, and is committed.
     """
     began = time.monotonic()
 
@@ -380,16 +405,17 @@ def high_of(z, north):
     return np.clip((np.asarray(z) - tree_line(north) + 300) / 600, 0, 1)
 
 
-def _water(pbf: Path, work: Path) -> Path:
-    """Water, bogs, glaciers (as areas) and rivers (as lines, with their names) from the extract, in a file of
+def _water(pbf: Path | list[Path], work: Path) -> Path:
+    """Water, bogs, glaciers (as areas) and rivers (as lines, with their names) from the extracts, in a file of
     their own, in the network's coordinates."""
     import os
 
     gpkg = work / "water.gpkg"
     env = {**os.environ, "OSM_MAX_TMPFILE_SIZE": "1024"}
-    for layer, where, name in (("multipolygons", "\"natural\" IN ('water', 'wetland', 'glacier')", "areas"),
-                               ("lines", "waterway = 'river'", "rivers")):
-        subprocess.run(["ogr2ogr", "-f", "GPKG", *(["-update"] if gpkg.exists() else []), str(gpkg), str(pbf), layer,
+    for one, (layer, where, name) in ((one, kind) for one in _files(pbf) for kind in (
+            ("multipolygons", "\"natural\" IN ('water', 'wetland', 'glacier')", "areas"),
+            ("lines", "waterway = 'river'", "rivers"))):
+        subprocess.run(["ogr2ogr", "-f", "GPKG", *(["-update", "-append"] if gpkg.exists() else []), str(gpkg), str(one), layer,
                         "-where", where, "-nln", name, "-t_srs", "EPSG:25833", "-nlt", "PROMOTE_TO_MULTI",
                         "--config", "OSM_CONFIG_FILE", str(AREAS), "--config", "CPL_TMPDIR", str(work)],
                        check=True, capture_output=True, env=env)
@@ -559,7 +585,7 @@ FIELD_IN = """
                        ORDER BY r.name IS NULL LIMIT 1) w ON true"""
 
 
-def finish(conn, pbf: Path, md5: str, made_at=None, began: float | None = None) -> dict:
+def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | None = None) -> dict:
     """The rest of a build, once the stretches are in walk.edge_next: marked routes, glaciers, huts."""
     began = began or time.monotonic()
 
@@ -574,7 +600,7 @@ def finish(conn, pbf: Path, md5: str, made_at=None, began: float | None = None) 
 
     conn.execute("""CREATE UNLOGGED TABLE walk.area_load (osm_id text, name text, "natural" text, tourism text,
                                                        operator text, gj text)""")
-    with (tempfile.TemporaryDirectory(dir=pbf.parent) as work, conn.cursor() as cur,
+    with (tempfile.TemporaryDirectory(dir=_files(pbf)[0].parent) as work, conn.cursor() as cur,
           cur.copy('COPY walk.area_load (osm_id, name, "natural", tourism, operator, gj) FROM STDIN') as copy):
         for row in _areas(pbf, Path(work)):
             copy.write_row(row)
@@ -599,7 +625,7 @@ def finish(conn, pbf: Path, md5: str, made_at=None, began: float | None = None) 
         length_m real, up_m real, down_m real, z real, high real, wet boolean, ice boolean, wade boolean,
         x1 float8, y1 float8, x2 float8, y2 float8)""")
     conn.execute("CREATE UNLOGGED TABLE walk.river_load (name text, gj text)")
-    with tempfile.TemporaryDirectory(dir=pbf.parent) as work:
+    with tempfile.TemporaryDirectory(dir=_files(pbf)[0].parent) as work:
         gpkg = _water(pbf, Path(work))
         with conn.cursor() as cur, cur.copy("COPY walk.river_load (name, gj) FROM STDIN") as copy:
             for row in _rivers(gpkg, Path(work)):

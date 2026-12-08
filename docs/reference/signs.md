@@ -48,6 +48,17 @@ area's own, by code or by being added.
   bre8 over the glacier, bre9 round it), unless the two would say the same
   on the wood (from Arentzbu to Hyrnavollen, bre21 and bre62 are both
   15 km: one sign).
+- **Over the border.** A route that ends at the border (Turrutebasen is
+  Norway's) can say where it leads on to past the place at that end, and how
+  far on from there (`PUT /api/v1/owned/routes/{id}/onward` with the place,
+  `to` and `metres`; `DELETE` to take it back): fem9 ends at the border by
+  Reva and leads on to Skedbrostugan. Its signs pointing to that place then
+  say Skedbrostugan and the whole distance, and are the same signs as before
+  (what is decided about them follows). Two routes that end at one border
+  place and lead on to different places (fem24a to Vauldalen, fem24b to
+  Fjällnäs) have a sign each, told apart by a route of each. How far on is
+  worked out over the planner's network, which goes 40 km over the border
+  (see the planner), or said by a person.
 - **On past a hut that is near**, at an end point only: a post at a place
   where a route ends, never a junction on the way, and never the edge of a
   glacier (which is not walked on from, nor pointed on to, either). Where the place a sign

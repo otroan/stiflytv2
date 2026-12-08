@@ -55,15 +55,17 @@ def _folder() -> Path:
     return settings.data_dir / KEY / "geofabrik"
 
 
-def download(client: httpx.Client) -> tuple[Path, str]:
-    """The extract Geofabrik serves now: the one kept, if it is that one, else fetched anew.
+def download(client: httpx.Client, url: str | None = None) -> tuple[Path, str]:
+    """The extract Geofabrik serves now (Norway's, or another's at `url`): the one kept, if it is that one,
+    else fetched anew.
 
     Returns the file and its checksum; the file's time is when Geofabrik made it. A download that does
     not match the checksum it was served with (the file was made anew meanwhile) is fetched once more.
     """
-    name = URL.rsplit("/", 1)[-1]
+    url = url or URL
+    name = url.rsplit("/", 1)[-1]
     try:
-        said = client.get(f"{URL}.md5")
+        said = client.get(f"{url}.md5")
         said.raise_for_status()
         md5 = said.text.split()[0].lower()
         folder = _folder()
@@ -73,7 +75,7 @@ def download(client: httpx.Client) -> tuple[Path, str]:
         folder.mkdir(parents=True, exist_ok=True)
         for _ in range(2):
             part, digest = folder / f"{name}.part", hashlib.md5(usedforsecurity=False)    # Geofabrik's own checksum
-            with client.stream("GET", URL) as r, part.open("wb") as out:
+            with client.stream("GET", url) as r, part.open("wb") as out:
                 r.raise_for_status()
                 made = r.headers.get("last-modified")
                 for chunk in r.iter_bytes(1 << 20):
@@ -81,7 +83,7 @@ def download(client: httpx.Client) -> tuple[Path, str]:
                     digest.update(chunk)
             if digest.hexdigest() == md5:
                 break
-            md5 = client.get(f"{URL}.md5").text.split()[0].lower()      # made anew while it was fetched
+            md5 = client.get(f"{url}.md5").text.split()[0].lower()      # made anew while it was fetched
         else:
             part.unlink(missing_ok=True)
             raise core.NotReached("Geofabrik's extract did not match its checksum twice over")

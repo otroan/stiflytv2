@@ -160,7 +160,15 @@ ferry runs is not known.
 
 It walks on a network of its own, in the schema `walk` (import migration
 `0025`), built from OpenStreetMap's extract of Norway, the one fetched weekly
-for the import (`src/stiflyt2/ops/walknet.py`):
+for the import (`src/stiflyt2/ops/walknet.py`), and from a strip of Sweden
+and Finland 40 km wide along Norway's outline (`ops/neighbours.py`): routes
+of ours end at the border and lead on over it. The strip is cut from
+Geofabrik's extracts of the two (some 1.1 and 0.8 GB), fetched only when
+Norway's extract is new, with what the network reads (ways one may walk,
+ferries, huts, glaciers, water, rivers; not lakes made of several ways), and
+the network is built from Norway's extract and the strips together. They
+join where OpenStreetMap's ways cross the border. `stiflyt2 planner` says
+what it was built from (`norway md5+finland:md5+sweden:md5+strip-1`).
 
     stiflyt2 planner build [--if-new]     # some 11 minutes and 4.5 GB of memory
     stiflyt2 planner                      # what it was built from, and what is in it

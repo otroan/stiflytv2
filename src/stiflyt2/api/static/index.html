@@ -1735,6 +1735,7 @@ const ROUTE_EVENT = {
   "route.retired": () => tx("Route withdrawn"),
   "route.described": p => p.taken_from === "ut.no" ? tx("Description taken from UT.no") : p.to ? (p.from ? tx("Description changed") : tx("Description written")) : tx("Description taken away"),
   "route.on_utno": p => p.to ? tx("Its page on UT.no noted") : tx("Its page on UT.no forgotten"),
+  "route.leads_on": p => p.to ? tx`Leads on to ${p.to.to}, ${p.to.metres} m on` : tx("Leads nowhere on past its ends"),
   "route.discontinued": p => tx`Said to be discontinued since ${p.since}: ${p.why}`,
   "route.unpublished": p => tx`Said not to be published: ${p.why}`,
   "route.published": () => tx("Published after all"),
@@ -2403,6 +2404,9 @@ function renderOwnedRoute(route, problem, note) {
     el("dt", {}, tx("On foot")), el("dd", {}, km(L.on_foot_m / 1000)),
     L.water_m ? el("dt", {}, tx("Over water")) : "", L.water_m ? el("dd", {}, tx`${km(L.water_m / 1000)}, not counted as walking`) : "",
     L.glacier_m ? el("dt", {}, tx("Over glacier")) : "", L.glacier_m ? el("dd", {}, tx`${km(L.glacier_m / 1000)}, included in the walking distance`) : "",
+    // Where it leads on to past an end, over the border: what its signs say, and how much further.
+    route.onward ? el("dt", {}, tx("Leads on")) : "",
+    route.onward ? el("dd", {}, tx`From ${route.onward.place} to ${route.onward.to}, ${km(route.onward.metres / 1000)} more`) : "",
     el("dt", {}, tx("Not marked")), el("dd", {}, L.unmarked_m ? km(L.unmarked_m / 1000) : tx("none")),
     L.legs ? el("dt", {}, tx("Climbs")) : "", L.legs ? climbing : "",
     el("dt", {}, tx("Maintained by")), el("dd", {}, ...whoMaintains(route.maintainers),

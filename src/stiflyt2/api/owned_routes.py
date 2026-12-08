@@ -52,6 +52,13 @@ class Change(BaseModel):
     utno_id: int | None = Field(None, ge=0, le=10**12)      # the number of its page on UT.no; 0: it has none
 
 
+class Onward(BaseModel):
+    version: int
+    place_id: str = Field(max_length=40)        # the place at one of its ends that it leads on past
+    to: str = Field(min_length=1, max_length=120)
+    metres: int = Field(ge=0, le=500_000)       # how far on from that place
+
+
 class Leg(BaseModel):
     version: int
     maintainers: list[Annotated[str, Field(max_length=120)]] | None = Field(None, max_length=10)
@@ -774,6 +781,21 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                           code_provisional=body.code_provisional, maintainers=body.maintainers,
                           everywhere=body.everywhere, grading=body.grading, description=body.description,
                           description_back=body.description_back, utno_id=body.utno_id)
+            return routes.detail(conn, route_id)
+
+    @app.put(f"{V1}/{{route_id}}/onward")
+    def lead_on(route_id: str, body: Onward, author: Editor) -> dict:
+        """Say where the route leads on to past the place at one of its ends (over the border), and how far on:
+        its signs say that, and the whole distance."""
+        with write.connection() as conn:
+            routes.lead_on(conn, route_id, body.version, author, body.place_id, body.to, body.metres)
+            return routes.detail(conn, route_id)
+
+    @app.delete(f"{V1}/{{route_id}}/onward")
+    def lead_nowhere_on(route_id: str, version: int, author: Editor) -> dict:
+        """The route leads nowhere on past its ends: its signs say where it ends."""
+        with write.connection() as conn:
+            routes.lead_on(conn, route_id, version, author, None)
             return routes.detail(conn, route_id)
 
     @app.patch(f"{V1}/{{route_id}}/legs/{{edge_id}}")

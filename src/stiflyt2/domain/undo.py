@@ -62,6 +62,7 @@ _WHAT = {
     "route.renamed": later("{code} renamed"),
     "route.described": later("the description of {code} changed"),
     "route.on_utno": later("the page of {code} on UT.no noted"),
+    "route.leads_on": later("where {code} leads on to changed"),
     "route.maintainers_changed": later("who maintains {code} changed"),
     "route.grading_changed": later("the grading of {code} changed"),
     "route.stretch_maintainers": later("who maintains a stretch of {code} changed"),

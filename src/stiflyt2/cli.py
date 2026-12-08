@@ -1129,8 +1129,10 @@ def planner_build(
 ) -> None:
     """Build the network from OpenStreetMap's extract of Norway, and put it in place of the one in use.
 
-    The extract is the one kept for the import of OpenStreetMap, fetched if there is none. Takes a while
-    (some half hour), and leaves the network in use as it is until the new one is done.
+    The extract is the one kept for the import of OpenStreetMap, fetched if there is none. With it, a strip
+    of Sweden and Finland along the border (`ops/neighbours.py`), from their extracts, fetched when Norway's
+    is new. Takes a while (some half hour, more when the neighbours are fetched), and leaves the network in
+    use as it is until the new one is done.
     """
     import logging
     import os
@@ -1139,27 +1141,52 @@ def planner_build(
     import httpx
 
     from stiflyt2 import overlay
+    from stiflyt2.importer import core as importer
     from stiflyt2.importer.adapters import osm
-    from stiflyt2.ops import walknet
+    from stiflyt2.ops import neighbours, walknet
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    client = httpx.Client(headers={"User-Agent": settings.user_agent}, follow_redirects=True,
+                          timeout=httpx.Timeout(60.0, read=300.0))
     kept = sorted(osm._folder().glob("*-norway-latest.osm.pbf")) if osm._folder().is_dir() else []
     if kept:
         extract, md5 = kept[-1], kept[-1].name.split("-", 1)[0]
     else:
-        with httpx.Client(headers={"User-Agent": settings.user_agent}, follow_redirects=True,
-                          timeout=httpx.Timeout(60.0, read=300.0)) as client:
-            extract, md5 = osm.download(client)
-    with psycopg.connect(dbname=overlay.database()) as conn:
+        extract, md5 = osm.download(client)
+    with client, psycopg.connect(dbname=overlay.database()) as conn:
         conn.execute(f"SET ROLE {overlay.OWNER}")
         conn.execute("SELECT set_config('application_name', %s, false)",
                      (f"stiflyt2 planner build ({os.environ.get('USER', '?')})",))
         before = walknet.built(conn)
-        if if_new and before and before["extract_md5"] == md5:
+        said = before["extract_md5"] if before else None
+        if (if_new and neighbours.norway_of(said) == md5
+                and all(f"+{name}:" in said for name in neighbours.NEIGHBOURS) and said.endswith(neighbours.STRIP)):
             typer.echo(f"The network is built from this extract ({md5[:8]}) already.")
             return
+        # The neighbours over the border: a strip of each, cut once from each extract of theirs.
+        files, strips = [extract], {}
+        try:
+            outline = client.get(neighbours.OUTLINE)
+            outline.raise_for_status()
+            within = neighbours.cells(conn, neighbours.outline_wkt(outline.text))
+        except httpx.HTTPError as e:
+            typer.echo(f"Norway's outline was not fetched ({type(e).__name__}): built without the neighbours", err=True)
+            within = None
+        for name, url in neighbours.NEIGHBOURS.items() if within else ():
+            try:
+                theirs, their_md5 = osm.download(client, url)
+            except importer.NotReached as e:
+                typer.echo(f"{name}: {e}: built without it", err=True)
+                continue
+            cut = theirs.with_name(f"{their_md5}-{neighbours.STRIP}-{name}-strip.osm.pbf")
+            if not cut.is_file():
+                for old in theirs.parent.glob(f"*-{name}-strip.osm.pbf"):
+                    old.unlink()
+                neighbours.strip(theirs, within, cut)
+            files.append(cut)
+            strips[name] = their_md5
         made = datetime.fromtimestamp(extract.stat().st_mtime, UTC)
-        counts = walknet.build(conn, extract, md5, made)
+        counts = walknet.build(conn, files, neighbours.stamp(md5, strips), made)
     typer.echo(json.dumps(counts))
 
 

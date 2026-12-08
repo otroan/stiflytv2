@@ -3211,6 +3211,36 @@ def set_leg(conn, route_id: str, version: int, edge_id: str, author: str,
         _touch(conn, route_id, author)
 
 
+def lead_on(conn, route_id: str, version: int, author: str, place_id: str | None, to: str | None = None,
+            metres: int | None = None) -> None:
+    """Say where the route leads on to past the place at one of its ends, and how far on from there: fem9 ends at
+    the border by Reva and leads on to Skedbrostugan. Its signs then say that and the whole distance. No place
+    given: it leads nowhere on past its ends (as worked out)."""
+    _route(conn, route_id, version)
+    was = conn.execute("SELECT onward_from::text, onward_to, onward_m FROM core.route WHERE id = %s", (route_id,)).fetchone()
+    to = (to or "").strip() or None
+    if place_id:
+        if not to or metres is None or metres < 0:
+            raise Invalid(tx("say where it leads on to, and how far on from the place"))
+        if not conn.execute("""
+                SELECT 1 FROM core.route_leg l JOIN core.edge_revision r ON r.id = (
+                    SELECT current_revision_id FROM core.edge WHERE id = l.edge_id)
+                JOIN core.node n ON n.id IN (r.a_node, r.b_node) AND n.status = 'active'
+                JOIN core.place p ON p.id = n.place_id AND p.status = 'confirmed'
+                WHERE l.route_id = %s AND p.id::text = %s""", (route_id, place_id)).fetchone():
+            raise Invalid(tx("the route does not come to that place"))
+        now = (place_id, to, int(metres))
+    else:
+        now = (None, None, None)
+    if tuple(was) == now:
+        return
+    conn.execute("UPDATE core.route SET onward_from = %s, onward_to = %s, onward_m = %s WHERE id = %s", (*now, route_id))
+    _event(conn, author, "route.leads_on", route_id,
+           {"from": dict(zip(("place", "to", "metres"), was, strict=True)) if was[0] else None,
+            "to": dict(zip(("place", "to", "metres"), now, strict=True)) if now[0] else None})
+    _touch(conn, route_id, author)
+
+
 def retire(conn, route_id: str, author: str, why: str | None = None) -> None:
     """Withdraw the route. Its edges and nodes stay, for other routes; its candidates are free again.
 
@@ -3282,14 +3312,21 @@ def _twigs(conn, route_id: str) -> list[dict]:
 
 
 def detail(conn, route_id: str) -> dict:
-    found = _rows(conn, """SELECT id, code, code_provisional, name, version, reviewed, season,
-                                  maintainers AS maintained_by, grading, special_type,
-                                  discontinued_since, discontinued_why, description, description_back, unpublished_why, utno_id
-                           FROM core.route WHERE id = %(id)s AND status = 'active'""",
+    found = _rows(conn, """SELECT r.id, r.code, r.code_provisional, r.name, r.version, r.reviewed, r.season,
+                                  r.maintainers AS maintained_by, r.grading, r.special_type,
+                                  r.discontinued_since, r.discontinued_why, r.description, r.description_back,
+                                  r.unpublished_why, r.utno_id, r.onward_from::text, p.name AS onward_place,
+                                  r.onward_to, r.onward_m
+                           FROM core.route r LEFT JOIN core.place p ON p.id = r.onward_from
+                           WHERE r.id = %(id)s AND r.status = 'active'""",
                   {"id": route_id})
     if not found:
         raise NotFound(tx("no such route"))
     route = found[0]
+    onward = route.pop("onward_from"), route.pop("onward_place"), route.pop("onward_to"), route.pop("onward_m")
+    # Where it leads on to past one of its ends, over the border: the place at that end, where to, how far on.
+    route["onward"] = ({"place_id": onward[0], "place": onward[1], "to": onward[2], "metres": onward[3]}
+                       if onward[0] else None)
     since, why = route.pop("discontinued_since"), route.pop("discontinued_why")
     route["discontinued"] = {"since": since, "why": why} if since else None
     kept_back = route.pop("unpublished_why")

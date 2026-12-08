@@ -392,6 +392,45 @@ def test_signs_are_worked_out_from_the_routes_and_what_a_person_decides_is_kept(
     assert {"post.moved", "post.put_back", "sign.changed", "site.changed", "order.taken_out"} <= set(told)
 
 
+def test_a_route_that_leads_on_over_the_border_has_signs_that_say_where_to_and_how_far_in_all(conn):
+    """fem9 ends at the border by Reva and leads on to Skedbrostugan. fem24a and fem24b end at one border place
+    and lead on to two places: one sign each, told apart by a route of each."""
+    one = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    for hut in ("place:799507", "place:27269"):
+        places.adopt(conn, hut, AUTHOR)
+    route = routes.detail(conn, one)
+    start, end = route["ends"][0], route["ends"][1]
+
+    def to_the_end():
+        site = next(s for s in signs.listing(conn, "bre")["sites"] if s["name"] == start["place"])
+        return [g for p in site["posts"] for g in p["signs"] if g["to"]["id"] == str(end["place_id"])]
+
+    plain, = to_the_end()
+    assert plain["text"] == end["place"] and plain["beyond"] is None
+    with pytest.raises(Invalid, match="does not come to that place"):
+        routes.lead_on(conn, one, route["version"], AUTHOR, "00000000-0000-0000-0000-000000000000", "Skedbrostugan", 6100)
+    with pytest.raises(Invalid, match="how far on"):
+        routes.lead_on(conn, one, route["version"], AUTHOR, str(end["place_id"]), "", 6100)
+    routes.lead_on(conn, one, route["version"], AUTHOR, str(end["place_id"]), " Skedbrostugan ", 6100)
+    led = routes.detail(conn, one)["onward"]
+    assert led == {"place_id": str(end["place_id"]), "place": end["place"], "to": "Skedbrostugan", "metres": 6100}
+    on, = to_the_end()
+    assert (on["text"], on["beyond"]) == ("Skedbrostugan", end["place"]) and on["metres"] == pytest.approx(plain["metres"] + 6100, abs=1)
+    assert on["key"] == plain["key"]            # the same sign: what is decided about it follows it
+    # Two routes over the same ground to the same place that lead on to two places: a sign each, told apart.
+    def reached(route, name, metres):
+        return {"node": "n", "edge": "e", "to_type": "place", "to_id": "bolagen", "name": name, "route": route,
+                "way": frozenset("e a"), "metres": metres, "via": None}
+    apart = signs._shared({1: reached("fem24a", "Vauldalen", 21_000), 2: reached("fem24b", "Fjällnäs", 21_000)})
+    assert sorted((s["name"], s["routes"], s["apart"]) for s in apart) == [
+        ("Fjällnäs", ["fem24b"], "fem24b"), ("Vauldalen", ["fem24a"], "fem24a")]
+    # Leading nowhere on, the sign says where the route ends again.
+    routes.lead_on(conn, one, routes.detail(conn, one)["version"], AUTHOR, None)
+    assert routes.detail(conn, one)["onward"] is None and [g["text"] for g in to_the_end()] == [end["place"]]
+    assert [e for (e,) in conn.execute("SELECT type FROM history.event WHERE subject_id = %s AND type = 'route.leads_on'",
+                                        (one,))] == ["route.leads_on", "route.leads_on"]
+
+
 def test_a_placed_post_remembers_its_arrows_and_a_sign_says_when_a_mended_route_turns_one(conn):
     """An arrow is worked out from the routes each time: where a route is mended under a post a person has placed,
     the sign whose arrow comes out the other way says that it has turned."""

@@ -183,6 +183,10 @@ class _Network:
         # Sign sites at a spot on a stretch. Each is a place to stand on the way, with a way to either end.
         self.spots = _spots(conn)
         self.spot = {spot["id"]: spot for spot in self.spots}
+        # Where a route leads on to past the place at one of its ends (over the border), and how far on.
+        self.onward = {code: (place, to, metres) for code, place, to, metres in conn.execute(
+            """SELECT code, onward_from::text, onward_to, onward_m FROM core.route
+               WHERE status = 'active' AND season = %s AND onward_from IS NOT NULL""", (seasons.SUMMER,))}
         for spot in self.spots:
             self.node[spot["id"]] = {"id": spot["id"], "x": spot["x"], "y": spot["y"], "place": None, "name": None,
                                      "kind": None}
@@ -213,8 +217,13 @@ class _Network:
             if arrived or not onward:
                 if spot["place"] == home and home is not None:
                     continue                                # the route ends inside the place the post is at
-                found.append({"to_type": "place" if spot["place"] else "node", "to_id": spot["place"] or here,
-                              "name": spot["name"], "kind": spot["kind"], "metres": so_far, "via": via, "way": walked})
+                sign = {"to_type": "place" if spot["place"] else "node", "to_id": spot["place"] or here,
+                        "name": spot["name"], "kind": spot["kind"], "metres": so_far, "via": via, "way": walked}
+                on = self.onward.get(route)
+                if on and spot["place"] and on[0] == spot["place"]:
+                    # The route leads on past this place, over the border: the sign says where to, and how far in all.
+                    sign.update(name=on[1], metres=so_far + on[2], beyond=spot["name"])
+                found.append(sign)
                 continue
             stack.extend(({**w, "from": here}, so_far, via, walked) for w in onward)
         return found
@@ -396,7 +405,7 @@ def _shared(signs: dict) -> list[dict]:
     would say the same."""
     merged: dict[tuple, dict] = {}
     for sign in signs.values():
-        key = (sign["node"], sign["edge"], sign["to_type"], sign["to_id"], sign["way"])
+        key = (sign["node"], sign["edge"], sign["to_type"], sign["to_id"], sign["way"], sign["name"])
         routes = [sign["route"], *sign.get("then", ())]
         if key in merged:
             merged[key]["routes"].extend(routes)
@@ -407,7 +416,7 @@ def _shared(signs: dict) -> list[dict]:
     says: dict[tuple, dict] = {}
     for key, sign in merged.items():
         via = sign["via"]
-        same = (*key[:4], shown_km(via["after_m"] if via else sign["metres"]), via and (via["kind"], via["from"]))
+        same = (*key[:4], sign["name"], shown_km(via["after_m"] if via else sign["metres"]), via and (via["kind"], via["from"]))
         if same in says:
             says[same]["routes"].extend(sign["routes"])
         else:
@@ -815,7 +824,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                         "key": key, "text": own.get("text") or sign["name"], "km": None, "direction": own.get("direction"),
                         "colour": own.get("colour") or COLOURS[0], "routes": [],
                         "generated": {"text": sign["name"], "direction": None, "km": None}, "by_hand": [],
-                        "bearing": None, "metres": None, "added": True, "no_way": True, "onward": None,
+                        "bearing": None, "metres": None, "added": True, "no_way": True, "onward": None, "beyond": None,
                         "way": None, "turned": None,
                         "to_order": False, "why": None, "_up": None,
                         "to": {"type": sign["to_type"], "id": sign["to_id"], "name": sign["name"]},
@@ -853,6 +862,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                     "bearing": None if way is None else round(way), "metres": round(metres),
                     "to": {"type": sign["to_type"], "id": sign["to_id"], "name": sign["name"]},
                     "added": bool(sign.get("added")), "no_way": False, "onward": sign.get("onward"),
+                    "beyond": sign.get("beyond"),
                     "to_order": bool(own.get("to_order")), "why": own.get("why"), "_up": own.get("up_order"),
                     "unnamed": not (own.get("text") or sign["name"]), "taken_out": bool(own.get("taken_out")),
                     "ordered": None, "_alone": alone})
