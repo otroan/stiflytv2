@@ -87,6 +87,14 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     segments = _rows(conn, f"""
         SELECT t.id AS lokalid, t.attrs->>'versjonid' AS versjonid, t.codes,
                bool_or(e.status = 'active') AS live, count(*) FILTER (WHERE e.status = 'active') AS parts,
+               -- A route of yours whose number stays in Turrutebasen runs along it: its line and marks are asked about.
+               bool_or(e.status = 'active' AND EXISTS (
+                   SELECT 1 FROM core.route_leg l JOIN core.route y ON y.id = l.route_id AND y.status = 'active'
+                   WHERE l.edge_id = e.id AND y.discontinued_since IS NULL AND y.unpublished_why IS NULL)) AS kept,
+               -- A person took it away: a bit of Turrutebasen that is no route of yours.
+               bool_or(e.status = 'retired' AND EXISTS (
+                   SELECT 1 FROM history.event ev WHERE ev.subject_type = 'edge' AND ev.subject_id = e.id
+                     AND ev.type = 'edge.taken_away')) AS taken_away,
                array_agg(DISTINCT r.kind) FILTER (WHERE e.status = 'active') AS kinds,
                array_agg(DISTINCT r.marked) FILTER (WHERE e.status = 'active') AS marked,
                array_agg(DISTINCT r.signed) FILTER (WHERE e.status = 'active') AS signed,
@@ -122,13 +130,15 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     for s in segments:
         about = {"lokalid": s["lokalid"], "versjonid": s["versjonid"], "rutenummer": s["codes"],
                  "at": s["at"]}
-        if not s["live"] and s["was_m"] >= 2 * routes.ACCESS_M:
-            continue        # a real stretch no route of yours uses any more: told per route below
+        if not s["live"] and (s["was_m"] >= 2 * routes.ACCESS_M or s["taken_away"]):
+            continue        # a real stretch no route of yours uses any more, or one taken away: told per route below
         if s["loop"] or not s["live"]:
             add("delete", _loop(s["was_m"], s["place"]),
                 geometry=s["was_geometry"], was={"length_m": s["was_m"]}, **about)
             gone.add(s["lokalid"])
             continue
+        if not s["kept"]:
+            continue        # its numbers are asked off, below; where it lies and how it is marked is nobody's to say
         if s["moved"] > OFFSET_M:
             onto = listed(tx(_LAID_ON.get(k, k)) for k in sorted(s["laid_on"] or []))
             add("geometry",

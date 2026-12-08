@@ -221,6 +221,39 @@ def test_a_withdrawn_candidate_that_is_not_one_line_is_not_offered_again(conn):
             index.commit()
 
 
+def test_a_segment_no_route_runs_along_has_only_its_number_asked_off_and_can_be_taken_away(conn):
+    """ron24: the road west from Høvringen, the start of a route that is not to be. Left by its route and taken
+    away, Kartverket is asked to take the number off the segment, not to move its line or mark it otherwise as
+    well. Laid again, the segment becomes a stretch anew."""
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    edge, lokalid = conn.execute("""
+        SELECT l.edge_id::text, sr.external_id FROM core.route_leg l
+        JOIN core.source_reference sr ON sr.subject_type = 'edge' AND sr.subject_id = l.edge_id
+             AND sr.source_key = 'turrutebasen' AND sr.ref_type = 'adopted_from'
+        WHERE l.route_id = %s ORDER BY l.seq DESC LIMIT 1""", (route,)).fetchone()
+    routes.set_stretch(conn, edge, AUTHOR, marked=False)
+
+    def about():
+        return sorted(c["change"] for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid)
+
+    assert about() == ["attributes"]
+    routes.remove_leg(conn, route, routes.detail(conn, route)["version"], edge, AUTHOR)
+    assert about() == ["remove from route"]          # no route of yours runs there: only the number comes off
+    routes.take_away(conn, edge, AUTHOR)
+    assert about() == ["remove from route"]
+    # Given up, a route asks for its number off and for nothing about its line.
+    routes.discontinue(conn, route, routes.detail(conn, route)["version"], AUTHOR, "given up for the reindeer")
+    told = [c for c in corrections.corrections(conn, "bre") if "bre18" in c["rutenummer"]]
+    assert told and {c["change"] for c in told} == {"remove from route"}
+    routes.take_up_again(conn, route, routes.detail(conn, route)["version"], AUTHOR)
+    routes.add_stretch(conn, route, routes.detail(conn, route)["version"], AUTHOR, segment_id=lokalid)
+    again, = conn.execute("""SELECT l.edge_id::text FROM core.route_leg l
+        JOIN core.source_reference sr ON sr.subject_type = 'edge' AND sr.subject_id = l.edge_id
+             AND sr.source_key = 'turrutebasen' AND sr.ref_type = 'adopted_from' AND sr.external_id = %s
+        WHERE l.route_id = %s""", (lokalid, route)).fetchall()
+    assert again[0] != edge and about() == []
+
+
 def test_a_stray_bit_taken_out_of_its_route_is_not_offered_as_a_route_again(conn):
     """jot50/1: six metres with the number of jot50 on them, away from the route."""
     from stiflyt2.domain import worklist

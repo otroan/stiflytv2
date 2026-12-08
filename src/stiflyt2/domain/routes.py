@@ -2918,30 +2918,31 @@ def add_crossing(conn, route_id: str, version: int, from_node: str, to_node: str
 
 
 def take_away(conn, edge_id: str, author: str) -> None:
-    """Take away a stretch that was made here and that no route uses: a crossing made twice, a line drawn and left.
+    """Take away a stretch that no route uses: a crossing made twice, a line drawn and left, or a bit of
+    Turrutebasen that is no route of ours (ron24's road west from Høvringen, a route that is not to be).
 
-    A stretch a route runs along is taken out of the route first. One that
-    came from Turrutebasen is not taken away: what is wrong with it is told
-    to Kartverket. The stretch is kept in the history, and can be undone.
+    A stretch a route runs along is taken out of the route first. One that came
+    from Turrutebasen has its numbers asked off by Kartverket, as any segment a
+    route has left; laid again, its segment becomes a stretch anew. The stretch
+    is kept in the history, and can be undone.
     """
     found = conn.execute("""
         SELECT e.status, round(ST_Length(r.geom))::int, r.kind,
                (SELECT string_agg(t.code, ', ' ORDER BY t.code) FROM core.route_leg l
                 JOIN core.route t ON t.id = l.route_id AND t.status = 'active' WHERE l.edge_id = e.id),
-               EXISTS (SELECT 1 FROM core.source_reference sr WHERE sr.subject_type = 'edge' AND sr.subject_id = e.id
-                       AND sr.source_key = 'turrutebasen')
+               (SELECT sr.external_id FROM core.source_reference sr WHERE sr.subject_type = 'edge'
+                AND sr.subject_id = e.id AND sr.source_key = 'turrutebasen' AND sr.ref_type = 'adopted_from' LIMIT 1)
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id::text = %s FOR UPDATE OF e""", (edge_id,)).fetchone()
     if not found or found[0] != "active":
         raise NotFound(tx("no such stretch"))
-    _, metres, kind, used_by, theirs = found
+    _, metres, kind, used_by, segment = found
     if used_by:
         raise Conflict(tx("{0} run along that stretch: take it out of the route first", used_by) if ", " in used_by else
                        tx("{0} runs along that stretch: take it out of the route first", used_by))
-    if theirs:
-        raise Invalid(tx("that stretch came from Turrutebasen: it is not taken away here"))
     conn.execute("UPDATE core.edge SET status = 'retired', version = version + 1 WHERE id = %s", (edge_id,))
-    _event(conn, author, "edge.taken_away", edge_id, {"kind": kind, "metres": metres}, subject="edge")
+    _event(conn, author, "edge.taken_away", edge_id,
+           {"kind": kind, "metres": metres, **({"segment": segment} if segment else {})}, subject="edge")
 
 
 def remove_leg(conn, route_id: str, version: int, edge_id: str, author: str) -> None:

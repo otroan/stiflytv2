@@ -1617,7 +1617,7 @@ def test_two_routes_that_cross_between_the_same_two_junctions_share_the_crossing
     by_boat = routes.add_crossing(conn, long_one, routes.detail(conn, long_one)["version"], a, b, "water", AUTHOR)
     assert by_boat != first
 
-    # A stretch routes run along is not taken away; one that came from Turrutebasen is not either.
+    # A stretch routes run along is not taken away.
     with pytest.raises(places.Conflict, match="bre14, bre18 run along that stretch"):
         routes.take_away(conn, first, AUTHOR)
     for route in (long_one, short):
@@ -1629,8 +1629,11 @@ def test_two_routes_that_cross_between_the_same_two_junctions_share_the_crossing
     with pytest.raises(places.Conflict, match="bre18 runs along that stretch"):
         routes.take_away(conn, theirs, AUTHOR)
     routes.remove_leg(conn, long_one, routes.detail(conn, long_one)["version"], theirs, AUTHOR)
-    with pytest.raises(places.Invalid, match="came from Turrutebasen"):
-        routes.take_away(conn, theirs, AUTHOR)
+    # Left by every route, one that came from Turrutebasen is taken away too, and says which segment it was.
+    routes.take_away(conn, theirs, AUTHOR)
+    assert conn.execute("""SELECT e.status, ev.payload ? 'segment' FROM core.edge e JOIN history.event ev
+                           ON ev.subject_id = e.id AND ev.type = 'edge.taken_away' WHERE e.id = %s""",
+                        (theirs,)).fetchone() == ("retired", True)
     # Left by every route, the crossing that was made here is taken away, and is no stretch any more.
     routes.take_away(conn, first, AUTHOR)
     assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (first,)).fetchone()[0] == "retired"

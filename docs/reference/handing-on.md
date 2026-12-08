@@ -20,6 +20,9 @@ staked, and the ski trails keep no `gradering`:
 
 - a line that has moved more than 1 m, as proposed and as it is now;
 - `merking`, `skilting`, `rutefolger` or `vedlikeholdsansvarlig` that differ.
+  Both only where a route of yours whose number stays runs along the
+  segment: where none does (a route has left it, or is discontinued or not
+  published), only its numbers are asked off;
   Where you say that nobody maintains a route or a stretch of it and
   Turrutebasen names somebody, Kartverket is asked to take them off: a
   route made from Turrutebasen starts with who Turrutebasen has, so nobody
@@ -28,7 +31,10 @@ staked, and the ski trails keep no `gradering`:
   the same junction;
 - a `rutenummer` to take off a segment the route no longer uses, or to add
   to one it now runs along; a segment to add where you joined two ends,
-  once for all the routes that run along it;
+  once for all the routes that run along it. A stretch that no route uses
+  can be taken away (`DELETE /api/v1/owned/stretches/{id}`), one that came
+  from Turrutebasen too: its numbers are asked off as for any segment a
+  route has left, and laid again, the segment becomes a stretch anew;
 - a `rutenummer` to take off every segment of a route you have withdrawn,
   where other routes of yours run over (95 % of) what it ran over: a misspelt
   number such as jot03 beside jot3, or one route under two numbers. A route
