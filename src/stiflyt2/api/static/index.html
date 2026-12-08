@@ -21,7 +21,7 @@
     --trail: #d81b60; --path: #1565c0; --road: #8d5524; --osm: #5f7d1e; --heritage: #7b1fa2; --parcel: #455a64;
     --selected: #ffd600; --together: #00796b; --apart: #e65100; --meeting: #37474f;
     --sign: #7a1e2c;  /* what is yours: the colour of a trail sign plate */
-    --water: #0277bd; --ice: #00838f;
+    --water: #0d3b8c; --ice: #00838f;   /* over water dark blue, dashed as over ice */
     --gpx: #1a9641;   /* a track somebody walked: the front page's green (TRACK_GREEN) */
     --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
     --tight: "Barlow Semi Condensed", "Barlow", "Arial Narrow", sans-serif;
@@ -353,7 +353,7 @@ const map = new maplibregl.Map({
         filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]], ["==", ["get", "marked"], true]],
         layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.sign, "line-width": ROUTE_WIDTH.summer } },
       { id: "yours-water", type: "line", source: "ownedroutes", filter: ["all", IN_USE, ["==", ["get", "kind"], "water"]],
-        paint: { "line-color": C.water, "line-width": width(2, 3.5), "line-dasharray": [0.6, 1.6] } },
+        paint: { "line-color": C.water, "line-width": width(2, 3.5), "line-dasharray": [3, 1.2] } },
       { id: "yours-glacier", type: "line", source: "ownedroutes", filter: ["all", IN_USE, ["==", ["get", "kind"], "glacier"]],
         paint: { "line-color": C.ice, "line-width": width(2, 3.5), "line-dasharray": [3, 1.2] } },
       // The open route's nodes: where one stretch stops and the next begins.

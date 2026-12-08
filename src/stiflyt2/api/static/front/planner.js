@@ -531,7 +531,7 @@ function drawPlan() {
     const days = on && plan && planHeights ? planHeights.days.filter(d => !d.last) : [];
     map.getSource("plan-days").setData({ type: "FeatureCollection", features: days.map(d => ({ type: "Feature", properties: { day: String(d.day) },
       geometry: { type: "Point", coordinates: d.hut ? [d.hut.lon, d.hut.lat] : pointAlong(d.at_m) } })).filter(f => f.geometry.coordinates) });
-    if (on && plan) for (const id of ["routes", "routes-ice"]) if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", 0.3);
+    if (on && plan) for (const id of ["routes", "routes-ice", "routes-water"]) if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", 0.3);
     for (const id of ["plan", "plan-dashed"]) map.setPaintProperty(id, "line-opacity", planStale ? 0.4 : 1);
     // The points: markers that can be dragged, made anew when they are not the ones shown.
     for (const m of planMarkers) m.remove();

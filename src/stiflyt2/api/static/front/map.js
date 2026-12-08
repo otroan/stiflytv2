@@ -1,6 +1,8 @@
 // The front page's map: the routes in use, the one open, the sign sites, and what a click on it means.
 const empty = { type: "FeatureCollection", features: [] };
 const GLACIER = "#1f6fc5";      // the blue a route is drawn in over a glacier
+const WATER = "#0d3b8c";        // the dark blue of a route over water: by boat, dashed where a glacier is dotted
+const NOT_ON_FOOT = ["literal", ["glacier", "water"]];      // drawn apart from the routes walked on a path
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
 const PHOTO_BLUE = "#3949ab";   // where a photo was taken
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
@@ -41,12 +43,15 @@ const map = new maplibregl.Map({
       { id: "owned-fill", type: "fill", source: "owned", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "fill-color": OWNED_PURPLE, "fill-opacity": 0.12 } },
       { id: "owned-edge", type: "line", source: "owned", filter: ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]], paint: { "line-color": OWNED_PURPLE, "line-width": 2 } },
       // Over a glacier a route is blue round dots: there is no path there, and it is crossed as the ice lies.
+      // Over water it is dark blue dashes: a boat, or a crossing.
       // A winter route on a white edge: apart from the rivers.
-      { id: "routes-edge", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!=", ["get", "kind"], "glacier"]], layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+      { id: "routes-edge", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#fff", "line-width": WINTER_EDGE, "line-opacity": 0.9 } },
-      { id: "routes", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!=", ["get", "kind"], "glacier"]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
+      { id: "routes", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
       { id: "routes-ice", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "line-dasharray": [0, 2], "line-opacity": 0.75 } },
+      { id: "routes-water", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "water"]], layout: { "line-join": "round" },
+        paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 15, 4], "line-dasharray": [2.5, 1.5], "line-opacity": 0.8 } },
       // How long since each stretch was inspected, or had a work party (the feature `reports`): the latest on top.
       { id: "since", type: "line", source: "since", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "t"] },
         paint: { "line-color": ["get", "colour"], "line-width": SINCE_WIDTH } },
@@ -54,6 +59,8 @@ const map = new maplibregl.Map({
         paint: { "line-color": css("--sign"), "line-width": OPEN_WIDTH } },
       { id: "route-open-ice", type: "line", source: "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 8], "line-dasharray": [0, 1.8] } },
+      { id: "route-open-water", type: "line", source: "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-join": "round" },
+        paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7], "line-dasharray": [2.5, 1.2] } },
       // Where the route open crosses the property pointed at in its list.
       { id: "owned-along", type: "line", source: "owned", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": OWNED_PURPLE, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 9], "line-opacity": 0.85 } },
@@ -152,7 +159,7 @@ function drawMap() {
     postSwitch.setAttribute("aria-label", postSwitch.title);
     // The routes of the area stand out; those of other areas are there to be seen past.
     const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.8, 0.25] : 0.75;
-    for (const id of ["routes", "routes-ice"]) map.setPaintProperty(id, "line-opacity", others);
+    for (const id of ["routes", "routes-ice", "routes-water"]) map.setPaintProperty(id, "line-opacity", others);
     // A winter route is blue, thicker, on a white edge: another season's line, staked over lakes and bogs.
     const winter = season === "winter", routeColour = seasonColour();
     map.setPaintProperty("routes", "line-color", routeColour);
@@ -168,9 +175,11 @@ function drawMap() {
     map.setPaintProperty("route-open", "line-dasharray", gone && !outline ? [0.5, 1.7] : null);
     map.setPaintProperty("route-open", "line-width", outline ? 2.5 : OPEN_WIDTH);
     map.setPaintProperty("route-open", "line-gap-width", outline ? SINCE_WIDTH : 0);
-    map.setFilter("route-open", outline ? mine : ["all", mine, ["!=", ["get", "kind"], "glacier"]]);
+    map.setFilter("route-open", outline ? mine : ["all", mine, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]]);
     map.setFilter("route-open-ice", outline ? ["in", "|none|", ["get", "ids"]] : ["all", mine, ["==", ["get", "kind"], "glacier"]]);
+    map.setFilter("route-open-water", outline ? ["in", "|none|", ["get", "ids"]] : ["all", mine, ["==", ["get", "kind"], "water"]]);
     map.setFilter("routes-ice", ["all", IN_USE_HERE, ["!", mine], ["==", ["get", "kind"], "glacier"]]);     // the open route's own dots alone: two rows of dots smear
+    map.setFilter("routes-water", ["all", IN_USE_HERE, ["!", mine], ["==", ["get", "kind"], "water"]]);
     map.getSource("sites").setData({ type: "FeatureCollection", features: (found ? found.sites : []).map(s => ({ type: "Feature",
       properties: { key: s.key, name: s.name || (s.near ? `by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : "", open: s.key === open }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) });
     for (const m of stakes) m.remove();
@@ -290,7 +299,7 @@ function showTip(e) {
     key = `e${issue.properties.id}`;
     body = () => x ? el("div", {}, kindTag(x), " ", el("span", { class: "sub" }, placeSaid(x)), el("div", {}, x.text.length > 120 ? `${x.text.slice(0, 120)}…` : x.text)) : el("div", {}, tx("An issue"));
   } else {
-    const at = routesAt(e.point), line = hit(["routes", "routes-ice"]);
+    const at = routesAt(e.point), line = hit(["routes", "routes-ice", "routes-water"]);
     if (at.length && !several) {
       const p = line ? line.properties : {};
       key = `r${at.map(r => r.id).join()}|${p.edge_id || ""}`;
@@ -328,7 +337,7 @@ const routesOpen = () => ROUTE_VIEWS.includes(view) && !reportAsk && !entryAsk;
 // The routes in use that run where the map was clicked: of the area, or with none chosen, of any.
 function routesAt(point) {
   const ids = new Map();
-  for (const f of map.queryRenderedFeatures([[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]], { layers: ["routes", "routes-ice"] })) {
+  for (const f of map.queryRenderedFeatures([[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]], { layers: ["routes", "routes-ice", "routes-water"] })) {
     const codes = f.properties.codes_in_use.split("|");
     f.properties.ids.split("|").forEach((id, i) => { if (id) ids.set(id, codes[i]); });
   }
