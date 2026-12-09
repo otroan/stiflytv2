@@ -660,11 +660,16 @@ def test_a_stretch_is_divided_where_a_route_is_to_stop_beside_it(conn):
     # A candidate made yours later gets every part of a divided segment.
     assert set(routes._segment_edges(conn, AUTHOR, "t.id = %(id)s", lokalid, season="summer")) == {p[0] for p in parts}
 
-    # Divided and otherwise alike, the segment is still what Turrutebasen has: nothing to report.
-    assert not [c for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid]
+    # Divided and otherwise alike, the segment is still what Turrutebasen has: nothing to report but the new
+    # route's number on it.
+    about = lambda: [c for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid  # noqa: E731
+                     and c["change"] != "add to route"]
+    assert not about()
+    assert [c["now"] for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid] == [
+        {"rutenummer": ["bre18x"]}]
     # One part called a glacier: now the two differ, and Kartverket is asked to divide it.
     routes.set_stretch(conn, parts[1][0], AUTHOR, kind="glacier")
-    told = [c for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid]
+    told = about()
     assert [c["change"] for c in told] == ["attributes"] and told[0]["text"].startswith("Divide the segment")
     assert "glacier" in told[0]["text"] and "merking NEI" in told[0]["text"]
 

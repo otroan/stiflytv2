@@ -42,7 +42,11 @@ staked, and the ski trails keep no `gradering`:
   withdrawn that nothing else of yours covers is a route left to others, and
   asks for nothing, unless you said why when you withdrew it: then its
   number comes off wherever it is;
-- a `rutenavn`, for a route you have said is done.
+- a `rutenavn`, for a route you have said is done;
+- a route laid out here that Turrutebasen has no number for (one route
+  divided in two, hul3 into hul3a and hul3b): its number on every segment
+  it runs along, a segment where it has made one, its name, and who
+  maintains it. Not while its number is provisional (one with a /).
 
 What of a route lies abroad (outside Norway's outline, see the planner) is
 never told: Turrutebasen is Norway's.

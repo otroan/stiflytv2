@@ -453,3 +453,32 @@ def test_a_discontinued_route_turrutebasen_never_had_asks_nothing_of_kartverket(
     assert told() == before
     assert not [c for c in corrections.corrections(conn) if "bre97" in c["rutenummer"] or "bre97" in c["text"]]
     assert "bre97" not in str(corrections.as_geojson(corrections.corrections(conn, "bre")))
+
+
+def test_a_route_laid_out_new_is_asked_for_under_its_own_number(conn):
+    # A route Turrutebasen has no number for (hul3b, where hul3 was two routes): laid out here over its segments,
+    # it is to be added to them under its own number, named and said who maintains it. Not before its number is
+    # settled.
+    kept = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, kept)["ends"]][:2]
+    new = routes.lay_out(conn, AUTHOR, ends, "bre97", "Den andre vegen")
+    told = lambda: [c for c in corrections.corrections(conn, "bre") if "bre97" in c["rutenummer"]
+                    or "bre97" in str(c["now"].get("rutenummer", ""))]
+    asked = told()
+    added = [c for c in asked if c["change"] == "add to route"]
+    assert added and all(c["now"]["rutenummer"] == ["bre97"] and c["lokalid"] for c in added)
+    assert {c["lokalid"] for c in added} == {
+        lokalid for (lokalid,) in conn.execute("""
+            SELECT ad.external_id FROM core.route_leg l JOIN core.source_reference ad ON ad.subject_id = l.edge_id
+            AND ad.subject_type = 'edge' AND ad.source_key = 'turrutebasen' AND ad.ref_type = 'adopted_from'
+            WHERE l.route_id = %s""", (new,))}
+    named = [c for c in asked if c["change"] == "route name"]
+    assert [c["now"] for c in named] == [{"rutenavn": "Den andre vegen"}] and "new route" in named[0]["text"]
+    assert not [c for c in asked if c["change"] == "route code"]
+    routes.update(conn, new, routes.detail(conn, new)["version"], AUTHOR, maintainers=["Luster Turlag"], everywhere=True)
+    said = [c for c in told() if c["change"] == "route attribute"]
+    assert len(said) == 1 and said[0]["now"] == {"vedlikeholdsansvarlig": ["Luster Turlag"]}
+    # A number not yet settled asks nothing.
+    routes.update(conn, new, routes.detail(conn, new)["version"], AUTHOR, code="bre/ny")
+    assert not [c for c in corrections.corrections(conn, "bre") if c["rutenummer"] == ["bre/ny"]
+                or "bre/ny" in str(c["now"])]

@@ -181,11 +181,15 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                 tx("{0} from {1} to {2}", k, was[k] or tx("nothing"), now[k]) for k in now)),
                 geometry=s["geometry"], was=was, now=now, **about)
 
-    # Routes: which segments they run over, and what they are called.
+    # Routes: which segments they run over, and what they are called. A route laid out here that Turrutebasen
+    # has no number for (hul3b, where hul3 was two routes) is new to it, under its own number: once that
+    # number is settled.
     made = _rows(conn, f"""
+        SELECT * FROM (
         SELECT r.id::text AS id, r.code, r.code_provisional, r.name, r.reviewed, r.grading,
                {"c.grading" if T.grades else "NULL::text"} AS gradering, sr.external_id AS rutenummer,
-               coalesce(c.id, l.id) AS candidate, coalesce(c.name, l.name, sr.detail->>'name') AS rutenavn
+               coalesce(c.id, l.id) AS candidate, coalesce(c.name, l.name, sr.detail->>'name') AS rutenavn,
+               false AS new
         FROM core.route r
         JOIN core.source_reference sr ON sr.subject_type = 'route' AND sr.subject_id = r.id
                                      AND sr.source_key = 'turrutebasen'
@@ -194,7 +198,16 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         WHERE r.status = 'active' AND r.season = %(season)s AND r.discontinued_since IS NULL
           AND r.unpublished_why IS NULL      -- not published: nothing is added for it; its number is asked off, below
           AND (%(area)s = '' OR lower(sr.external_id) ~ ('^' || %(area)s || '[0-9]'))
-        ORDER BY length(r.code), r.code""", params)
+        UNION ALL
+        SELECT r.id::text, r.code, r.code_provisional, r.name, r.reviewed, r.grading, NULL::text, r.code,
+               NULL::text, NULL::text, true
+        FROM core.route r
+        WHERE r.status = 'active' AND r.season = %(season)s AND r.discontinued_since IS NULL
+          AND r.unpublished_why IS NULL AND NOT r.code_provisional
+          AND NOT EXISTS (SELECT 1 FROM core.source_reference sr WHERE sr.subject_type = 'route'
+                          AND sr.subject_id = r.id AND sr.source_key = 'turrutebasen')
+          AND (%(area)s = '' OR lower(r.code) ~ ('^' || %(area)s || '[0-9]'))) m
+        ORDER BY length(m.code), m.code""", params)
     ids = sorted({m["id"] for m in made})
     legs = _rows(conn, f"""
         SELECT l.route_id::text AS route, e.id::text AS edge, ad.external_id AS lokalid, t.codes,
@@ -375,25 +388,46 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             rutenummer=[change["rutenummer"]], geometry=change["geometry"],
             was={"vedlikeholdsansvarlig": sorted(change["was"])},
             now={"vedlikeholdsansvarlig": sorted(change["now"])}, lokalids=change["lokalids"])
+    # A new route: Turrutebasen has nobody for it yet, so who maintains it is told wherever somebody does.
+    for said in _rows(conn, """
+            SELECT r.code AS rutenummer, coalesce(l.maintainers, r.maintainers) AS now,
+                   array_agg(DISTINCT ad.external_id ORDER BY ad.external_id) AS lokalids,
+                   (SELECT count(*) FROM core.route_leg x WHERE x.route_id = r.id) AS legs
+            FROM core.route r JOIN core.route_leg l ON l.route_id = r.id
+            JOIN core.source_reference ad ON ad.subject_type = 'edge' AND ad.subject_id = l.edge_id
+                 AND ad.source_key = 'turrutebasen' AND ad.ref_type = 'adopted_from'
+            WHERE r.id = ANY(%(ids)s::uuid[]) AND cardinality(coalesce(l.maintainers, r.maintainers)) > 0
+            GROUP BY r.id, r.code, coalesce(l.maintainers, r.maintainers) ORDER BY 1""",
+            {"ids": sorted(m["id"] for m in made if m["new"])}):
+        n = len(said["lokalids"])
+        add("route attribute",
+            tx("Set vedlikeholdsansvarlig for {0} to {1}, on {2}", said["rutenummer"], "; ".join(sorted(said["now"])),
+               tx("all its segments") if n >= said["legs"] else tx("{0} of its segments", n)),
+            rutenummer=[said["rutenummer"]], now={"vedlikeholdsansvarlig": sorted(said["now"])},
+            lokalids=said["lokalids"])
     for m in made:
         # A name is proposed only for a route a person has looked at: a name worked out
         # from the places at the ends of a route nobody has checked is a guess.
         theirs = m["rutenavn"] or ""
         ours = m["name"] or (m["reviewed"] and routes.name_from_ends(conn, m["id"])) or None
         same = ours and all(part.strip().lower() in theirs.lower() for part in ours.split(" – "))
-        if ours and ours != theirs and not same:
+        if m["new"]:
+            add("route name", tx("Call the new route {0} “{1}”", m["rutenummer"], ours) if ours else
+                tx("{0} is a new route: it has no name yet", m["rutenummer"]),
+                rutenummer=[m["rutenummer"]], now={"rutenavn": ours} if ours else {})
+        elif ours and ours != theirs and not same:
             add("route name", tx("Call {0} “{1}”: Turrutebasen has “{2}”", m["rutenummer"], ours, theirs),
                 rutenummer=[m["rutenummer"]], was={"rutenavn": theirs}, now={"rutenavn": ours})
         # A grading a person has set is asked for as it is. Where nobody has set one, the grading the
         # route's length and climb give is asked for, once a person has looked at the route: worked
         # out for a line nobody has checked, it is a guess like the name. The ski trails keep none.
         grading, worked_out = (m["grading"] if T.grades else None), False
-        if T.grades and m["candidate"] and m["reviewed"] and (not grading or grading == "I"):
+        if T.grades and (m["candidate"] or m["new"]) and m["reviewed"] and (not grading or grading == "I"):
             high = height.of_route(conn, m["id"])
             by_numbers = height.harder(high["there"]["at_least"], high["back"]["at_least"]) if high["there"] else None
             if by_numbers:
                 grading, worked_out = by_numbers, True
-        if m["candidate"] and (grading or None) != (m["gradering"] or None) and grading:
+        if (m["candidate"] or m["new"]) and (grading or None) != (m["gradering"] or None) and grading:
             add("route attribute",
                 tx("Change gradering for {0} from {1} to {2}, by its length and climb", m["rutenummer"],
                    m["gradering"] or tx("nothing"), grading) if worked_out else
