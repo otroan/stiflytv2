@@ -594,7 +594,7 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
     def said(what: str) -> None:
         log.info("%s (%.0f s)", what, time.monotonic() - began)
 
-    for table in (*WORK, "hut_next", "field_next", "edge_done", "river_next", "border_next"):
+    for table in (*WORK, "hut_next", "field_next", "edge_done", "river_next", "border_next", "abroad_next"):
         conn.execute(f"DROP TABLE IF EXISTS walk.{table}")
     conn.execute("CREATE TABLE walk.hut_next (LIKE walk.hut INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
     conn.execute("CREATE TABLE walk.field_next (LIKE walk.field INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
@@ -667,9 +667,23 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
     else:
         conn.execute("INSERT INTO walk.border_next (geom) SELECT geom FROM walk.border")
     conn.execute("CREATE INDEX ON walk.border_next USING gist (geom)")
+    conn.execute("CREATE TABLE walk.abroad_next (LIKE walk.abroad INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
     if conn.execute("SELECT EXISTS (SELECT 1 FROM walk.border_next)").fetchone()[0]:
-        conn.execute("""UPDATE walk.edge_next e SET abroad = true WHERE NOT EXISTS (
-                            SELECT 1 FROM walk.border_next b WHERE ST_Intersects(b.geom, ST_LineInterpolatePoint(e.geom, 0.5)))""")
+        # Abroad: some of it outside Norway, by its ends or its middle.
+        conn.execute("""UPDATE walk.edge_next e SET abroad = true WHERE EXISTS (
+                            SELECT 1 FROM (VALUES (ST_StartPoint(e.geom)), (ST_EndPoint(e.geom)),
+                                                  (ST_LineInterpolatePoint(e.geom, 0.5))) p(pt)
+                            WHERE NOT EXISTS (SELECT 1 FROM walk.border_next b WHERE ST_Intersects(b.geom, p.pt)))""")
+        # What of OpenStreetMap's ways lies abroad, cut at the border: lines a route over it may be laid on.
+        conn.execute("""
+            INSERT INTO walk.abroad_next (ref, geom)
+            SELECT e.osm_id || ':' || e.id || ':' || coalesce(d.path[1], 1), d.geom
+            FROM walk.edge_next e,
+                 LATERAL (SELECT ST_Union(b.geom) AS norway FROM walk.border_next b WHERE ST_Intersects(b.geom, e.geom)) n,
+                 LATERAL ST_Dump(ST_CollectionExtract(CASE WHEN n.norway IS NULL THEN e.geom
+                                                          ELSE ST_Difference(e.geom, n.norway) END, 2)) d
+            WHERE e.abroad AND e.origin = 'osm' AND e.kind <> 'ferry' AND NOT e.private AND ST_Length(d.geom) >= 1""")
+    conn.execute("CREATE INDEX ON walk.abroad_next USING gist (geom)")
     said("what lies abroad")
     said("pieces and heights of the stretches")
 
@@ -698,8 +712,9 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
     conn.execute("ANALYZE walk.hut_next")
     took = time.monotonic() - began
     # In place of the ones in use, in one go.
-    conn.execute("DROP TABLE walk.edge, walk.hut, walk.field, walk.river, walk.border")
+    conn.execute("DROP TABLE walk.edge, walk.hut, walk.field, walk.river, walk.border, walk.abroad")
     conn.execute("ALTER TABLE walk.border_next RENAME TO border")
+    conn.execute("ALTER TABLE walk.abroad_next RENAME TO abroad")
     conn.execute("ALTER TABLE walk.field_next RENAME TO field")
     conn.execute("ALTER TABLE walk.river_next RENAME TO river")
     conn.execute("ALTER TABLE walk.edge_next RENAME TO edge")
@@ -711,7 +726,7 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
                     ON CONFLICT (one) DO UPDATE SET extract_md5 = EXCLUDED.extract_md5, extract_at = EXCLUDED.extract_at,
                         built_at = EXCLUDED.built_at, took_s = EXCLUDED.took_s, counts = EXCLUDED.counts""",
                  (md5, made_at, took, Jsonb(counts)))
-    conn.execute("GRANT SELECT ON walk.edge, walk.hut, walk.field, walk.river, walk.border TO stiflyt2_api")
+    conn.execute("GRANT SELECT ON walk.edge, walk.hut, walk.field, walk.river, walk.border, walk.abroad TO stiflyt2_api")
     conn.commit()
     return counts | {"took_s": round(took)}
 

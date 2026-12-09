@@ -49,6 +49,7 @@ ACCESS_M = 5    # an end this close to a place's access point arrives at it
 CROSSINGS = ("water", "glacier", "other", "connector")
 KINDS = ("trail", "tractor_road", "road", "glacier", "water", "off_trail", "connector", "other")
 CORRIDOR_M = 250   # mapped paths this far from a stretch are considered when snapping it
+BORDER_JOIN_M = 60  # at the border, an end of a mapped path this near OpenStreetMap's way over it joins it
 REACH_M = 60       # each end of the stretch must have a mapped path this close
 # What is known about a crossing from its kind alone: (marked, signed).
 # A glacier is walked and signposted but never marked.
@@ -736,13 +737,12 @@ def mapped_lines(conn) -> str:
     sql = "SELECT 'fkb_wfs' AS source, id, geom FROM source_index.path"
     road, abroad = conn.execute("""
         SELECT to_regclass('source_index.road') IS NOT NULL,
-               EXISTS (SELECT 1 FROM information_schema.columns
-                       WHERE table_schema = 'walk' AND table_name = 'edge' AND column_name = 'abroad')""").fetchone()
+               CASE WHEN EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'walk') AND has_schema_privilege('walk', 'USAGE')
+                    THEN to_regclass('walk.abroad') IS NOT NULL ELSE false END""").fetchone()
     if road:
         sql += " UNION ALL SELECT 'vegnett', id, geom FROM source_index.road"
-    if abroad:
-        sql += (" UNION ALL SELECT 'osm', osm_id::text || ':' || id::text, geom FROM walk.edge"
-                " WHERE abroad AND origin = 'osm' AND kind <> 'ferry' AND NOT private")
+    if abroad:      # cut at the border: what of a way lies inside Norway is not among them
+        sql += " UNION ALL SELECT 'osm', ref, geom FROM walk.abroad"
     return f"({sql})"
 
 
@@ -771,6 +771,8 @@ class _Paths:
         `lines` is SQL for (source, id, geom) of other lines than those a route can be laid onto; `join_m`, how
         near the end of one line must lie to another for the two to join.
         """
+        # Kartverket's lines and OpenStreetMap's over the border are drawn apart and do not share their ends at
+        # the border: there an end is joined to the other's line as far off as `BORDER_JOIN_M`.
         rows = conn.execute(f"""
             WITH net AS MATERIALIZED (
                 SELECT m.source, m.id, m.geom FROM {lines or mapped_lines(conn)} m
@@ -779,8 +781,9 @@ class _Paths:
                    (SELECT json_agg(json_build_array(ST_LineLocatePoint(a.geom, e.pt),
                                                      ST_X(e.pt), ST_Y(e.pt)))
                     FROM net b, LATERAL (VALUES (ST_StartPoint(b.geom)), (ST_EndPoint(b.geom))) e(pt)
-                    WHERE (b.source, b.id) <> (a.source, a.id) AND ST_DWithin(a.geom, e.pt, %s))
-            FROM net a""", (geom, margin, join_m)).fetchall()
+                    WHERE (b.source, b.id) <> (a.source, a.id)
+                      AND ST_DWithin(a.geom, e.pt, CASE WHEN (a.source = 'osm') <> (b.source = 'osm') THEN %s ELSE %s END))
+            FROM net a""", (geom, margin, BORDER_JOIN_M, join_m)).fetchall()
         return cls([((source, pid), [tuple(c[:2]) for c in g["coordinates"]], cuts or [])
                     for source, pid, g, cuts in rows])
 

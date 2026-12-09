@@ -171,10 +171,13 @@ join where OpenStreetMap's ways cross the border. `stiflyt2 planner` says
 what it was built from (`norway md5+finland:md5+sweden:md5+strip-1`).
 Norway's outline is fetched with each build from Kartverket's counties
 (`walk.border`); a stretch of the network whose middle lies outside it is
-abroad (`walk.edge.abroad`). Those are lines our routes may be laid on over
-the border (Ole, 2026-12-09: the licence is acceptable for now): the route
-editor's and the assistant's laying finds its way over them as over the
-mapped paths, and never over OpenStreetMap inside Norway. What of our routes
+abroad where its ends or its middle lie outside (`walk.edge.abroad`), and
+what of OpenStreetMap's ways lies outside, cut at the border, is kept apart
+(`walk.abroad`). Those are lines our routes may be laid on over the border
+(Ole, 2026-12-09: the licence is acceptable for now): the route editor's and
+the assistant's laying finds its way over them as over the mapped paths,
+joining a mapped path's end to them up to 60 m off at the border, and never
+over OpenStreetMap inside Norway. What of our routes
 lies abroad is not told to Kartverket, and no sign site stands there.
 
     stiflyt2 planner build [--if-new]     # some 11 minutes and 4.5 GB of memory

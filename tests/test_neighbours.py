@@ -98,6 +98,10 @@ def test_a_neighbours_strip_is_cut_and_walked_on_from_norway(loaded, tmp_path):
         assert "osm" in laid_on
         assert owner.execute(f"SELECT count(*) FROM {routes.mapped_lines(owner)} m WHERE m.source = 'osm' "
                              "AND m.id LIKE '101:%'").fetchone()[0] == 0
+        # A way that crosses the border is a line to lay on only for its part abroad.
+        inside, outside = owner.execute(f"""SELECT sum(ST_Length(ST_Intersection(m.geom, b.geom))), sum(ST_Length(m.geom))
+                                            FROM {routes.mapped_lines(owner)} m, walk.border b WHERE m.source = 'osm'""").fetchone()
+        assert outside > 100 and inside < 1
         joined = owner.execute("""SELECT a.source, a.target, b.source, b.target FROM walk.edge a, walk.edge b
                                   WHERE a.osm_id = 101 AND b.osm_id = 201""").fetchone()
         assert joined and {joined[0], joined[1]} & {joined[2], joined[3]} == {2}
