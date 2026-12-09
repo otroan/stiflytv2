@@ -363,8 +363,9 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                    (SELECT count(*) FROM core.route_leg x WHERE x.route_id = r.id) AS legs,
                    ST_AsGeoJSON(ST_Transform(ST_Collect(t.geom), %(srid)s), %(digits)s)::json AS geometry
             FROM core.route r
-            JOIN core.source_reference sr ON sr.subject_type = 'route' AND sr.subject_id = r.id
-                 AND sr.source_key = 'turrutebasen'
+            -- A route made of two pieces of one number (hul19/1 and hul19/2) is that number once.
+            JOIN (SELECT DISTINCT subject_id, external_id FROM core.source_reference
+                  WHERE subject_type = 'route' AND source_key = 'turrutebasen') sr ON sr.subject_id = r.id
             JOIN core.route_leg l ON l.route_id = r.id
             JOIN core.source_reference ad ON ad.subject_type = 'edge' AND ad.subject_id = l.edge_id
                  AND ad.source_key = 'turrutebasen' AND ad.ref_type = 'adopted_from'
@@ -405,7 +406,11 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                tx("all its segments") if n >= said["legs"] else tx("{0} of its segments", n)),
             rutenummer=[said["rutenummer"]], now={"vedlikeholdsansvarlig": sorted(said["now"])},
             lokalids=said["lokalids"])
+    asked = set()
     for m in made:
+        if (m["id"], m["rutenummer"]) in asked:
+            continue        # its other piece under the same number has asked already
+        asked.add((m["id"], m["rutenummer"]))
         # A name is proposed only for a route a person has looked at: a name worked out
         # from the places at the ends of a route nobody has checked is a guess.
         theirs = m["rutenavn"] or ""

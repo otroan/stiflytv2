@@ -482,3 +482,20 @@ def test_a_route_laid_out_new_is_asked_for_under_its_own_number(conn):
     routes.update(conn, new, routes.detail(conn, new)["version"], AUTHOR, code="bre/ny")
     assert not [c for c in corrections.corrections(conn, "bre") if c["rutenummer"] == ["bre/ny"]
                 or "bre/ny" in str(c["now"])]
+
+
+def test_a_route_made_of_two_pieces_of_one_number_is_asked_about_once(conn):
+    # hul19 was hul19/1 and hul19/2 in Turrutebasen, taken into one route: its name, grading and who maintains it
+    # are asked for once, not once per piece.
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    conn.execute("""INSERT INTO core.source_reference (subject_type, subject_id, source_key, external_id, ref_type, detail)
+                    SELECT subject_type, subject_id, source_key, external_id, ref_type,
+                           detail || '{"label": "bre18/2", "candidate_id": "gone"}'::jsonb
+                    FROM core.source_reference WHERE subject_type = 'route' AND subject_id = %s
+                      AND source_key = 'turrutebasen'""", (route,))
+    routes.update(conn, route, routes.detail(conn, route)["version"], AUTHOR, name="Den eine vegen",
+                  maintainers=["Luster Turlag"], everywhere=True)
+    asked = [(c["change"], c["text"]) for c in corrections.corrections(conn, "bre") if c["rutenummer"] == ["bre18"]
+             and c["change"] in ("route name", "route attribute")]
+    assert asked and len(asked) == len(set(asked))
+    assert [c for c, _ in asked].count("route name") == 1
