@@ -721,11 +721,28 @@ def _order_key(node) -> str:
     return str(node)
 
 
+def abroad(geom: str) -> str:
+    """SQL that says a point, or a line by its middle, lies outside Norway, where Norway's outline is known
+    (`walk.border`, with the planner's network): what lies abroad is not told to Kartverket, and has no signs."""
+    point = f"(CASE WHEN GeometryType({geom}) = 'LINESTRING' THEN ST_LineInterpolatePoint({geom}, 0.5) ELSE {geom} END)"
+    return (f"(EXISTS (SELECT 1 FROM walk.border) AND NOT EXISTS "
+            f"(SELECT 1 FROM walk.border b WHERE ST_Intersects(b.geom, {point})))")
+
+
 def mapped_lines(conn) -> str:
-    """SQL for every mapped line a route can be laid onto: paths, and roads where they are loaded."""
+    """SQL for every mapped line a route can be laid onto: paths, and roads where they are loaded; and abroad,
+    where Kartverket maps nothing, the ways of OpenStreetMap that the planner's network has over the border
+    (Ole, 2026-12-09: "Lisens er akseptabel inntil videre"). Never OpenStreetMap inside Norway."""
     sql = "SELECT 'fkb_wfs' AS source, id, geom FROM source_index.path"
-    if conn.execute("SELECT to_regclass('source_index.road') IS NOT NULL").fetchone()[0]:
+    road, abroad = conn.execute("""
+        SELECT to_regclass('source_index.road') IS NOT NULL,
+               EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'walk' AND table_name = 'edge' AND column_name = 'abroad')""").fetchone()
+    if road:
         sql += " UNION ALL SELECT 'vegnett', id, geom FROM source_index.road"
+    if abroad:
+        sql += (" UNION ALL SELECT 'osm', osm_id::text || ':' || id::text, geom FROM walk.edge"
+                " WHERE abroad AND origin = 'osm' AND kind <> 'ferry' AND NOT private")
     return f"({sql})"
 
 

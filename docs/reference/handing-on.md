@@ -44,6 +44,9 @@ staked, and the ski trails keep no `gradering`:
   number comes off wherever it is;
 - a `rutenavn`, for a route you have said is done.
 
+What of a route lies abroad (outside Norway's outline, see the planner) is
+never told: Turrutebasen is Norway's.
+
 Nothing is stored: when Kartverket has made a change and it has been
 imported, that line is gone from the list.
 

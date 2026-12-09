@@ -199,6 +199,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     legs = _rows(conn, f"""
         SELECT l.route_id::text AS route, e.id::text AS edge, ad.external_id AS lokalid, t.codes,
                t.attrs->>'versjonid' AS versjonid, rv.kind, round({routes._LEN.replace('r.geom', 'rv.geom')})::int AS metres,
+               {routes.abroad('rv.geom')} AS abroad,
                ST_AsGeoJSON(ST_Transform(rv.geom, %(srid)s), %(digits)s)::json AS geometry,
                ARRAY[ST_X(c.p), ST_Y(c.p)] AS at
         FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
@@ -214,6 +215,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     used: dict[str, set] = {}           # Turrutebasen code -> segments your routes with that code use
     added: set[tuple] = set()
     lacking: dict[str, set] = {}        # a stretch Turrutebasen has no segment for -> the numbers that run along it
+    legs = [leg for leg in legs if not (leg["lokalid"] is None and leg["abroad"])]     # Turrutebasen is Norway's
     for leg in legs:
         if leg["lokalid"] is None:
             lacking.setdefault(leg["edge"], set()).update(numbers[leg["route"]])

@@ -344,11 +344,12 @@ def _areas(pbf: Path | list[Path], work: Path):
         dest.unlink()
 
 
-def build(conn, pbf: Path | list[Path], md5: str, made_at=None) -> dict:
+def build(conn, pbf: Path | list[Path], md5: str, made_at=None, border: list[str] | None = None) -> dict:
     """Build the network from the extract, and put it in place of the one in use. Returns the counts.
 
-    `pbf` is Norway's extract, or it and the strips of the neighbours over the border after it. `conn` acts as
-    the database's owner, and is committed.
+    `pbf` is Norway's extract, or it and the strips of the neighbours over the border after it. `border` is
+    Norway's outline as pieces in GeoJSON (EPSG:25833), to tell what lies abroad; None keeps the one there is.
+    `conn` acts as the database's owner, and is committed.
     """
     began = time.monotonic()
 
@@ -375,7 +376,7 @@ def build(conn, pbf: Path | list[Path], md5: str, made_at=None) -> dict:
     conn.execute("ANALYZE walk.edge_next")
     conn.commit()
     said("stretches in")
-    return finish(conn, pbf, md5, made_at, began)
+    return finish(conn, pbf, md5, made_at, began, border)
 
 
 WORK = ("area_load", "marked_load", "bare_load", "junction_load", "ice_load", "piece_load", "z_load", "field_load",
@@ -585,14 +586,15 @@ FIELD_IN = """
                        ORDER BY r.name IS NULL LIMIT 1) w ON true"""
 
 
-def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | None = None) -> dict:
+def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | None = None,
+           border: list[str] | None = None) -> dict:
     """The rest of a build, once the stretches are in walk.edge_next: marked routes, glaciers, huts."""
     began = began or time.monotonic()
 
     def said(what: str) -> None:
         log.info("%s (%.0f s)", what, time.monotonic() - began)
 
-    for table in (*WORK, "hut_next", "field_next", "edge_done", "river_next"):
+    for table in (*WORK, "hut_next", "field_next", "edge_done", "river_next", "border_next"):
         conn.execute(f"DROP TABLE IF EXISTS walk.{table}")
     conn.execute("CREATE TABLE walk.hut_next (LIKE walk.hut INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
     conn.execute("CREATE TABLE walk.field_next (LIKE walk.field INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
@@ -653,6 +655,22 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
         conn.execute("CREATE UNLOGGED TABLE walk.z_load (id bigint, z real, high real)")
         log.info("no height model here (`stiflyt2 terrain fetch`): no heights of the stretches, nor across country")
     conn.execute(PIECES_AND_HEIGHTS)
+    # Norway's outline, in pieces small enough to look up quickly; a stretch whose middle lies outside is abroad.
+    conn.execute("CREATE TABLE walk.border_next (LIKE walk.border INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
+    if border:
+        conn.execute("""
+            INSERT INTO walk.border_next (geom)
+            SELECT (ST_Dump(p.geom)).geom FROM (SELECT ST_CollectionExtract(ST_MakeValid(ST_Union(
+                                    ST_SetSRID(ST_GeomFromGeoJSON(g), 25833))), 3) AS whole
+                                FROM unnest(%s::text[]) g) o,
+                               LATERAL ST_Subdivide(o.whole, 255) AS p(geom)""", (border,))
+    else:
+        conn.execute("INSERT INTO walk.border_next (geom) SELECT geom FROM walk.border")
+    conn.execute("CREATE INDEX ON walk.border_next USING gist (geom)")
+    if conn.execute("SELECT EXISTS (SELECT 1 FROM walk.border_next)").fetchone()[0]:
+        conn.execute("""UPDATE walk.edge_next e SET abroad = true WHERE NOT EXISTS (
+                            SELECT 1 FROM walk.border_next b WHERE ST_Intersects(b.geom, ST_LineInterpolatePoint(e.geom, 0.5)))""")
+    said("what lies abroad")
     said("pieces and heights of the stretches")
 
     counts = conn.execute("""
@@ -671,7 +689,8 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
             'across_country', (SELECT count(*) FROM walk.field_next WHERE kind = 'field'),
             'ties', (SELECT count(*) FROM walk.field_next WHERE kind = 'tie'),
             'fords', count(*) FILTER (WHERE ford), 'bridges_over_rivers', count(*) FILTER (WHERE bridge),
-            'wades', (SELECT count(*) FROM walk.field_next WHERE wade), 'rivers', (SELECT count(*) FROM walk.river_next))
+            'wades', (SELECT count(*) FROM walk.field_next WHERE wade), 'rivers', (SELECT count(*) FROM walk.river_next),
+            'abroad_km', round(sum(length_m) FILTER (WHERE abroad) / 1000))
         FROM walk.edge_next""").fetchone()[0]
     conn.execute("ALTER TABLE walk.edge_next ADD PRIMARY KEY (id)")
     conn.execute("ALTER TABLE walk.hut_next ADD PRIMARY KEY (osm_id)")
@@ -679,7 +698,8 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
     conn.execute("ANALYZE walk.hut_next")
     took = time.monotonic() - began
     # In place of the ones in use, in one go.
-    conn.execute("DROP TABLE walk.edge, walk.hut, walk.field, walk.river")
+    conn.execute("DROP TABLE walk.edge, walk.hut, walk.field, walk.river, walk.border")
+    conn.execute("ALTER TABLE walk.border_next RENAME TO border")
     conn.execute("ALTER TABLE walk.field_next RENAME TO field")
     conn.execute("ALTER TABLE walk.river_next RENAME TO river")
     conn.execute("ALTER TABLE walk.edge_next RENAME TO edge")
@@ -691,7 +711,7 @@ def finish(conn, pbf: Path | list[Path], md5: str, made_at=None, began: float | 
                     ON CONFLICT (one) DO UPDATE SET extract_md5 = EXCLUDED.extract_md5, extract_at = EXCLUDED.extract_at,
                         built_at = EXCLUDED.built_at, took_s = EXCLUDED.took_s, counts = EXCLUDED.counts""",
                  (md5, made_at, took, Jsonb(counts)))
-    conn.execute("GRANT SELECT ON walk.edge, walk.hut, walk.field, walk.river TO stiflyt2_api")
+    conn.execute("GRANT SELECT ON walk.edge, walk.hut, walk.field, walk.river, walk.border TO stiflyt2_api")
     conn.commit()
     return counts | {"took_s": round(took)}
 

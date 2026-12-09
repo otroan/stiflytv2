@@ -102,6 +102,26 @@ def strip(extract: Path, within: set[tuple[int, int]], dest: Path) -> dict:
     return {"ways": ways, "nodes": nodes}
 
 
+BORDER = "WFS:https://wfs.geonorge.no/skwms1/wfs.administrative_enheter"     # Kartverket's counties
+
+
+def norway(work: Path) -> list[str]:
+    """Norway's outline: Kartverket's counties (`BORDER`), each as GeoJSON in EPSG:25833. What lies outside is
+    abroad. Raises where the service does not answer."""
+    import json
+    import subprocess
+
+    dest = work / "counties.geojson"
+    dest.unlink(missing_ok=True)
+    subprocess.run(["ogr2ogr", "-f", "GeoJSON", str(dest), BORDER, "app:Fylke", "-t_srs", "EPSG:25833",
+                    "-lco", "COORDINATE_PRECISION=1"], check=True, capture_output=True, timeout=600)
+    found = [json.dumps(f["geometry"]) for f in json.loads(dest.read_text())["features"] if f.get("geometry")]
+    dest.unlink()
+    if not found:
+        raise RuntimeError("Kartverket's counties came back empty")
+    return found
+
+
 def stamp(norway_md5: str, strips: dict[str, str]) -> str:
     """What a network built from Norway's extract and the strips of these neighbours' extracts (name -> their
     checksum) is said to be built from."""

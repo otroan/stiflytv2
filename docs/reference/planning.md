@@ -169,6 +169,13 @@ ferries, huts, glaciers, water, rivers; not lakes made of several ways), and
 the network is built from Norway's extract and the strips together. They
 join where OpenStreetMap's ways cross the border. `stiflyt2 planner` says
 what it was built from (`norway md5+finland:md5+sweden:md5+strip-1`).
+Norway's outline is fetched with each build from Kartverket's counties
+(`walk.border`); a stretch of the network whose middle lies outside it is
+abroad (`walk.edge.abroad`). Those are lines our routes may be laid on over
+the border (Ole, 2026-12-09: the licence is acceptable for now): the route
+editor's and the assistant's laying finds its way over them as over the
+mapped paths, and never over OpenStreetMap inside Norway. What of our routes
+lies abroad is not told to Kartverket, and no sign site stands there.
 
     stiflyt2 planner build [--if-new]     # some 11 minutes and 4.5 GB of memory
     stiflyt2 planner                      # what it was built from, and what is in it

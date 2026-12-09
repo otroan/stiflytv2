@@ -71,6 +71,7 @@ from psycopg.types.json import Jsonb
 
 from stiflyt2 import seasons
 from stiflyt2.domain import identity
+from stiflyt2.domain.routes import abroad as routes_abroad
 from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.ops import anchor, undo
 from stiflyt2.ops import areas as areas_of
@@ -181,6 +182,10 @@ class _Network:
             FROM core.node n LEFT JOIN core.place p ON p.id = n.place_id AND p.status = 'confirmed'
             WHERE n.id = ANY(%(ids)s::uuid[])""", {"ids": list(self.at)})}
         # Sign sites at a spot on a stretch. Each is a place to stand on the way, with a way to either end.
+        # The junctions abroad (a route that leads on over the border): no signs of ours stand there.
+        self.abroad = {n for (n,) in conn.execute(
+            f"SELECT n.id::text FROM core.node n WHERE n.id = ANY(%s::uuid[]) AND {routes_abroad('n.geom')}",
+            (list(self.at),))}
         self.spots = _spots(conn)
         self.spot = {spot["id"]: spot for spot in self.spots}
         # Where a route leads on to past the place at one of its ends (over the border), and how far on.
@@ -330,7 +335,7 @@ def _sites(conn, net: _Network, area: str | None) -> list[dict]:
     for nodes, signs in zip(posts, gives, strict=True):
         main = net.node[nodes[0]]
         routes = sorted({c for n in nodes for c in net.routes_at[n]}, key=lambda c: (len(c), c))
-        if not any(mine(c) for c in routes):
+        if not any(mine(c) for c in routes) or main["id"] in net.abroad:
             continue
         key = ("place", main["place"]) if main["place"] else ("node", main["id"])
         site = sites.setdefault(key, {"at_type": key[0], "at_id": key[1], "place_name": main["name"],

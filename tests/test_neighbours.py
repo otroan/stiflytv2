@@ -79,18 +79,36 @@ def test_a_neighbours_strip_is_cut_and_walked_on_from_norway(loaded, tmp_path):
     # The path on and its nodes, the hut; not the road far off, nor what has none of the keys read.
     assert kept == {("w", 201), ("n", 2), ("n", 3), ("n", 4), ("n", 7)}
 
+    # Norway's outline: everything west of the border point, as Kartverket's counties would give it.
+    inside = '{"type": "Polygon", "coordinates": [[[%f, %f], [%f, %f], [%f, %f], [%f, %f], [%f, %f]]]}'
     with psycopg.connect(dbname=TEST_DB) as owner:
         owner.execute("SET ROLE stiflyt2_owner")
-        counts = walknet.build(owner, [norway, cut], neighbours.stamp("aaa", {"sweden": "bbb"}))
-        assert counts["huts"] == 1
+        x0, y0, x1, y1 = owner.execute("""SELECT ST_X(a), ST_Y(a), ST_X(b), ST_Y(b) FROM
+            (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(7.3, 61.6), 4326), 25833) a,
+                    ST_Transform(ST_SetSRID(ST_MakePoint(7.465, 61.75), 4326), 25833) b) p""").fetchone()
+        outline = inside % (x0, y0, x1, y0, x1, y1, x0, y1, x0, y0)
+        counts = walknet.build(owner, [norway, cut], neighbours.stamp("aaa", {"sweden": "bbb"}), border=[outline])
+        assert counts["huts"] == 1 and counts["abroad_km"] >= 1
+        assert dict(owner.execute("SELECT osm_id, abroad FROM walk.edge WHERE osm_id IN (101, 201)").fetchall()) == {
+            101: False, 201: True}
+        assert owner.execute("SELECT count(*) FROM walk.border").fetchone()[0] >= 1
+        # The ways abroad are lines a route may be laid on; none inside Norway is.
+        from stiflyt2.domain import routes
+        laid_on = {source for (source,) in owner.execute(f"SELECT DISTINCT source FROM {routes.mapped_lines(owner)} m")}
+        assert "osm" in laid_on
+        assert owner.execute(f"SELECT count(*) FROM {routes.mapped_lines(owner)} m WHERE m.source = 'osm' "
+                             "AND m.id LIKE '101:%'").fetchone()[0] == 0
         joined = owner.execute("""SELECT a.source, a.target, b.source, b.target FROM walk.edge a, walk.edge b
                                   WHERE a.osm_id = 101 AND b.osm_id = 201""").fetchone()
         assert joined and {joined[0], joined[1]} & {joined[2], joined[3]} == {2}
         assert owner.execute("SELECT name FROM walk.hut").fetchall() == [("Grensestugan",)]
         said = walknet.built(owner)["extract_md5"]
     assert said == "aaa+sweden:bbb+" + neighbours.STRIP and neighbours.norway_of(said) == "aaa"
-    # A way in both extracts is one stretch, not two.
+    # A way in both extracts is one stretch, not two; built without an outline, the one there was is kept.
     with psycopg.connect(dbname=TEST_DB) as owner:
         owner.execute("SET ROLE stiflyt2_owner")
         walknet.build(owner, [norway, norway], "aaa")
         assert owner.execute("SELECT count(*) FROM walk.edge WHERE osm_id = 101").fetchone()[0] == 1
+        assert owner.execute("SELECT count(*) FROM walk.border").fetchone()[0] >= 1
+        owner.execute("DELETE FROM walk.border")
+        owner.commit()

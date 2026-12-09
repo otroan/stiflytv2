@@ -192,6 +192,37 @@ def test_a_route_withdrawn_saying_why_has_its_number_taken_off_wherever_it_is(co
     assert about() == []
 
 
+def test_what_lies_abroad_is_not_told_to_kartverket_and_has_no_signs(conn):
+    """A route that leads on over the border into Sweden: Turrutebasen is Norway's, and no signs of ours stand
+    abroad. Abroad is outside Norway's outline (`walk.border`); here an outline far off puts bre18 abroad."""
+    from conftest import TEST_DB
+
+    from stiflyt2.ops import signs
+
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    for hut in ("place:799507", "place:27269"):      # the huts at its ends, where its signs stand
+        places.adopt(conn, hut, AUTHOR)
+    a, b = (e["id"] for e in routes.detail(conn, route)["ends"])
+    routes.add_crossing(conn, route, routes.detail(conn, route)["version"], a, b, "water", AUTHOR)
+
+    def told():
+        return [c for c in corrections.corrections(conn, "bre") if c["change"] == "new segment"]
+
+    assert told() and signs.listing(conn, "bre")["sites"]
+    with psycopg.connect(dbname=TEST_DB) as owner:
+        owner.execute("SET ROLE stiflyt2_owner")
+        owner.execute("""INSERT INTO walk.border (geom) VALUES
+                         (ST_Transform(ST_MakeEnvelope(10.0, 60.0, 10.1, 60.1, 4326), 25833))""")
+        owner.commit()
+        try:
+            assert told() == [] and signs.listing(conn, "bre")["sites"] == []
+            assert conn.execute(f"SELECT {routes.abroad('ST_Transform(ST_SetSRID(ST_MakePoint(10.05, 60.05), 4326), 25833)')}").fetchone()[0] is False
+        finally:
+            owner.execute("DELETE FROM walk.border")
+            owner.commit()
+    assert told()
+
+
 def test_a_withdrawn_route_of_a_few_metres_has_its_number_taken_off_whatever_runs_there(conn, monkeypatch):
     """jot95: 50 m at Gjendesheim with a number of its own. Withdrawn, it was a number on a stray bit of line."""
     from stiflyt2.domain import worklist

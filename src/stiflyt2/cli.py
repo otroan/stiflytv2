@@ -1185,8 +1185,18 @@ def planner_build(
                 neighbours.strip(theirs, within, cut)
             files.append(cut)
             strips[name] = their_md5
+        # Norway's outline, to tell what lies abroad: kept as it was if Kartverket does not answer.
+        try:
+            import subprocess
+            import tempfile
+
+            with tempfile.TemporaryDirectory(dir=extract.parent) as work:
+                border = neighbours.norway(Path(work))
+        except (subprocess.SubprocessError, OSError, RuntimeError) as e:
+            typer.echo(f"Norway's outline was not fetched ({type(e).__name__}): the one there is is kept", err=True)
+            border = None
         made = datetime.fromtimestamp(extract.stat().st_mtime, UTC)
-        counts = walknet.build(conn, files, neighbours.stamp(md5, strips), made)
+        counts = walknet.build(conn, files, neighbours.stamp(md5, strips), made, border)
     typer.echo(json.dumps(counts))
 
 
