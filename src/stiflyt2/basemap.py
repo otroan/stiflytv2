@@ -100,27 +100,30 @@ def area_tiles(conn, area: str) -> list[tuple[int, int, int]]:
     kept = _listed.get(area)
     if kept and time.time() - kept[0] < LISTED_S:
         return kept[1]
-    lines = """SELECT ST_Union(v.geom) AS g FROM core.route r JOIN core.route_leg l ON l.route_id = r.id
-               JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id
-               WHERE r.status = 'active' AND r.discontinued_since IS NULL AND lower(left(r.code, 3)) = %(a)s"""
+    # Stretch by stretch, never the area's lines made one: a kilometre round all of an area's lines as one shape
+    # is more than the database can hold (it took it down once, 2026-12-10). Each stretch's own band is small, the
+    # tiles of all of them are put together, and the coarse box is the stretches' extent.
+    lines = """SELECT v.geom AS g FROM (SELECT DISTINCT l.edge_id FROM core.route r JOIN core.route_leg l ON l.route_id = r.id
+                                     WHERE r.status = 'active' AND r.discontinued_since IS NULL
+                                       AND lower(left(r.code, 3)) = %(a)s) x
+               JOIN core.edge e ON e.id = x.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id"""
     box = conn.execute(f"""SELECT ST_XMin(b), ST_YMin(b), ST_XMax(b), ST_YMax(b)
-                           FROM (SELECT ST_Transform(ST_Expand(ST_Envelope(g), %(around)s), 3857) AS b
-                                 FROM ({lines}) l WHERE g IS NOT NULL) x""", {"a": area, "around": AROUND_M}).fetchone()
+                           FROM (SELECT ST_Transform(ST_Expand(ST_SetSRID(ST_Extent(g)::geometry, 25833), %(around)s), 3857) AS b
+                                 FROM ({lines}) l) x WHERE b IS NOT NULL""", {"a": area, "around": AROUND_M}).fetchone()
     found: list[tuple[int, int, int]] = []
-    if box:
+    if box and box[0] is not None:
         for z in range(LEAST_Z, WIDE_Z + 1):
             cols, rows = _span(z, *box)
             found += [(z, x, y) for x in cols for y in rows]
-        for z in range(WIDE_Z + 1, MOST_Z + 1):
-            size = 2 * WORLD / 2 ** z
-            found += [(z, x, y) for x, y in conn.execute(f"""
-                WITH parts AS (SELECT ST_Subdivide(ST_Transform(ST_Buffer(g, %(along)s, 4), 3857), 64) AS g
-                               FROM ({lines}) l WHERE g IS NOT NULL)
-                SELECT DISTINCT x, y FROM parts p,
-                  generate_series(floor((ST_XMin(p.g) + %(w)s) / %(size)s)::int, floor((ST_XMax(p.g) + %(w)s) / %(size)s)::int) x,
-                  generate_series(floor((%(w)s - ST_YMax(p.g)) / %(size)s)::int, floor((%(w)s - ST_YMin(p.g)) / %(size)s)::int) y
-                WHERE ST_Intersects(p.g, ST_TileEnvelope(%(z)s, x, y))
-                ORDER BY x, y""", {"a": area, "along": ALONG_M, "w": WORLD, "size": size, "z": z})]
+        found += [tuple(t) for t in conn.execute(f"""
+            WITH parts AS (SELECT ST_Subdivide(ST_Transform(ST_Buffer(ST_Simplify(g, 20), %(along)s, 2), 3857), 32) AS g
+                           FROM ({lines}) l)
+            SELECT DISTINCT z, x, y FROM parts p, generate_series(%(z0)s::int, %(z1)s::int) z,
+              LATERAL (SELECT 2 * %(w)s / 2 ^ z AS size) s,
+              LATERAL generate_series(floor((ST_XMin(p.g) + %(w)s) / s.size)::int, floor((ST_XMax(p.g) + %(w)s) / s.size)::int) x,
+              LATERAL generate_series(floor((%(w)s - ST_YMax(p.g)) / s.size)::int, floor((%(w)s - ST_YMin(p.g)) / s.size)::int) y
+            WHERE ST_Intersects(p.g, ST_TileEnvelope(z, x, y))
+            ORDER BY z, x, y""", {"a": area, "along": ALONG_M, "w": WORLD, "z0": WIDE_Z + 1, "z1": MOST_Z})]
     _listed[area] = (time.time(), found)
     return found
 
