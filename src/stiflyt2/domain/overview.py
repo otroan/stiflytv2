@@ -7,7 +7,7 @@ from collections import Counter
 from psycopg.rows import dict_row
 
 from stiflyt2 import height, seasons
-from stiflyt2.domain import routes
+from stiflyt2.domain import area_names, routes
 from stiflyt2.ops import areas as areas_of
 
 # In use, and of the season asked for (%(season)s).
@@ -45,6 +45,7 @@ def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:
         GROUP BY 1 ORDER BY 2 DESC, 1""", {"a": [a for a, _ in pairs], "r": [r for _, r in pairs], "season": season})
     for a in told:
         a["added"] = more.get(a["area"], [])
+        a["name"] = area_names.name(a["area"])
     return told
 
 

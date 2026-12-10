@@ -119,7 +119,7 @@ function renderList() {
       el("a", { href: new URL(`signs/sheet?area=${area}&order=${o.id}`, API).href, target: "_blank", rel: "noopener", title: tx("Field sheets for the sites this order has signs at, to print") }, tx("Field sheets")))))); }).catch(() => {});
   panel.replaceChildren(
     el("select", { "aria-label": tx("Area"), onchange: e => visit({ area: e.target.value, site: null }) },
-      ...areas.map(a => el("option", { value: a.area, selected: a.area === area }, `${a.area}, ${many(a.routes, "route", "routes")}`))),
+      ...areas.map(a => el("option", { value: a.area, selected: a.area === area }, `${a.area}${a.name ? ` – ${a.name}` : ""}, ${many(a.routes, "route", "routes")}`))),
     problem ? el("div", { class: "error", role: "alert", style: "margin-top:8px" }, tx`That was not done: ${problem}`) : "",
     adrift.length ? el("div", { style: "margin-top:8px" }, el("span", { class: "tag warn" }, tx`${adrift.length} adrift`),
       el("span", { class: "sub" }, adrift.length === 1 ? tx(" Something was decided about a sign that is no longer there. ") : tx(" Things were decided about signs that are no longer there. ")),

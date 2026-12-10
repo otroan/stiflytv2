@@ -70,7 +70,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import seasons
-from stiflyt2.domain import identity
+from stiflyt2.domain import area_names, identity
 from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.domain.routes import abroad as routes_abroad
 from stiflyt2.ops import anchor, undo
@@ -753,7 +753,7 @@ def areas(conn) -> list[dict]:
         GROUP BY 1""", {"summer": seasons.SUMMER})}
     for area, more in areas_of.added(conn).items():         # with the routes added to it from another area
         by_code[area] = by_code.get(area, 0) + len(more)
-    return [{"area": a, "routes": n} for a, n in sorted(by_code.items(), key=lambda x: (-x[1], x[0]))]
+    return [{"area": a, "name": area_names.name(a), "routes": n} for a, n in sorted(by_code.items(), key=lambda x: (-x[1], x[0]))]
 
 
 def listing(conn, area: str | None = None) -> dict:

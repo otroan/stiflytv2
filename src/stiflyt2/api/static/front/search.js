@@ -33,7 +33,7 @@ async function searchFor(q) {
   searchShow([
     { title: tx("Routes"), hits: found.map(r => ({ code: r.code, title: r.code, sub: [r.name, r.discontinued ? tx("discontinued") : null, r.passes && !(r.name || "").includes(r.passes) ? tx`passes ${r.passes}` : null].filter(Boolean).join(", "),
                                                take: () => searchRoute(r) })) },
-    { title: tx("Areas"), hits: areas.filter(a => a.area.startsWith(low)).slice(0, 4).map(a => ({ code: a.area, title: a.area, sub: many(a.routes, "route", "routes"),
+    { title: tx("Areas"), hits: areas.filter(a => a.area.startsWith(low) || (a.name || "").toLowerCase().startsWith(low)).slice(0, 4).map(a => ({ code: a.area, title: a.name || a.area, sub: many(a.routes, "route", "routes"),
                                                                                                take: () => visit({ ...placeFor(PARTS.routes.includes(view) ? view : lastOf("routes")), area: a.area, route: null }) })) },
     { title: tx("Places"), hits: named.map(p => ({ title: p.name, sub: [typeOf(p.type), p.municipality].filter(Boolean).join(", "), take: () => searchPlace(p) })) }]);
 }

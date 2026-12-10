@@ -43,10 +43,10 @@ function renderAreas() {
     ? el("li", { class: "hit area" }, el("label", { class: "grow", style: "display:flex;gap:8px;align-items:baseline;cursor:pointer" },
         el("input", { type: "checkbox", checked: choosingAreas.includes(a.area) ? "" : false,
           onchange: e => { choosingAreas = e.target.checked ? [...choosingAreas, a.area] : choosingAreas.filter(x => x !== a.area); renderAreas(); } }),
-        el("span", { class: "code" }, a.area), choosingAreas.indexOf(a.area) === 0 ? el("span", { class: "sub" }, tx("opens first")) : ""),
+        el("span", { class: "code" }, a.area), a.name ? el("span", {}, a.name) : "", choosingAreas.indexOf(a.area) === 0 ? el("span", { class: "sub" }, tx("opens first")) : ""),
         el("span", { class: "far" }, many(a.routes, "route", "routes")))
     : el("li", { class: "hit area", tabindex: 0, onclick: () => visit({ area: a.area }), onkeydown: enter(() => visit({ area: a.area })) },
-        el("span", { class: "code grow" }, a.area), el("span", { class: "far" }, many(a.routes, "route", "routes")),
+        el("span", { class: "code" }, a.area), el("span", { class: "grow" }, a.name || ""), el("span", { class: "far" }, many(a.routes, "route", "routes")),
         el("span", { class: "far", style: "min-width:62px;text-align:right" }, `${whole(a.route_m / 1000)} km`));
   const yours = mine.map(m => areas.find(a => a.area === m)).filter(Boolean), others = areas.filter(a => !mine.includes(a.area));
   const save = async () => {
@@ -93,10 +93,12 @@ function addedRoutes() {
     can ? el("form", { class: "actions", onsubmit: e => { e.preventDefault(); if (code.value.trim()) change(() => send("POST", `areas/${area}/added`, { code: code.value.trim() })); } },
       code, el("button", { class: "btn" }, tx("Add it here"))) : "");
 }
+// The area's letters, and its name where it is known: har – Hardangervidda.
+function areaTitle(code) { const a = areas.find(x => x.area === code); return a && a.name ? [code, el("span", { class: "named" }, ` – ${a.name}`)] : code; }
 function renderArea() {
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null }) }, tx("‹ Areas")));
   if (!over) {
-    panel.replaceChildren(back, el("h2", { class: "area" }, area), overProblem ? el("div", { class: "error" }, tx`Could not get the routes: ${overProblem}`) : el("div", { class: "sub" }, tx("Loading…")));
+    panel.replaceChildren(back, el("h2", { class: "area" }, ...[areaTitle(area)].flat()), overProblem ? el("div", { class: "error" }, tx`Could not get the routes: ${overProblem}`) : el("div", { class: "sub" }, tx("Loading…")));
     return;
   }
   const S = over.statistics, far = m => `${whole(m / 1000)} km`, rows = routesListed(), T = found && found.totals;
@@ -105,7 +107,7 @@ function renderArea() {
   const ungraded = (S.gradings.I || 0) + (S.gradings.none || 0), byNumbers = over.routes.filter(r => r.grading_from === "length and climb").length;
   const passed = Object.entries(S.places).map(([kind, n]) => many(n, ...(PLACES[kind] || PLACES.other)));
   panel.replaceChildren(back,
-    el("h2", { class: "area" }, area),
+    el("h2", { class: "area" }, ...[areaTitle(area)].flat()),
     el("div", { class: "sub" }, tx`${many(S.routes, "route", "routes")} in use.`),
     S.routes ? el("dl", { class: "facts" },
       ...fact(tx("Routes"), far(S.route_m), el("span", { class: "sub" }, tx(", each walked for itself"))),

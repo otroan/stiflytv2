@@ -644,8 +644,9 @@ function listAreas() {
   areaSelect.replaceChildren(el("option", { value: "" }, tx("Choose an area prefix…")),
     ...everyArea.filter(a => !mine || mine.has(a.prefix)).map(a => {
       const t = mine && mine.get(a.prefix);
-      return el("option", { value: a.prefix }, t ? tx`${a.prefix}  (${t.routes} routes, ${Math.round(t.ground_m / 1000).toLocaleString(NUMBERS)} km of ground)`
-                                                 : tx`${a.prefix}  (${a.routes} routes, ${a.km.toLocaleString(NUMBERS)} km)`); }));
+      const named = a.name ? `${a.prefix} – ${a.name}` : a.prefix;
+      return el("option", { value: a.prefix }, t ? tx`${named}  (${t.routes} routes, ${Math.round(t.ground_m / 1000).toLocaleString(NUMBERS)} km of ground)`
+                                                 : tx`${named}  (${a.routes} routes, ${a.km.toLocaleString(NUMBERS)} km)`); }));
   areaSelect.value = chosen;
 }
 // The areas side by side, per season and maintainer, as last read: coming back to one, shown at once and read anew.

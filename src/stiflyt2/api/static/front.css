@@ -94,6 +94,7 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 label.field { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; }
 /* An area and a route, in numbers. */
 h2.area { font: 600 24px/1.1 var(--tight); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
+h2.area .named { text-transform: none; letter-spacing: 0; }
 h2 .code { font: 600 17px var(--tight); margin-right: 8px; }
 dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 10px 0 12px; }
 dl.facts dt { color: var(--muted); font-size: 13px; padding-top: 2px; }

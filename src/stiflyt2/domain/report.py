@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 
 from stiflyt2 import seasons
-from stiflyt2.domain import mapdata, worklist
+from stiflyt2.domain import area_names, mapdata, worklist
 
 PROBLEMS = {  # in the order of the to-do list
     "shape": "not one line",
@@ -146,7 +146,7 @@ def areas(conn, maintainer: str | None = None, *, season: str = seasons.SUMMER) 
     rows: dict[str, dict] = {}
 
     def row(area: str) -> dict:
-        return rows.setdefault(area, {"area": area, "turrutebasen": dict.fromkeys(
+        return rows.setdefault(area, {"area": area, "name": area_names.name(area), "turrutebasen": dict.fromkeys(
             ("routes", "route_m", "ground_m", "marked_m", "unmarked_m", "water_m"), 0), "yours": dict.fromkeys(
             ("routes", "done", "route_m", "ground_m", "marked_m", "unmarked_m", "unknown_m", "glacier_m", "water_m"), 0)})
 

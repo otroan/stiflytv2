@@ -131,11 +131,14 @@ def anchor_detail(conn, anchor_id: str) -> dict | None:
 
 def areas(conn, season: str = seasons.SUMMER) -> list[dict]:
     """The areas Turrutebasen has routes of, of a season (its winter routes among the ski trails): how many, how far."""
+    from stiflyt2.domain import area_names
+
     t = seasons.CANDIDATES[seasons.known(season)]
-    return _rows(conn, f"""
+    found = _rows(conn, f"""
         SELECT area_prefix AS prefix, count(*)::int AS routes,
                round(sum(length_m) / 1000)::int AS km
         FROM source_index.{t.route} WHERE area_prefix IS NOT NULL GROUP BY 1 ORDER BY 1""", {}) if _has(conn, t.route) else []
+    return [{**a, "name": area_names.name(a["prefix"])} for a in found]
 
 
 def route_detail(conn, route_id: str) -> dict | None:
