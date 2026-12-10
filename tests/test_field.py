@@ -89,6 +89,9 @@ def test_what_makes_the_page_an_app_is_reached_without_signing_in_and_the_page_a
     # Asked again: from the disk, not from Kartverket.
     assert signed.get(f"{V1}/basemap/topo/12/2170/1150.png", headers=hers).content == PNG and len(kartverket.asked) == 1
     assert (tmp_path / "topo/12/2170/1150.png").read_bytes() == PNG
+    # How much an area's map is, without the tiles themselves.
+    brief = signed.get(f"{V1}/basemap/areas/xyz?brief=true", headers=hers).json()
+    assert "list" not in brief and (brief["area"], brief["tiles"], brief["bytes"]) == ("xyz", 0, 0)
     # Off the map, or deeper than is kept: no such tile, and Kartverket is not asked.
     for off in ("topo/12/5000/1150.png", "topo/16/1/1.png", "grey/12/2170/1150.png"):
         assert signed.get(f"{V1}/basemap/{off}", headers=hers).status_code == 404, off
@@ -154,3 +157,15 @@ def test_the_field_pages_scripts_say_no_name_twice_and_the_worker_keeps_what_the
         page = client.get("/felt").text
         loads = set(re.findall(r'(?:src|href)="([^"]+\.(?:js|css|png|webmanifest))"', page))
         assert loads <= set(field_api.SHELL + field_api.MAPLIBRE), loads - set(field_api.SHELL + field_api.MAPLIBRE)
+
+
+def test_how_much_an_areas_map_weighs_goes_by_the_tiles_kept_of_each_level_and_a_guess_for_the_rest(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "basemap_dir", tmp_path)
+    tiles = [(15, x, 1) for x in range(30)] + [(12, x, 1) for x in range(4)]
+    for _, x, _ in tiles[:20]:                          # twenty of the finest kept, at 1000 bytes each
+        here = basemap.path("topo", 15, x, 1)
+        here.parent.mkdir(parents=True, exist_ok=True)
+        here.write_bytes(b"x" * 1000)
+    told = basemap.weight("topo", tiles)
+    assert (told["tiles"], told["kept"]) == (34, 20)
+    assert told["bytes"] == 30 * 1000 + 4 * basemap.GUESS_COARSE     # the finest by those kept, the coarse by the guess

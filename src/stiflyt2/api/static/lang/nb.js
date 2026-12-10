@@ -1753,7 +1753,7 @@ const NB = {
 "A photo here": "Et bilde her",
 "A place": "Et sted",
 "Add a photo": "Legg til et bilde",
-"An area's map along its routes, and its routes and places, kept on the phone for where there is no connection. Take it along on Wi-Fi: an area is 50 to 300 MB.": "Kartet langs et områdes ruter, og rutene og stedene der, lagret på telefonen til der det ikke er dekning. Last det ned på wifi: et område er 50 til 300 MB.",
+"An area's map along its routes, and its routes and places, kept on the phone for where there is no connection. Take it along on Wi-Fi: an area is a few hundred MB.": "Kartet langs et områdes ruter, og rutene og stedene der, lagret på telefonen til der det ikke er dekning. Last det ned på wifi: et område er noen hundre MB.",
 "An issue is said of a route, and there is no route of ours within {0} m. A photo is kept where you stand.": "En sak meldes på en rute, og ingen av våre ruter er innen {0} m. Et bilde lagres der du står.",
 "Another photo": "Et annet bilde",
 "Bring up to date": "Oppdater",
@@ -1830,5 +1830,15 @@ const NB = {
 "with a photo": "med bilde",
 "{0} m from": "{0} m fra",
 "{0} of {1} tiles": "{0} av {1} kartfliser",
-"{0} sent": "{0} sendt"
+"{0} sent": "{0} sendt",
+"Looked after": "Tilsyn og dugnad",
+"None": "Ingen",
+"Open it in the full pages": "Åpne den på de vanlige sidene",
+"Reported {0} by {1}": "Meldt {0} av {1}",
+"Routes, issues and photos…": "Ruter, saker og bilder…",
+"Show on the map": "Vis på kartet",
+"The issue": "Saken",
+"Which route?": "Hvilken rute?",
+"due": "forfalt",
+"none recorded": "ingen registrert"
 };

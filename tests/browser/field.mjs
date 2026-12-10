@@ -118,6 +118,25 @@ if (issue) {
   check("with its photo", photos.length === 1, JSON.stringify(photos.map(p => p.id)));
 }
 
+// The route one stands on, opened: its length, and the issue just sent among what is open on it. The issue is on the
+// map, and its photo opens.
+await js(`routeSheet(${JSON.stringify({ id: spot.id, code: spot.code })})`);
+check("the route's sheet opens with what it is", await until(`Boolean(document.querySelector("#ask .facts .sizes")) || Boolean(document.querySelector("#ask .facts h3"))`, 20),
+  await js(`document.getElementById("ask").innerText.slice(0, 200)`));
+if (issue) {
+  check("with the issue just sent among what is open on it", await until(`document.getElementById("ask").innerText.includes(${JSON.stringify(said.slice(0, 40))})`, 20));
+  await shoot("route");
+  check("the issue is on the map", await until(`map.getSource("issues").serialize().data.features.some(f => f.properties.id === ${JSON.stringify(issue.id)})`, 20));
+  await js(`(async () => issueSheet(await findIn("issues", ${JSON.stringify(issue.id)})))()`);
+  check("the issue's sheet shows its photo", await until(`Boolean(document.querySelector("#ask .thumbs img"))`, 20));
+  await js(`document.querySelector("#ask .thumbs button").click()`);
+  check("and the photo opens", await until(`(() => { const i = document.querySelector("#ask img.whole"); return Boolean(i && i.complete && i.naturalWidth > 0); })()`, 20));
+  await shoot("photo");
+  await js(`askClose()`);
+}
+const weighs = JSON.parse(await js(`(async () => JSON.stringify(await ask("basemap/areas/${AREA}", { brief: true })))()`));
+check("the area's map says how much it is", weighs.tiles > 0 && weighs.bytes > 0 && !("list" in weighs), JSON.stringify(weighs));
+
 // Without the network: the page opens all the same, with the routes, and says it is offline.
 await setOffline(true);
 await open();

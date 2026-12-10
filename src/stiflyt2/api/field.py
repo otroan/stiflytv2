@@ -95,12 +95,13 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
         return FileResponse(here, media_type="image/png", headers={"Cache-Control": "private, max-age=604800"})
 
     @app.get("/api/v1/basemap/areas/{area}")
-    def area_map(_: May, area: Annotated[str, InPath(pattern="^[A-Za-z]{3}$")]) -> dict:
+    def area_map(_: May, area: Annotated[str, InPath(pattern="^[A-Za-z]{3}$")], brief: bool = False) -> dict:
         """An area's map for a phone to take along: its tiles as [z, x, y], coarse to fine, and about how much they
-        weigh. Every tile of the coarser levels over the area, and of the finer ones those near its routes."""
+        weigh. Every tile of the coarser levels over the area, and of the finer ones those near its routes. Brief: how
+        much, without the tiles."""
         with read.connection() as conn:
             conn.execute(f"SET LOCAL statement_timeout = {60_000}")
             tiles = basemap.area_tiles(conn, area)
         return {"area": area.lower(), "name": area_name(area), "layer": "topo",
                 "url": "/api/v1/basemap/topo/{z}/{x}/{y}.png", **basemap.weight("topo", tiles),
-                "list": [list(t) for t in tiles]}
+                **({} if brief else {"list": [list(t) for t in tiles]})}

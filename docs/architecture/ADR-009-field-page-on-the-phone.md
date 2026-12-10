@@ -59,6 +59,10 @@ written anew. That needs an Apple developer account and TestFlight.
 
 ## Not decided
 
-- Reports (an inspection, a work party) from the phone, and signs looked at
-  on the spot: the next things to bring to it.
+- Reports (an inspection, a work party) from the phone, an issue marked done
+  on the spot, and signs looked at there: the next things to bring to it
+  (asked 2026-12-10, with a route's details and the photos, which came first).
+- Smaller map packages: Kartverket's tiles weigh 45 to 125 kB as PNG, so an
+  area is 70 to 450 MB. Made WebP on the server they would likely be a third
+  or a quarter of that.
 - How long the server keeps the map before it is fetched again (60 days now).

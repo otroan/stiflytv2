@@ -8,6 +8,8 @@ const $ = id => document.getElementById(id);
 const empty = { type: "FeatureCollection", features: [] };
 const FIELD_KINDS = ["clearing", "marking", "sign", "bridge", "wet", "other"];     // notices are not said from here
 const KIND_SAYS = { clearing: tx("Clearing"), marking: tx("Marking"), sign: tx("Sign or post"), bridge: tx("Bridge"), wet: tx("Wet ground"), other: tx("Other") };
+const ALL_KINDS = { ...KIND_SAYS, closed: tx("Closed"), warning: tx("Warning") };
+const GRADING = { G: tx("Green, easy"), B: tx("Blue, medium"), R: tx("Red, demanding"), S: tx("Black, expert"), I: tx("Not graded") };
 const NEAR_M = 150;           // a route this near is one an issue may be said of
 const ON_M = 25;              // this near, or within how sure the position is, one is on it
 const STALE_MS = 120000;      // a position older than this is said to be old
@@ -16,7 +18,7 @@ const VIEW_KEY = "stiflyt2.felt.view", ME_KEY = "stiflyt2.felt.me", AREA_KEY = a
 
 let me = JSON.parse(localStorage.getItem(ME_KEY) || "null");     // who one was when last asked: the page works on without
 let season = seasonAsked(), here = null, problem = null, signedOut = false, shown = [];
-const names = {}, namesAsked = new Set();
+const names = {}, areaKept = {};
 
 // --- asking the service ----------------------------------------------------------------------------------------------
 
@@ -40,6 +42,8 @@ const ask = (path, params = {}) => {
 };
 const mayReport = () => Boolean(me && (me.edits || me.operates) && (me.features || []).includes("issues"));
 const mayPhoto = () => Boolean(me && (me.edits || me.operates) && (me.features || []).includes("photos"));
+const has = feature => Boolean(me && (me.features || []).includes(feature));
+const areaOf = code => code.slice(0, 3).toLowerCase();
 
 // --- the map ---------------------------------------------------------------------------------------------------------
 
@@ -51,12 +55,16 @@ const map = new maplibregl.Map({
     sources: {
       base: { type: "raster", tileSize: 256, maxzoom: 15, attribution: tx("© Kartverket"), tiles: [location.origin + TILE_URL] },
       routes: { type: "geojson", data: empty }, places: { type: "geojson", data: empty },
+      issues: { type: "geojson", data: empty }, photos: { type: "geojson", data: empty },
     },
     layers: [
       { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -0.3, "raster-brightness-min": 0.1 } },
       { id: "routes-edge", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-opacity": 0.9, "line-width": ROUTE_EDGE.summer } },
       { id: "routes", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#7a1e2c", "line-width": ROUTE_WIDTH.summer } },
       { id: "places", type: "circle", source: "places", minzoom: 9, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3.5, 14, 6], "circle-color": "#fff", "circle-stroke-color": "#16242e", "circle-stroke-width": 2 } },
+      // The photos taken here, small and blue; the open issues over them, amber, and a notice to walkers red.
+      { id: "photos", type: "circle", source: "photos", minzoom: 11, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 16, 6], "circle-color": "#1565c0", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } },
+      { id: "issues", type: "circle", source: "issues", minzoom: 8, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 8], "circle-color": ["case", ["get", "notice"], "#b3261e", "#e0a100"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
     ],
   },
 });
@@ -66,7 +74,7 @@ const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAc
   trackUserLocation: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 15 } });
 map.addControl(locate, "top-right");
 map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() })); });
+map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() })); drawAreas(); });
 map.on("load", () => locate.trigger());
 const loaded = new Promise(r => map.once("load", r));
 
@@ -81,14 +89,20 @@ locate.on("error", e => {
   sayWhere();
 });
 
-// A click on a route or a place says what it is.
-map.on("click", e => {
-  const hit = map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["places", "routes"] })[0];
-  if (!hit) return;
-  const said = hit.layer.id === "places" ? el("strong", {}, hit.properties.name || tx("A place"))
-    : el("div", {}, ...JSON.parse(hit.properties.routes || "[]").filter(r => r.in_use && !r.discontinued)
-        .map(r => el("div", {}, el("strong", {}, r.code), names[r.code] ? ` ${names[r.code]}` : "")));
-  new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(said).addTo(map);
+// A tap on the map opens what is under the finger: an issue, a photo, a place, or the route (asked which, where
+// several run on the line).
+map.on("click", async e => {
+  const hit = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["issues", "photos", "places", "routes"] });
+  const first = layer => hit.find(h => h.layer.id === layer);
+  const issue = first("issues"), photo = first("photos"), place = first("places"), line = first("routes");
+  if (issue) { issueSheet(await findIn("issues", issue.properties.id)); return; }
+  if (photo) { photoView(await findIn("photos", photo.properties.id)); return; }
+  if (place) { new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(el("strong", {}, place.properties.name || tx("A place"))).addTo(map); return; }
+  if (!line) return;
+  const routes = JSON.parse(line.properties.routes || "[]").filter(r => r.in_use && !r.discontinued);
+  if (routes.length === 1) routeSheet(routes[0]);
+  else if (routes.length) askOpen(el("h2", {}, tx("Which route?")), el("ul", { class: "items" }, ...routes.map(r => el("li", {},
+    el("button", { type: "button", class: "pick", onclick: () => routeSheet(r) }, routeSaid(r))))), row(button(tx("Close"), askClose, "big second")));
 });
 
 // The routes of the season in use, with what is needed to find the nearest quickly.
@@ -141,11 +155,127 @@ function near(at, within) {
   return [...best.values()].sort((a, b) => a.m - b.m);
 }
 
-// The names of an area's routes, read once: for saying which route one is on.
-function nameArea(area) {
-  if (namesAsked.has(`${season}/${area}`)) return;
-  namesAsked.add(`${season}/${area}`);
-  ask(`owned/areas/${area}`, { season }).then(a => { for (const r of a.routes || []) names[r.code] = r.name; sayWhere(); }).catch(() => namesAsked.delete(`${season}/${area}`));
+// What is known of an area in the season: its routes with their names and lengths, the issues and the photos there,
+// and when each route was last inspected and had a work party (each part for one who has its feature). Read once, and
+// again after something has been sent.
+function areaData(area) {
+  const key = `${season}/${area}`;
+  if (!areaKept[key]) areaKept[key] = Promise.all([
+    ask(`owned/areas/${area}`, { season }).catch(() => null),
+    has("issues") ? ask("issues", { area, season }).catch(() => []) : [],
+    has("photos") ? ask("photos", { area, season }).catch(() => []) : [],
+    has("reports") ? ask("reports/status", { area, season }).catch(() => []) : [],
+  ]).then(([over, issues, photos, status]) => {
+    if (!over) delete areaKept[key];                  // not to be had just now: asked again later
+    for (const r of (over && over.routes) || []) names[r.code] = r.name;
+    return { over, issues, photos, status };
+  });
+  return areaKept[key];
+}
+function nameArea(area) { if (!areaKept[`${season}/${area}`]) areaData(area).then(sayWhere); }
+async function findIn(kind, id) {
+  for (const [key, kept] of Object.entries(areaKept)) {
+    if (!key.startsWith(`${season}/`)) continue;
+    const found = ((await kept)[kind] || []).find(x => x.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+// The first point of whatever an issue's place is given as: a spot, or the first of its lines.
+function firstPoint(x) {
+  while (Array.isArray(x) && Array.isArray(x[0])) x = x[0];
+  return Array.isArray(x) && typeof x[0] === "number" ? x.slice(0, 2) : x && x.coordinates ? firstPoint(x.coordinates) : x && x.geometry ? firstPoint(x.geometry) : null;
+}
+const spotOf = e => e.lon !== null && e.lon !== undefined ? [e.lon, e.lat] : firstPoint(e.lines && e.lines[0]);
+
+// The open issues and the photos of the areas on the map, drawn when the map has stopped.
+async function drawAreas() {
+  if (map.getZoom() < 9 || !shown.length) return;
+  const b = map.getBounds(), areas = new Set();
+  for (const s of shown) if (s.b[0] <= b.getEast() && s.b[2] >= b.getWest() && s.b[1] <= b.getNorth() && s.b[3] >= b.getSouth()) for (const r of s.routes) areas.add(areaOf(r.code));
+  if (areas.size > 8) return;
+  await Promise.all([...areas].map(areaData));
+  const issues = new Map(), photos = new Map();
+  for (const [key, kept] of Object.entries(areaKept)) {
+    if (!key.startsWith(`${season}/`)) continue;
+    const d = await kept;
+    for (const x of d.issues || []) { const at = spotOf(x); if (x.open && at) issues.set(x.id, { type: "Feature", geometry: { type: "Point", coordinates: at }, properties: { id: x.id, notice: Boolean(x.notice) } }); }
+    for (const x of d.photos || []) if (x.lon !== null && x.lon !== undefined) photos.set(x.id, { type: "Feature", geometry: { type: "Point", coordinates: [x.lon, x.lat] }, properties: { id: x.id } });
+  }
+  await loaded;
+  map.getSource("issues").setData({ type: "FeatureCollection", features: [...issues.values()] });
+  map.getSource("photos").setData({ type: "FeatureCollection", features: [...photos.values()] });
+}
+
+// --- a route, an issue, a photo --------------------------------------------------------------------------------------
+
+const photoUrl = (p, size) => new URL(`photos/${p.id}/${size}`, API).href;
+const madeOn = at => at ? new Date(at).toLocaleDateString(NUMBERS, { day: "numeric", month: "short", year: "numeric" }) : "";
+const hm = minutes => tx`${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+const short = (text, most = 120) => text && text.length > most ? `${text.slice(0, most - 1)}…` : text || "";
+const newest = list => [...list].sort((a, b) => String(b.taken_at || b.made_at).localeCompare(String(a.taken_at || a.made_at)));
+function thumbs(list, most = 12) {
+  return el("div", { class: "thumbs" }, ...newest(list).slice(0, most).map(p => el("button", { type: "button", onclick: () => photoView(p), "aria-label": p.caption || tx("A photo") },
+    el("img", { src: photoUrl(p, "thumb"), alt: "", loading: "lazy" }))), list.length > most ? el("span", { class: "faint" }, tx`and ${list.length - most} more`) : null);
+}
+function upkeep(said, x) {
+  if (!x) return el("div", {}, `${said}: `, el("span", { class: "faint" }, tx("none recorded")));
+  return el("div", { class: x.due ? "due" : "" }, `${said}: ${x.year_only ? String(x.done_on).slice(0, 4) : madeOn(x.done_on)}`,
+    x.all_of_it ? "" : tx(", part of it"), x.due ? el("strong", {}, ` · ${tx("due")}`) : "");
+}
+
+// A route: how long and how hard, who looks after it, what is open on it, when it was last seen to, what is said of
+// it, and its photos. What was read before is shown without a connection.
+async function routeSheet(ref) {
+  const area = areaOf(ref.code), facts = el("div", { class: "facts" }, el("p", { class: "faint" }, tx("Loading…")));
+  askOpen(el("h2", {}, routeSaid(ref)), facts, row(button(tx("Close"), askClose, "big second")));
+  ASK.dataset.route = ref.id;
+  const [data, detail, photos] = await Promise.all([areaData(area), ask(`owned/routes/${ref.id}`).catch(() => null),
+    has("photos") ? ask("photos", { route: ref.id, season }).catch(() => null) : null]);
+  if (!ASK.open || ASK.dataset.route !== ref.id) return;          // closed, or another opened meanwhile
+  const o = ((data.over && data.over.routes) || []).find(x => x.id === ref.id) || {}, said = [];
+  ASK.querySelector("h2").replaceChildren(routeSaid(ref));
+  const sizes = [o.on_foot_m ? km(o.on_foot_m / 1000) : null, o.up_m !== undefined && o.up_m !== null ? `↑ ${o.up_m} m  ↓ ${o.down_m} m` : null,
+                 o.minutes ? hm(o.minutes) : null].filter(Boolean);
+  if (sizes.length) said.push(el("p", { class: "sizes" }, sizes.join(" · ")));
+  if (o.grading) said.push(el("p", {}, el("span", { class: `grade ${o.grading}`, "aria-hidden": "true" }), GRADING[o.grading] || o.grading));
+  const who = detail && (detail.maintainers || []).map(m => m.name).join(", ");
+  if (who) said.push(el("p", { class: "faint" }, tx`Maintained by ${who}`));
+  if (has("issues")) {
+    const open = (data.issues || []).filter(e => e.open && (e.routes || []).some(x => x.id === ref.id)).sort((a, b) => Number(b.notice) - Number(a.notice));
+    said.push(el("h3", {}, tx("Open issues and notices")), open.length ? el("ul", { class: "items" }, ...open.map(e => el("li", { class: e.notice ? "notice" : "" },
+      el("button", { type: "button", class: "pick", onclick: () => issueSheet(e) }, el("strong", {}, ALL_KINDS[e.kind] || e.kind), `: ${short(e.text)}`,
+        el("div", { class: "faint" }, madeOn(e.made_at))))))
+      : el("p", { class: "faint" }, tx("None")));
+  }
+  const kept = (data.status || []).find(x => x.id === ref.id);
+  if (kept) said.push(el("h3", {}, tx("Looked after")), upkeep(tx("Inspection"), kept.inspection), upkeep(tx("Work party"), kept.work));
+  if (detail && detail.description) said.push(el("details", {}, el("summary", {}, tx("Description")), el("p", { class: "described" }, detail.description)));
+  if (photos && photos.length) said.push(el("h3", {}, tx("Photos")), thumbs(photos));
+  said.push(el("p", {}, el("a", { href: `/?area=${area}&route=${encodeURIComponent(ref.code)}${season === "winter" ? "&season=winter" : ""}` }, tx("Open it in the full pages"))));
+  facts.replaceChildren(...said);
+}
+
+async function issueSheet(e) {
+  if (!e) return;
+  const data = e.area ? await areaData(e.area) : { photos: [] }, pics = (data.photos || []).filter(p => p.entry === e.id), at = spotOf(e);
+  askOpen(el("h2", { class: e.notice ? "notice" : "" }, ALL_KINDS[e.kind] || e.kind),
+    e.says ? el("p", { class: "faint" }, e.says) : null,
+    el("p", { class: "described" }, e.text),
+    el("p", { class: "faint" }, tx`Reported ${madeOn(e.made_at)} by ${e.made_by || "?"}`),
+    pics.length ? thumbs(pics) : null,
+    row(...(e.route ? [button(e.route.code, () => routeSheet(e.route), "big second")] : []),
+        ...(at ? [button(tx("Show on the map"), () => { askClose(); map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 15) }); }, "big second")] : [])),
+    row(button(tx("Close"), askClose, "big second")));
+}
+
+function photoView(p) {
+  if (!p) return;
+  const img = el("img", { class: "whole", src: photoUrl(p, "1600"), alt: p.caption || tx("A photo") });
+  img.addEventListener("error", () => { if (!img.dataset.small) { img.dataset.small = "1"; img.src = photoUrl(p, "thumb"); } });   // not on the phone: the small one
+  askOpen(el("h2", {}, p.caption || tx("A photo")), img,
+    el("p", { class: "faint" }, [p.taken_at ? madeOn(p.taken_at) : null, p.made_by].filter(Boolean).join(" · ")),
+    row(...(p.entry ? [button(tx("The issue"), async () => issueSheet(await findIn("issues", p.entry)), "big second")] : []), button(tx("Close"), askClose, "big second")));
 }
 const routeSaid = r => el("span", {}, el("span", { class: "code" }, r.code), names[r.code] ? ` ${names[r.code]}` : "");
 
@@ -155,7 +285,7 @@ function sayWhere() {
   $("snap").disabled = !mayPhoto();
   if (!here) { box.replaceChildren(problem || tx("Waiting for your position…")); return; }
   const close = near(here, NEAR_M), on = close.filter(r => r.m <= Math.max(ON_M, Math.min(here.accuracy, 60)));
-  for (const r of close) nameArea(r.code.slice(0, 3).toLowerCase());
+  for (const r of close) nameArea(areaOf(r.code));
   const old = Date.now() - here.at > STALE_MS ? tx`, ${Math.round((Date.now() - here.at) / 60000)} min ago` : "";
   const sure = el("span", { class: "faint" }, ` · ±${Math.round(here.accuracy)} m${old}`);
   if (on.length) box.replaceChildren(tx("On "), ...on.flatMap((r, i) => [i ? tx(" and ") : "", routeSaid(r)]), sure);
@@ -281,7 +411,11 @@ async function sendEach() {
       item.failed = e.message; await outbox.put(item);
     }
   }
-  if (sent) toast(sent === 1 ? tx("Sent") : tx`${sent} sent`);
+  if (sent) {
+    toast(sent === 1 ? tx("Sent") : tx`${sent} sent`);
+    for (const key of Object.keys(areaKept)) delete areaKept[key];      // what was sent is on the map from now on
+    drawAreas();
+  }
 }
 async function sendOne(item) {
   if (item.what === "issue" && !item.entry) {
@@ -323,7 +457,7 @@ async function openOutbox() {
     row(...(items.length ? [button(tx("Send now"), () => sendAll())] : []), button(tx("Close"), askClose, "big second")));
   ASK.dataset.outbox = "1";
 }
-ASK.addEventListener("close", () => { delete ASK.dataset.outbox; });
+ASK.addEventListener("close", () => { delete ASK.dataset.outbox; delete ASK.dataset.route; });
 $("outbox").addEventListener("click", openOutbox);
 
 // --- signing in, the connection, a new version -----------------------------------------------------------------------
@@ -371,13 +505,18 @@ async function areaRow(area) {
   if (taking && taking.area === area) {
     const bar = el("progress", { max: "1", value: "0" }), says = el("span", { class: "faint" }, tx("Starting…"));
     taking.show = (done, all) => { bar.max = all; bar.value = done; says.textContent = tx`${done.toLocaleString(NUMBERS)} of ${all.toLocaleString(NUMBERS)} tiles`; };
+    taking.say = text => { says.textContent = text; };
     li.append(bar, says, el("button", { type: "button", onclick: () => { taking.stop = true; } }, tx("Stop")));
     return li;
   }
   if (had) li.append(el("span", { class: "faint" }, tx`On the phone since ${madeAt(had.at)}: ${MB(had.bytes)}`),
     el("button", { type: "button", onclick: () => takeAlong(area) }, tx("Bring up to date")),
     el("button", { type: "button", onclick: async () => { await caches.delete(`felt-area-${area}`); localStorage.removeItem(AREA_KEY(area)); openMore(); } }, tx("Let go")));
-  else li.append(el("button", { type: "button", disabled: taking ? "disabled" : null, onclick: () => takeAlong(area) }, tx("Take along")));
+  else {
+    const weighs = el("span", { class: "faint" });
+    ask(`basemap/areas/${area}`, { brief: true }).then(p => { weighs.textContent = tx`About ${MB(p.bytes)}`; }).catch(() => {});
+    li.append(weighs, el("button", { type: "button", disabled: taking ? "disabled" : null, onclick: () => takeAlong(area) }, tx("Take along")));
+  }
   return li;
 }
 const AREA_NAMES = {};
@@ -386,12 +525,27 @@ const AREA_NAMES = {};
 // those already on the phone left as they are.
 async function takeAlong(area) {
   if (taking) return;
-  taking = { area, stop: false, show: () => {} };
+  taking = { area, stop: false, show: () => {}, say: () => {} };
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   openMore();
   try {
-    await Promise.all([ask("owned/routes.geojson", { season: "summer" }), ask("owned/routes.geojson", { season: "winter" }), ask("places.geojson"),
-                       ask(`owned/areas/${area}`, { season: "summer" }), ask(`owned/areas/${area}`, { season: "winter" }).catch(() => null)]);
+    // First what is known of the area in both seasons: its routes with all that is said of each, its issues, when the
+    // routes were seen to, and its photos, small. Then the map.
+    taking.say(tx("Routes, issues and photos…"));
+    await ask("places.geojson");
+    for (const s of ["summer", "winter"]) {
+      const quietly = p => p.catch(() => null);
+      const [over, , , , pics] = await Promise.all([quietly(ask(`owned/areas/${area}`, { season: s })), ask("owned/routes.geojson", { season: s }),
+        has("issues") ? quietly(ask("issues", { area, season: s })) : null, has("reports") ? quietly(ask("reports/status", { area, season: s })) : null,
+        has("photos") ? quietly(ask("photos", { area, season: s })) : null]);
+      for (const r of (over && over.routes) || []) {
+        if (taking.stop) break;
+        await Promise.all([quietly(ask(`owned/routes/${r.id}`)), has("photos") ? quietly(ask("photos", { route: r.id, season: s })) : null]);
+      }
+      const small = (pics || []).map(x => photoUrl(x, "thumb"));
+      const each = async () => { while (small.length && !taking.stop) { try { await fetch(small.pop()); } catch {} } };
+      await Promise.all([1, 2, 3, 4].map(each));
+    }
     const pack = await ask(`basemap/areas/${area}`), cache = await caches.open(`felt-area-${area}`), all = pack.list.length;
     let done = 0, bytes = 0, failed = 0, next = 0;
     taking.show(0, all);
@@ -437,7 +591,7 @@ async function openMore() {
     : /iPhone|iPad|iPod/.test(navigator.userAgent) ? el("p", {}, tx("To have Stiflyt as an app: tap Share, then Add to Home Screen.")) : null;
   askOpen(el("h2", {}, tx("Stiflyt in the field")),
     el("section", {}, el("h3", {}, tx("The map to take along")),
-      el("p", { class: "faint" }, tx("An area's map along its routes, and its routes and places, kept on the phone for where there is no connection. Take it along on Wi-Fi: an area is 50 to 300 MB.")),
+      el("p", { class: "faint" }, tx("An area's map along its routes, and its routes and places, kept on the phone for where there is no connection. Take it along on Wi-Fi: an area is a few hundred MB.")),
       areas.size ? el("ul", { class: "items areas" }, ...await Promise.all([...areas].sort().map(areaRow))) : el("p", {}, tx("Choose your areas on the full pages, or stand in one.")),
       room),
     install ? el("section", {}, install) : null,
@@ -456,6 +610,7 @@ $("more").addEventListener("click", openMore);
 async function chooseSeason(to) {
   season = to; seasonChosen(to);
   await showRoutes();
+  drawAreas();
   document.querySelector("#bar .season-switch").replaceWith(seasonSwitch(season, chooseSeason));
 }
 $("season").replaceWith(seasonSwitch(season, chooseSeason));
@@ -476,6 +631,7 @@ $("season").replaceWith(seasonSwitch(season, chooseSeason));
   ask("areas").then(list => { for (const a of list) if (a.name) AREA_NAMES[a.prefix] = a.name; }).catch(() => {});
   sayWhere();
   await Promise.all([showRoutes(), showPlaces()]);
+  drawAreas();
   showOutbox();
   if (standalone() && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if (navigator.onLine && !signedOut) sendAll();

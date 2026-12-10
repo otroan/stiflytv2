@@ -7,15 +7,18 @@
 // - what the service last said (the routes, the areas, who one is): asked of the network first, and what was kept
 //   shown when the network does not answer within a few seconds, or answers that one is signed out (except for who
 //   one is: the page must know that);
+// - the photos seen, small and large: taken from the phone first, as a photo never changes;
 // - the map, kept on the server from Kartverket's (stiflyt2.basemap): taken from the phone first. What has been looked
 //   at is kept up to a number of tiles, the oldest let go; an area's map taken along (the page puts it in a store
 //   of its own, felt-area-<area>) is kept until the person lets it go.
 //
 // What is sent (a POST and the like) goes to the network as it is. What could not be sent is kept by the page.
 const VERSION = "__VERSION__", SHELL = __SHELL__, MAP_TILES = __TILES__;
-const PAGE = `felt-page-${VERSION}`, DATA = "felt-data", MAP = "felt-map";
+const PAGE = `felt-page-${VERSION}`, DATA = "felt-data", MAP = "felt-map", PHOTOS = "felt-photos";
 const WAIT_MS = 6000;
 const TILE = /^\/api\/v1\/basemap\/[a-z]+\/\d+\/\d+\/\d+\.png$/;
+const PHOTO = /^\/api\/v1\/photos\/[0-9a-f-]{36}\/(thumb|1600)$/;       // a photo never changes under its id
+const MOST_PHOTOS = 4000;
 const ANY = { ignoreVary: true, ignoreSearch: false };
 
 self.addEventListener("install", e => {
@@ -41,6 +44,7 @@ self.addEventListener("fetch", e => {
     if (q.mode === "navigate" && url.pathname === "/felt") e.respondWith(ofPage(new Request("/felt")));
     else if (SHELL.includes(url.pathname)) e.respondWith(ofPage(q));
     else if (TILE.test(url.pathname)) e.respondWith(url.searchParams.has("pack") ? fetch(q) : tile(q));
+    else if (PHOTO.test(url.pathname)) e.respondWith(photo(q));
     else if (url.pathname.startsWith("/api/v1/") && !url.pathname.startsWith("/api/v1/auth/log")) {
       // One answer for the page and a copy to keep, made as soon as it comes, before either is read.
       const both = fetch(q).then(r => [r, r.clone()]);
@@ -86,4 +90,16 @@ async function tile(q) {
 async function trim(cache) {
   const keys = await cache.keys();
   for (const k of keys.slice(0, Math.max(0, keys.length - MAP_TILES))) await cache.delete(k);
+}
+
+let photosAdded = 0;
+async function photo(q) {
+  const cache = await caches.open(PHOTOS), kept = await cache.match(q, ANY);
+  if (kept) return kept;
+  const r = await fetch(q);
+  if (r.ok) {
+    await cache.put(q, r.clone());
+    if (++photosAdded % 100 === 0) cache.keys().then(keys => Promise.all(keys.slice(0, Math.max(0, keys.length - MOST_PHOTOS)).map(k => cache.delete(k))));
+  }
+  return r;
 }

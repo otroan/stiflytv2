@@ -22,6 +22,22 @@ Open it once with a connection. After that it opens without one.
 - Where you stand, followed as you walk (the arrow at the right).
 - At the foot, which route you are on ("On jot48 Gjendebu – Leirvassbu ·
   ±8 m"), or how far it is to the nearest, within 150 m.
+- The open issues (amber, a notice to walkers red) and the photos (small and
+  blue) of the areas on the map, from zoom 9 and 11.
+
+Tap something on the map to open it:
+
+- **A route** (asked which, where several run on the line): its length, climb
+  and time, its grading, who maintains it, its open issues and notices, when
+  it was last inspected and had a work party (due or not), its description,
+  and the photos taken along it. **Open it in the full pages** goes to the
+  route on the front page.
+- **An issue**: what it is, what is said, who reported it and when, its photos,
+  its route, and where it is on the map.
+- **A photo**: the photo, when it was taken and by whom, and its issue.
+
+Each part is there for one who has its feature (`issues`, `photos`,
+`reports`), as on the pages.
 
 ## What you can do there
 
@@ -46,11 +62,13 @@ said, for you to try again or throw away. Signed out, they wait until you
 have signed in.
 
 The page and the routes are kept on the phone as you use it, and so is the
-map you have looked at (the latest 15,000 tiles). Before a trip, take the
-area's map along under **⋯**, **The map to take along**: every tile of the
-coarser levels over the area, and the finer ones within a kilometre of its
-routes, with its routes and places of both seasons. An area is 50 to 300 MB:
-do it on Wi-Fi. **Bring up to date** fetches it again; **Let go** takes it off
+map you have looked at (the latest 15,000 tiles), and the photos you have
+opened. Before a trip, take the area's map along under **⋯**, **The map to
+take along**: every tile of the coarser levels over the area, and the finer
+ones within a kilometre of its routes, with its routes and places of both
+seasons, all that is said of each route, its issues, when the routes were seen
+to, and its photos, small. An area is 70 to 450 MB, said beside it before it
+is taken: do it on Wi-Fi. **Bring up to date** fetches it again; **Let go** takes it off
 the phone.
 
 The phone may clear what a page keeps when it runs short of room. On the home
@@ -67,7 +85,9 @@ has said yes.
   `var/basemap` (`STIFLYT2_BASEMAP_DIR`), fetched again after 60 days.
   DNT's agreement with Kartverket lets it keep the map. Feature `field`.
 - `GET /api/v1/basemap/areas/{area}`: an area's map for a phone to take along,
-  its tiles as `[z, x, y]` and about how much they weigh. Feature `field`.
+  its tiles as `[z, x, y]` and about how much they weigh (`?brief=true`: how
+  much, without the tiles). Worked out stretch by stretch, at most once an
+  hour. Feature `field`.
 - `stiflyt2 basemap fetch <area>`: fetch an area's map ahead, so that the first
   phone to take it along need not wait for Kartverket.
 

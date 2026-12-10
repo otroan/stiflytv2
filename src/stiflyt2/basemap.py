@@ -28,7 +28,10 @@ LAYERS = {"topo": "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmer
 FRESH_DAYS = 60
 LEAST_Z, WIDE_Z, MOST_Z = 5, 12, 15
 AROUND_M, ALONG_M = 5000, 1000
-GUESS_BYTES = 20_000             # what a tile not yet kept is taken to weigh, in saying how much an area's map is
+# What a tile not yet kept is taken to weigh, by its level, in saying how much an area's map is: as Kartverket's were
+# found to weigh in the mountains (2026-12-10). A level of which enough are kept goes by those.
+GUESS_BYTES = {13: 77_000, 14: 69_000, 15: 44_000}
+GUESS_COARSE = 110_000
 WORLD = 20037508.342789244       # half the width of the world in web Mercator, in its metres
 
 
@@ -130,11 +133,16 @@ def area_tiles(conn, area: str) -> list[tuple[int, int, int]]:
 
 def weight(layer: str, tiles: list[tuple[int, int, int]]) -> dict:
     """How much of an area's map is kept here, and about how much it weighs on a phone."""
-    kept = bytes_ = 0
+    kept, bytes_, by_level = 0, 0, {}
     for z, x, y in tiles:
         here = path(layer, z, x, y)
+        level = by_level.setdefault(z, [0, 0, 0])            # tiles, kept, their bytes
+        level[0] += 1
         if here.is_file():
-            kept += 1
-            bytes_ += here.stat().st_size
-    guess = bytes_ / kept if kept else GUESS_BYTES
-    return {"tiles": len(tiles), "kept": kept, "bytes": round(bytes_ + (len(tiles) - kept) * guess)}
+            level[1] += 1
+            level[2] += here.stat().st_size
+    for z, (n, k, b) in by_level.items():
+        kept += k
+        guess = b / k if k >= 20 else GUESS_BYTES.get(z, GUESS_COARSE)
+        bytes_ += b + (n - k) * guess
+    return {"tiles": len(tiles), "kept": kept, "bytes": round(bytes_)}
