@@ -564,7 +564,12 @@ lets a person take the description. Left:
 
 ### What a route is called: nobody hands out the numbers
 
-To think through; nothing is decided (raised 2026-11-18).
+Partly answered 2026-12-10: the tool keeps a register of its own until DNT or
+Kartverket keeps one ([ADR-008](architecture/ADR-008-route-number-register.md),
+[reference](reference/route-numbers.md)). A number has one form and is given
+once. Who hands out numbers in an area shared by several associations is
+still open, and so is Oslomarka (osl). Raised 2026-11-18; how it was thought
+through:
 
 The case that raised it: `jot91` in Turrutebasen is two routes that have
 nothing to do with each other, 15 km apart: Gjendesheim – Bessheim (3.7 km,
@@ -645,7 +650,10 @@ lies off the route; Kartverket is asked to take it off"). Only bits the
 route runs over nowhere would keep a row of their own. Split candidates
 (jot91/1, jot91/2) are not touched by this: their labels differ.
 
-### Routes that look like trip suggestions: ska77 and ska79 (decision held, 2026-12-08)
+### Routes that look like trip suggestions: ska77 and ska79 (withdrawn, 2026-12-10)
+
+Decided: both withdrawn. Kartverket is asked to take ska77 and ska79 off, and the two
+combinations are left to trip suggestions. What follows is how it stood.
 
 Four routes run down Aurlandsdalen from Østerbø. They share 5.3 km below
 Østerbø; then there are two middle parts (A, 4.5 km; B, 3.3 km) and two
@@ -697,6 +705,10 @@ withdrawn (Kartverket then asked to take the numbers off) or kept.
 
 ### Paths in Sweden (asked 2026-12-09)
 
+Answered 2026-12-09: abroad, a route may be laid on OpenStreetMap for now, and
+what lies abroad is kept out of Turrutebasen and the signs. In Norway, FKB
+only. How it stood:
+
 Routes from Femundsmarka end at the border (fem9, fem17, fem18, fem23,
 fem24a, fem24b, fem50): Turrutebasen is Norway's. Their ends are places
 named after where they lead (Skedbrostugan, Grövelsjön, Bolagen) and the
@@ -706,6 +718,32 @@ look too). OSM is loaded for the areas already, and the trip planner walks
 its paths as a produced work. Using it to work out a distance on a sign is
 the planner's kind of use; laying our own lines onto it is the open ODbL
 question above ("OpenStreetMap beyond the trip planner").
+
+### Left when phase 1 was done (2026-12-10)
+
+DNT Oslo og omegn's areas have been gone through. What was found and left:
+
+- **Laying out again leaves a boat stretch out** and draws along the shore,
+  though a point is given on the water (feedback 612). A dry run says
+  `mapped_m`, but does not say plainly that stretches will be drawn.
+- **A discontinued route's stretches are not offered to the way-finding**, so a
+  second historic route over the same line (ron23 over ron24a/ron24b) would
+  draw its line anew (feedback 615).
+- **Two places side by side cannot share one arrival point**: a junction is the
+  arrival point of one place only (Østerbø Fjellstove and Aurlandsdalen
+  turisthytte, feedback 597).
+- **The trip planner**: a per-metre preference still takes a 118 m path over
+  197 m of har47 at Nybu (feedback 552). The planner on the map and the
+  assistant's `plan_walk` give different ways for Finse – Haukeliseter
+  (130 km and 121 km), and dragging the way through a point did not hold
+  (549–551). For the work on the planner and the phone.
+- **plan_way runs out of time** on long ways (feedback 636).
+- **Hardangervidda and Rondane routes taken out for the reindeer**: DNT's list of
+  discontinued routes is awaited (Bjoreidalshytta, Gråhøgdbu).
+- **Warnings by message**: `stiflyt2 health --alert` runs after the nightly
+  refresh, but no way to send is set up (`STIFLYT2_ALERT_URL`, or the SMTP
+  settings, [working together](reference/working-together.md)). Until then a
+  failure is seen only on the page.
 
 ### Rondane: three numbers that were copies, withdrawn (2026-12-08)
 

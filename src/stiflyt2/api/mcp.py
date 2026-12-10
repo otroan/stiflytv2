@@ -453,7 +453,9 @@ class MoveEnd(Args):
 def move_end(c: Call, a: MoveEnd) -> dict:
     """Move one end of a route to another spot. It follows our stretches and Turrutebasen's segments there, or
     the mapped paths and roads where none leads (new stretches). Dropped on the route itself it is cut back;
-    dropped on its own other end it becomes a round trip. No line is moved and no other route is changed."""
+    dropped on its own other end it becomes a round trip. No line is moved and no other route is changed. Dry, it
+    says how long the route becomes (`length_m`) and how much longer that is in metres (`longer_m`); `added` and
+    `dropped` count stretches."""
     rid = _route_id(c.conn, a.route)
     told = routes.move_end(c.conn, rid, routes.detail(c.conn, rid)["version"], c.author, a.end, a.lon, a.lat,
                            dry_run=a.dry_run)

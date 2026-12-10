@@ -1739,3 +1739,100 @@ def test_the_map_reads_anew_only_the_stretches_that_changed(conn):
     # A stretch taken out of its only route is on the map no longer.
     routes.remove_leg(conn, route, routes.detail(conn, route)["version"], mine[-1], AUTHOR)
     assert mine[-1] not in routes.marks(conn) or mine[-1] in {e for e, f in lines.items() if len(f["properties"]["routes"]) > 1}
+
+
+def test_a_line_laid_on_the_mapped_paths_has_no_spur_out_and_back():
+    """hul23: between two parts that ran beside a path, the way found went 75 m up a side path and back (gap 635).
+    The spur is cut out; the ends stay; a hairpin whose two sides are apart is no spur."""
+    there = [(0.0, 0.0), (100.0, 0.0), (100.0, 40.0), (100.2, 0.5), (200.0, 0.0)]
+    laid = routes._unspike(there)
+    assert laid[0] == (0.0, 0.0) and laid[-1] == (200.0, 0.0)
+    assert max(y for _, y in laid) < 2 and routes._spike(laid) is None
+    hairpin = [(0.0, 0.0), (100.0, 0.0), (100.0, 20.0), (0.0, 20.0)]
+    assert routes._unspike(hairpin) == hairpin
+    assert routes._unspike([(0.0, 0.0), (5.0, 0.0)]) == [(0.0, 0.0), (5.0, 0.0)]
+
+
+def test_a_junction_a_route_goes_out_of_and_back_into_is_joined_where_the_two_stretches_part(conn):
+    """hul22 at Øyvassosen: in to a place by a stretch of 57 m, and on by one laid on the path that ran the same way
+    back past the place first (gap 635). The longer is divided where the shorter ends, joined there, and the route
+    goes on from there: the bit walked twice is taken out of it and taken away."""
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    node, one, two = conn.execute("""
+        SELECT n.id::text, min(e.id::text), max(e.id::text) FROM core.node n
+        JOIN core.edge_revision r ON n.id IN (r.a_node, r.b_node)
+        JOIN core.edge e ON e.current_revision_id = r.id AND e.status = 'active'
+        WHERE n.status = 'active' AND n.place_id IS NULL AND r.a_node <> r.b_node
+          AND EXISTS (SELECT 1 FROM core.route_leg l WHERE l.edge_id = e.id AND l.route_id = %(r)s)
+        GROUP BY n.id HAVING count(*) = 2 AND min(ST_Length(r.geom)) > 200 ORDER BY n.id LIMIT 1""",
+        {"r": route}).fetchone()
+
+    def from_node(edge, lo, hi, step):
+        return conn.execute("""
+            SELECT ST_X(ST_Transform(d.geom, 4326)), ST_Y(ST_Transform(d.geom, 4326))
+            FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+                 LATERAL (SELECT CASE WHEN r.a_node = %(n)s THEN r.geom ELSE ST_Reverse(r.geom) END AS g) o,
+                 ST_DumpPoints(ST_Segmentize(ST_LineSubstring(o.g, %(lo)s, %(hi)s), %(step)s)) d
+            WHERE e.id = %(e)s ORDER BY d.path""", {"n": node, "e": edge, "lo": lo, "hi": hi, "step": step}).fetchall()
+
+    metres = conn.execute("SELECT ST_Length(r.geom) FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id "
+                          "WHERE e.id = %s", (one,)).fetchone()[0]
+    far = routes.split(conn, one, AUTHOR, *from_node(one, 60 / metres, 60 / metres, 10)[0])
+    short = conn.execute("""SELECT e.id::text FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+                            WHERE e.status = 'active' AND %(n)s IN (r.a_node, r.b_node) AND %(f)s IN (r.a_node, r.b_node)""",
+                         {"n": node, "f": far}).fetchone()[0]
+    # The other stretch is drawn to leave the junction along the 60 m in to there, and on as it went.
+    routes.redraw(conn, two, AUTHOR, from_node(short, 0, 1, 10)[1:] + from_node(two, 0.2, 0.95, 50))
+    before = routes.detail(conn, route)["length"]["on_foot_m"]
+    assert routes._to_where_they_part(conn, [node], AUTHOR) == 1
+    after = routes.detail(conn, route)
+    assert after["shape"] == "line" and before - after["length"]["on_foot_m"] > 100
+    assert short not in {e for (e,) in conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s", (route,))}
+    assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (short,)).fetchone() == ("retired",)
+    assert far in {n["id"] for n in after["nodes"]} and node not in {n["id"] for n in after["nodes"]}
+
+
+def test_a_route_carried_on_beside_a_stretch_of_another_route_is_put_on_that_stretch(conn):
+    """hul1 carried on to Lenningen fjellstue drew 380 m of its own beside hul2's road (gap 632). The stretch there
+    was is divided where the new line ends on it, the ends joined, the route put on it, and the new line taken away."""
+    from stiflyt2.domain import numbers
+
+    first = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    edge, ends = conn.execute("""
+        SELECT e.id::text, ARRAY[r.a_node::text, r.b_node::text] FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+        JOIN core.edge_revision r ON r.id = e.current_revision_id
+        WHERE l.route_id = %s ORDER BY ST_Length(r.geom) DESC LIMIT 1""", (first,)).fetchone()
+    start = routes.detail(conn, first)["ends"][0]
+    # Laid out to the end of the stretch it reaches first, so that it does not run on the stretch itself.
+    for node, (cut, line) in zip(ends, [(0.6, "ST_LineSubstring(r.geom, 0, 0.6)"),
+                                        (0.4, "ST_Reverse(ST_LineSubstring(r.geom, 0.4, 1))")]):
+        at = conn.execute("SELECT ST_X(ST_Transform(geom, 4326)), ST_Y(ST_Transform(geom, 4326)) FROM core.node WHERE id = %s",
+                          (node,)).fetchone()
+        with conn.transaction() as tried:
+            other = routes.lay_out(conn, AUTHOR, [(start["lon"], start["lat"]), at], numbers.next_free(conn, "bre"))
+            told = routes.detail(conn, other)
+            if node in (told["ends"][0]["id"], told["ends"][1]["id"]) and not conn.execute(
+                    "SELECT 1 FROM core.route_leg WHERE route_id = %s AND edge_id = %s", (other, edge)).fetchone():
+                break
+            raise psycopg.Rollback(tried)
+    else:
+        pytest.skip("no way laid out ends at the stretch without running on it")
+    # A line of its own, laid on 60 % of the stretch there was, from the junction on, as if carried on along a path.
+    far = conn.execute(f"""INSERT INTO core.node (geom) SELECT ST_LineInterpolatePoint(r.geom, {cut})
+                           FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s
+                           RETURNING id::text""", (edge,)).fetchone()[0]
+    new = routes._new_edge(conn, AUTHOR, f"""(SELECT {line} FROM core.edge e
+                                              JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %(e)s)""",
+                           {"e": edge}, node, far, "trail", "drawn", None, None, season="summer")
+    conn.execute("INSERT INTO core.route_leg (route_id, seq, edge_id, reversed) VALUES (%s, 999, %s, false)", (other, new))
+    routes._reorder(conn, other)
+    conn.execute("UPDATE core.edge SET created_at = now() - interval '1 hour' WHERE id <> %s", (new,))
+    before = routes.detail(conn, other)["length"]["on_foot_m"]
+    assert routes._onto_shared(conn, other, AUTHOR) == 1
+    after = routes.detail(conn, other)
+    assert after["shape"] == "line" and abs(after["length"]["on_foot_m"] - before) <= 2
+    assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (new,)).fetchone() == ("retired",)
+    legs = {e for (e,) in conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s", (other,))}
+    shared = {e for (e,) in conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s", (first,))}
+    assert legs & shared and new not in legs
+    assert routes.detail(conn, first)["shape"] == "line"

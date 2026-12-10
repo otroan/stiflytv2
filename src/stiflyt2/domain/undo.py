@@ -57,6 +57,7 @@ _WHAT = {
     "route.crossing_added": later("two ends of {code} joined"),
     "route.laid_out_again": later("{code} laid out again"),
     "route.end_moved": later("an end of {code} moved"),
+    "route.leg_swapped": later("{code} put on a stretch another route runs on"),
     "route.sent_via": later("{code} sent another way"),
     "route.code_changed": later("the code of {code} changed"),
     "route.renamed": later("{code} renamed"),

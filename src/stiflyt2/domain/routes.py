@@ -1351,6 +1351,15 @@ def _apart(conn, a: list, b: list) -> float:
     return conn.execute("SELECT ST_HausdorffDistance(ST_GeomFromText(%s), ST_GeomFromText(%s))", wkt).fetchone()[0]
 
 
+LAYING_S = 300      # laying a long route on the mapped paths (Rondanestien, 444 km), or a stretch in a town's streets
+
+
+def _slow(conn) -> None:
+    """Give laying a route or a stretch on the mapped lines the time it takes: in a town a stretch has hundreds of
+    roads within reach, and a long route has hundreds of stretches (gap 667)."""
+    conn.execute(f"SET LOCAL statement_timeout = '{LAYING_S}s'")
+
+
 def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, reach: float = BETWEEN_M,
                settle: bool = True) -> dict:
     """Lay a stretch on the mapped paths and roads wherever one runs beside it, and between such parts where the
@@ -1367,6 +1376,7 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, reach: fl
     that two stretches now leave by the same line is moved along to where they
     part (`_to_where_they_part`), unless `settle` is false.
     """
+    _slow(conn)
     found = conn.execute(f"""
         SELECT ST_AsGeoJSON(r.geom)::json, round({_LEN})::int, r.kind
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
@@ -1388,7 +1398,8 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, reach: fl
         laid = again
         used |= again["used"]
         bridged += again["between_m"]
-    laid = {**laid, "used": used, "beside_m": first["beside_m"], "between_m": bridged}
+    laid = {**laid, "used": used, "beside_m": first["beside_m"], "between_m": bridged,
+            "coords": _unspike([tuple(c[:2]) for c in laid["coords"]])}
     line = _line(conn, laid["coords"])
     differs = _apart(conn, laid["coords"], old)
     result = {"edge_id": edge_id, "geometry": line["geometry"], "length_m": line["length_m"], "was_m": was_m,
@@ -1411,6 +1422,47 @@ def lay_beside(conn, edge_id: str, author: str, dry_run: bool = False, reach: fl
     return result
 
 
+SPIKE_NEAR_M = 6     # a line this near itself on the way out and on the way back is one line walked twice,
+SPIKE_LEAST_M = 15   # for at least this far each way: a spur the mapped way went in along, not a path to walk
+SPIKE_STEP_M = 2
+
+
+def _at(coords: list, walked: list[float], d: float) -> tuple[float, float]:
+    k = min(max(bisect.bisect_right(walked, d), 1), len(coords) - 1)
+    p, q = coords[k - 1], coords[k]
+    f = 0.0 if walked[k] == walked[k - 1] else (d - walked[k - 1]) / (walked[k] - walked[k - 1])
+    return (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+
+
+def _spike(coords: list) -> tuple[float, float] | None:
+    """Where along the line (from, to, in metres) it goes out and comes back the same way, if it does."""
+    walked = [0.0, *itertools.accumulate(math.dist(p, q) for p, q in itertools.pairwise(coords))]
+    steps = int(walked[-1] // SPIKE_STEP_M)
+    points = [_at(coords, walked, i * SPIKE_STEP_M) for i in range(steps + 1)]
+    for k in range(1, len(points) - 1):
+        t = 1
+        while k - t >= 0 and k + t < len(points) and math.dist(points[k - t], points[k + t]) <= SPIKE_NEAR_M:
+            t += 1
+        if (t - 1) * SPIKE_STEP_M >= SPIKE_LEAST_M:
+            return (k - t + 1) * SPIKE_STEP_M, (k + t - 1) * SPIKE_STEP_M
+    return None
+
+
+def _unspike(coords: list) -> list:
+    """A line without the spurs it goes out along and back the same way (gap 635: laid on the mapped paths, the
+    way found between two parts of hul23 went 75 m up a side path and back). Its ends stay where they are."""
+    for _ in range(20):
+        found = _spike(coords)
+        if found is None:
+            break
+        a, b = found
+        walked = [0.0, *itertools.accumulate(math.dist(p, q) for p, q in itertools.pairwise(coords))]
+        before = [c for c, w in zip(coords, walked) if w < a] or [coords[0]]
+        after = [c for c, w in zip(coords, walked) if w > b] or [coords[-1]]
+        coords = [*before, _at(coords, walked, a), *after]
+    return coords
+
+
 def _ends_of(conn, edges) -> list[str]:
     """The junctions at the ends of these stretches."""
     return [n for (n,) in conn.execute("""
@@ -1431,6 +1483,7 @@ def compare_with_mapped(conn, route_id: str, author: str, version: int | None = 
     Stretches in `leave` are not changed. `reach` is how far off the mapped
     way between two parts that follow a mapped line may lie (`_beside`).
     """
+    _slow(conn)
     if dry_run:     # only looked at: nothing is locked
         route = (_rows(conn, "SELECT code FROM core.route WHERE id = %(id)s AND status = 'active'",
                        {"id": route_id}) or [None])[0]
@@ -1827,7 +1880,7 @@ def _to_where_they_part(conn, nodes, author: str) -> int:
                      LATERAL (SELECT CASE WHEN r.a_node = %(n)s THEN r.geom ELSE ST_Reverse(r.geom) END AS g) o
                 WHERE e.status = 'active' AND %(n)s IN (r.a_node, r.b_node) AND r.a_node <> r.b_node
                   AND r.kind NOT IN ('water', 'glacier', 'connector'))
-            SELECT a.edge, a.kind, a.season, a.from_a, a.planar, b.planar AS other_m,
+            SELECT a.edge, b.edge AS other, a.kind, a.season, a.from_a, a.planar, b.planar AS other_m,
                    (SELECT max(greatest(ST_LineLocatePoint(a.g, ST_StartPoint(d.geom)),
                                         ST_LineLocatePoint(a.g, ST_EndPoint(d.geom))))
                     FROM ST_Dump(ST_Intersection(a.g, ST_Buffer(b.g, %(near)s))) d
@@ -1841,13 +1894,61 @@ def _to_where_they_part(conn, nodes, author: str) -> int:
         if len(pairs) != 1:
             continue
         pair = pairs[0]
-        if (pair["together"] > MOVE_M or pair["planar"] - pair["together"] < SPLIT_END_M
-                or pair["other_m"] - pair["together"] < SPLIT_END_M):
+        if pair["together"] > MOVE_M:
+            continue
+        if pair["planar"] - pair["together"] < SPLIT_END_M or pair["other_m"] - pair["together"] < SPLIT_END_M:
+            moved += _fold_back(conn, node, pair, author)
             continue
         _move_along(conn, node, author, {**pair, "f": pair["together"] / pair["planar"],
                                          "along_m": pair["together"]}, dry_run=False)
         moved += 1
     return moved
+
+
+def _fold_back(conn, node: str, pair: dict, author: str) -> int:
+    """Two stretches from a junction, the one lying wholly along the first part of the other, to its own far end
+    (gap 635: at Øyvassosen hul22 came in from the place by a stretch of 57 m, and went on by one laid on the path
+    that ran the same 55 m back past the place first). Routes that come in by the one and go on by the other walk
+    that bit twice. The longer is divided where the shorter ends, the two joined there, and those routes go on from
+    there: the bit walked twice is taken out of them, and taken away where no route uses it any more. Left as it
+    is where a route comes in by the shorter and not on by the longer. Returns 1 where it was done."""
+    short, long_ = ((pair["other"], pair["edge"]) if pair["other_m"] - pair["together"] < SPLIT_END_M
+                    else (pair["edge"], pair["other"]))
+    far, lon, lat = conn.execute("""
+        SELECT n.id::text, ST_X(ST_Transform(n.geom, 4326)), ST_Y(ST_Transform(n.geom, 4326))
+        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+        JOIN core.node n ON n.id = CASE WHEN r.a_node = %s THEN r.b_node ELSE r.a_node END
+        WHERE e.id = %s""", (node, short)).fetchone()
+    on = [r for (r,) in conn.execute("""SELECT DISTINCT l.route_id::text FROM core.route_leg l
+                                        JOIN core.route t ON t.id = l.route_id AND t.status = 'active'
+                                        WHERE l.edge_id = %s""", (short,))]
+    if not on or any(not conn.execute("SELECT 1 FROM core.route_leg WHERE route_id = %s AND edge_id = %s",
+                                      (r, long_)).fetchone() for r in on):
+        return 0
+    cut = split(conn, long_, author, lon, lat)
+    if cut != far:
+        move_node(conn, cut, author, lon, lat, snap_m=FOLD_JOIN_M)
+    twice = [e for (e,) in conn.execute("""
+        SELECT e.id::text FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+        WHERE e.status = 'active' AND r.a_node <> r.b_node
+          AND ((r.a_node = %(n)s AND r.b_node = %(f)s) OR (r.a_node = %(f)s AND r.b_node = %(n)s))""",
+        {"n": node, "f": far})]
+    if len(twice) != 2:
+        return 0
+    for route_id in on:
+        for edge_id in twice:
+            version = conn.execute("SELECT version FROM core.route WHERE id = %s", (route_id,)).fetchone()[0]
+            if conn.execute("SELECT 1 FROM core.route_leg WHERE route_id = %s AND edge_id = %s",
+                            (route_id, edge_id)).fetchone():
+                remove_leg(conn, route_id, version, edge_id, author)
+    for edge_id in twice:
+        if not conn.execute("""SELECT 1 FROM core.route_leg l JOIN core.route t ON t.id = l.route_id
+                               AND t.status = 'active' WHERE l.edge_id = %s""", (edge_id,)).fetchone():
+            take_away(conn, edge_id, author)
+    return 1
+
+
+FOLD_JOIN_M = 10     # where the shorter of two stretches that fold back ends, the longer is joined to it this near
 
 
 def move_node(conn, node_id: str, author: str, lon: float, lat: float,
@@ -2677,12 +2778,82 @@ def move_end(conn, route_id: str, version: int, author: str, end_node: str, lon:
     carried on to its start by another way than it came, and nothing is cut.
     """
     _route(conn, route_id, version)
+    was = _metres(conn, route_id)
     told = _two_phase(conn, not dry_run, lambda only: _end(
         conn, route_id, AUTOMATIC if only is None else author, end_node, lon, lat, reach_m, only))
+    # `added` and `dropped` count stretches; how much longer the route becomes is said in metres.
+    told.update(was_m=was, longer_m=told["length_m"] - was)
     if not dry_run:
-        _end_moved(conn, author, route_id, told)
+        told["shared"] = _onto_shared(conn, route_id, author)
+        _end_moved(conn, author, route_id, told, **({"shared": told["shared"]} if told["shared"] else {}))
         _touch(conn, route_id, author)
     return {k: v for k, v in told.items() if k != "edges"}
+
+
+BESIDE_SHARED_M = 6        # a new stretch this near one there was, nearly all its length, runs on the same line
+BESIDE_SHARED_PART = 0.9
+
+
+def _onto_shared(conn, route_id: str, author: str) -> int:
+    """A route carried on along a mapped path that a stretch of another route runs on already gets that stretch,
+    not a line of its own beside it (gap 632: hul1 carried on to Lenningen fjellstue drew 380 m beside hul2's road,
+    har30 beside har32's last 6 km into Rauhelleren). The stretch there was is divided where the new one's ends
+    lie on it, the ends joined, the route put on it, and the new line taken away. Returns how many."""
+    shared = 0
+    for new, a, b in conn.execute("""
+            SELECT e.id::text, r.a_node::text, r.b_node::text FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+            JOIN core.edge_revision r ON r.id = e.current_revision_id
+            WHERE l.route_id = %s AND e.created_at = now() AND r.a_node <> r.b_node AND ST_Length(r.geom) >= 30
+              AND r.kind NOT IN ('water', 'glacier', 'connector')""", (route_id,)).fetchall():
+        there = conn.execute("""
+            SELECT o.id::text FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+                 core.edge o JOIN core.edge_revision q ON q.id = o.current_revision_id
+            WHERE e.id = %(e)s AND o.id <> e.id AND o.status = 'active' AND o.season = e.season AND o.created_at < now()
+              AND q.kind NOT IN ('water', 'glacier', 'connector') AND ST_DWithin(q.geom, r.geom, %(near)s)
+              AND NOT EXISTS (SELECT 1 FROM core.route_leg x WHERE x.route_id = %(r)s AND x.edge_id = o.id)
+              AND ST_Length(ST_Intersection(r.geom, ST_Buffer(q.geom, %(near)s))) >= %(part)s * ST_Length(r.geom)
+            ORDER BY ST_Length(q.geom) LIMIT 1""",
+            {"e": new, "r": route_id, "near": BESIDE_SHARED_M, "part": BESIDE_SHARED_PART}).fetchone()
+        if not there:
+            continue
+        for end in (a, b):
+            lon, lat = conn.execute("SELECT ST_X(ST_Transform(geom, 4326)), ST_Y(ST_Transform(geom, 4326)) "
+                                    "FROM core.node WHERE id = %s", (end,)).fetchone()
+            # The stretch of the line there was that lies nearest this end, now that it may have been divided.
+            near, = conn.execute("""
+                SELECT e.id::text FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id,
+                     core.node n WHERE n.id = %(n)s AND e.status = 'active' AND e.id <> %(new)s
+                  AND e.created_at < now() AND ST_DWithin(r.geom, n.geom, %(near)s)
+                ORDER BY ST_Distance(r.geom, n.geom) LIMIT 1""", {"n": end, "new": new, "near": BESIDE_SHARED_M}).fetchone() \
+                or (None,)
+            if near is None:
+                break
+            cut = split(conn, near, author, lon, lat)
+            if cut != end:
+                move_node(conn, cut, author, lon, lat, snap_m=FOLD_JOIN_M)
+        else:
+            along = [e for (e,) in conn.execute("""
+                SELECT e.id::text FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
+                WHERE e.status = 'active' AND e.id <> %(new)s
+                  AND ((r.a_node = %(a)s AND r.b_node = %(b)s) OR (r.a_node = %(b)s AND r.b_node = %(a)s))""",
+                {"new": new, "a": a, "b": b})]
+            if len(along) != 1:
+                continue
+            version = conn.execute("SELECT version FROM core.route WHERE id = %s", (route_id,)).fetchone()[0]
+            conn.execute("UPDATE core.route_leg SET edge_id = %s WHERE route_id = %s AND edge_id = %s",
+                         (along[0], route_id, new))
+            _reorder(conn, route_id)        # which way the stretch there was is walked, in order
+            _event(conn, author, "route.leg_swapped", route_id, {"from": new, "to": along[0], "version": version})
+            take_away(conn, new, author)
+            shared += 1
+    return shared
+
+
+def _metres(conn, route_id: str) -> int:
+    """How long the route is now, as a way it is laid out is measured (`_Net.told`)."""
+    return conn.execute(f"""SELECT coalesce(round(sum({_LEN})), 0)::int FROM core.route_leg l
+                            JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision r ON r.id = e.current_revision_id
+                            WHERE l.route_id = %s""", (route_id,)).fetchone()[0]
 
 
 def _end_moved(conn, author: str, route_id: str, told: dict, **more) -> None:

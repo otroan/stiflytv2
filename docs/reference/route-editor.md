@@ -119,6 +119,9 @@ which stretches the route uses; no line is moved and no other route changes.
   carried on along the shortest way from the nearest junction of the route;
   let go on the route itself and it is cut back to there. Arrival points of
   places light up while you drag: let go on one and the route ends there.
+  Where the way it is carried on runs beside a stretch of another route (within
+  6 m, for nine tenths of its length), it is put on that stretch: the stretch
+  is divided where the two part, and no line of its own is drawn beside it.
 - **Drag the line** to send the route another way: the stretch you took hold
   of gives way to the way round by the spot you let go on.
 - **Click a stretch** of the route to take it out or say that someone else
