@@ -1,0 +1,57 @@
+# Route numbers
+
+Every route has a number of its own, given once. The rules are in
+ADR-008; this is how the register is used.
+
+## The form
+
+An area's three letters and a number: `har40`. A letter after the number for
+a real alternative between the same places (`har40a`, `har40b`), and a `v`
+after that for the winter route that goes with the summer route of the
+number (`jot11v`). A code with a `/` in it (`hul19/2`) is a piece of a route
+the tool made from a Turrutebasen route in several pieces: it is provisional
+until the route is given a number, and is never told to Kartverket.
+
+A route made from Turrutebasen keeps Turrutebasen's number as it is, also one
+of another form. A number a person gives must be of the form.
+
+## When a number is taken
+
+- A route of ours has it, or has had it: in use, discontinued, withdrawn, or
+  as an earlier code. A withdrawn route's number is not given to another
+  route: books, signs and pages still name it. Made again from the same
+  Turrutebasen route, a route has its number back.
+- Turrutebasen has it for another line: a route of Turrutebasen's with the
+  number of which less than half is a route of ours. Whoever maintains it.
+- It is kept back for a route to come. The route that takes the number uses it
+  up.
+
+Making a route, laying one out and changing a code are refused for a number
+that is taken, saying what has it. When a summer route's number changes, its
+winter route's follows, and both are checked.
+
+## In the route editor
+
+- **Change name, code, grading…** shows the area's next free number beside
+  the code: a click puts it in.
+- **Route numbers** in an area's list: every number of the area with what has
+  it, the next free number, and the codes Turrutebasen has there that are no
+  numbers (Oslomarka's `osl`). With the feature `numbers`, a number can be
+  kept back for a route to come, saying what for, and let go again.
+- **Odd things to look at** says where a route of ours has a number
+  Turrutebasen has for another line, or a code that is no number.
+
+## Over HTTP and for an assistant
+
+- `GET /api/v1/numbers/{area}`: the register of the area.
+- `GET /api/v1/numbers/{area}/next`: the next free number.
+- `GET /api/v1/numbers/free/{code}?route=`: whether a route (or one to come)
+  may have the number, and if not, why.
+- `POST /api/v1/numbers/{area}/kept` `{why, code?}`: keep a number back (the
+  next free one when none is given). Feature `numbers`.
+- `DELETE /api/v1/numbers/kept/{code}`: let it go. Feature `numbers`.
+- Assistant tools: `route_numbers` (the register of an area) and
+  `keep_number` (feature `numbers`, dry by default).
+
+The feature is in no role when it comes: `stiflyt2 access role editor
+--features routes,signs,…,numbers` gives it to the route responsible.

@@ -89,6 +89,9 @@ _WHAT = {
     "place.primary_changed": later("another arrival point of a place made the primary one"),
     "place.access_point_removed": later("an arrival point taken out of a place"),
     "place.access_point_added": later("an arrival point added to a place"),
+    "number.kept_back": later("a route number kept back"),
+    "number.let_go": later("a route number let go"),
+    "number.used": later("a route number taken into use"),
 }
 _STATUS = ("route", "node", "edge", "place")     # tables whose added rows are marked undone
 

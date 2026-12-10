@@ -64,9 +64,9 @@ def test_making_a_route_turns_its_segments_into_shared_edges(conn):
         routes.make(conn, candidate(conn, "bre19"), AUTHOR, code="BRE18")
 
     # The code is ours: it can be changed, and a hand-written name overrides the generated one.
-    routes.update(conn, route["id"], route["version"], AUTHOR, code="b-18", name="Over Sprongdalen")
+    routes.update(conn, route["id"], route["version"], AUTHOR, code="bre918", name="Over Sprongdalen")
     route = routes.detail(conn, route["id"])
-    assert (route["code"], route["name"]) == ("b-18", "Over Sprongdalen")
+    assert (route["code"], route["name"]) == ("bre918", "Over Sprongdalen")
     assert [e["type"] for e in reversed(route["history"])] == [
         "route.made", "route.code_changed", "route.renamed"]
     # Withdrawing a place leaves the nodes that routes run through in the graph.
@@ -662,7 +662,7 @@ def test_a_stretch_is_divided_where_a_route_is_to_stop_beside_it(conn):
 
     # Divided and otherwise alike, the segment is still what Turrutebasen has: nothing to report but the new
     # route's number on it.
-    about = lambda: [c for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid  # noqa: E731
+    about = lambda: [c for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid
                      and c["change"] != "add to route"]
     assert not about()
     assert [c["now"] for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid] == [

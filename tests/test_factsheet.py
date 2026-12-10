@@ -116,12 +116,12 @@ def test_the_page_and_an_assistant_get_the_same_facts(loaded, monkeypatch):
     monkeypatch.setattr(settings, "editor", AUTHOR)
     with TestClient(create_app()) as client:
         found = client.get(f"{V1}/routes", params={"q": "bre19"}).json()[0]
-        route = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "T-19"}).json()
+        route = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "bre919"}).json()
         try:
             facts = client.get(f"{V1}/owned/routes/{route['id']}/facts").json()
-            assert facts["route"]["code"] == "T-19" and facts["sections"][-1]["to_m"] == route["length"]["on_foot_m"]
+            assert facts["route"]["code"] == "bre919" and facts["sections"][-1]["to_m"] == route["length"]["on_foot_m"]
             got = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                            "params": {"name": "route_facts", "arguments": {"route": "T-19"}}}).json()["result"]
+                                            "params": {"name": "route_facts", "arguments": {"route": "bre919"}}}).json()["result"]
             assert not got["isError"] and json.loads(got["content"][0]["text"]) == facts
             assert client.get(f"{V1}/owned/routes/00000000-0000-0000-0000-000000000000/facts").status_code == 404
         finally:

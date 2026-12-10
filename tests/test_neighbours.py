@@ -37,7 +37,7 @@ def test_norways_outline_is_read_from_geofabriks_polygon_file():
 def test_the_strip_is_the_cells_within_so_far_of_the_outline(loaded):
     with psycopg.connect(dbname=TEST_DB) as conn:
         within = neighbours.cells(conn, neighbours.outline_wkt(POLY), km=5)
-    cell = lambda lon, lat: (math.floor(lon / neighbours.CELL[0]), math.floor(lat / neighbours.CELL[1]))  # noqa: E731
+    cell = lambda lon, lat: (math.floor(lon / neighbours.CELL[0]), math.floor(lat / neighbours.CELL[1]))
     assert cell(10.1, 60.05) in within and cell(10.25, 60.05) in within          # inside, and 2.8 km east of it
     assert cell(10.5, 60.05) not in within and cell(12.0, 62.0) not in within     # 16 km off, and far off
 

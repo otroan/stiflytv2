@@ -122,13 +122,16 @@ def test_a_line_that_goes_out_and_the_same_way_back_is_found():
 
 def test_routes_on_one_line_and_the_other_odd_things_of_an_area(conn, monkeypatch):
     before = lookup.checks(conn, "bre")
-    assert set(before["counts"]) == {"same line", "short", "code", "twin", "maintainer", "out and back", "glacier",
+    assert set(before["counts"]) == {"same line", "short", "code", "number", "twin", "maintainer", "out and back", "glacier",
                                      "gap at a junction", "place name"}
     route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     assert lookup.same_line(conn, "bre") == [p for p in lookup.same_line(conn, "bre") if p["of"] == "turrutebasen"]
 
     # A second route laid between the same ends, with a number that is the first one's misspelt.
-    twin = routes.lay_out(conn, AUTHOR, ends_of(conn, route), "bre018")
+    # (Given by a person, a number has no leading zero: one like it comes from Turrutebasen, or from before the
+    # register.)
+    twin = routes.lay_out(conn, AUTHOR, ends_of(conn, route), "bre918")
+    conn.execute("UPDATE core.route SET code = 'bre018' WHERE id = %s", (twin,))
     both = lookup.shared(conn, route, twin)
     assert both["same_line"] and both["a"]["alone_m"] == both["b"]["alone_m"] == 0
     assert both["shared_m"] == both["a"]["length_m"] and both["shared_stretches"] >= 1
@@ -136,7 +139,8 @@ def test_routes_on_one_line_and_the_other_odd_things_of_an_area(conn, monkeypatc
     routes.update(conn, twin, version, AUTHOR, maintainers=["Test turlag"])
     found = lookup.checks(conn, "BRE")
     said = {f["kind"]: f for f in found["checks"] if any(r["id"] == twin for r in f["routes"])}
-    assert set(said) == {"same line", "code", "maintainer"}
+    assert set(said) == {"same line", "code", "number", "maintainer"}
+    assert said["number"]["text"].startswith("bre018 is no route number")
     assert said["same line"]["text"].startswith("bre18 and bre018 are the same line for ")
     assert [r["code"] for r in said["same line"]["routes"]] == ["bre18", "bre018"]
     assert said["code"]["text"] == "bre018 looks like a misspelling of bre18, which is a route too"

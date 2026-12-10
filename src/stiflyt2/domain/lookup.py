@@ -19,7 +19,7 @@ import re
 from psycopg.rows import dict_row
 
 from stiflyt2 import seasons
-from stiflyt2.domain import routes, worklist
+from stiflyt2.domain import numbers, routes, worklist
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.say import listed, num, tx
 from stiflyt2.seasons import WINTER_CODE
@@ -404,6 +404,15 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         if twin and "".join(twin.groups()) in codes:
             tell("code", tx("{0} looks like a misspelling of {1}, which is a route too", r['code'], ''.join(twin.groups())),
                  about, lonlat(*parts[0][0][:2]))
+        # The register of route numbers: a number of its form, given once.
+        if not numbers.provisional(r["code"]):
+            theirs = numbers._turrutebasen(conn, r["code"], r["id"])
+            if numbers.parse(r["code"]) is None:
+                tell("number", tx("{0} is no route number: an area's three letters and a number, with a letter for a "
+                                  "real alternative", r['code']), about, lonlat(*parts[0][0][:2]))
+            elif theirs:
+                tell("number", tx("Turrutebasen has {0} for another line too ({1}): one of them needs another number",
+                                  r['code'], ", ".join(t["label"] for t in theirs)), about, lonlat(*parts[0][0][:2]))
         # A winter route goes with the summer route of its number: there is one, and the two go between the same
         # places. Where they do not, one of the numbers may be wrong.
         if season == seasons.WINTER:
@@ -480,6 +489,7 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
             FROM here h JOIN core.place o ON o.status = 'confirmed' AND lower(o.name) = lower(h.name) AND o.id <> h.id
             ORDER BY lower(h.name), h.id""", {"ids": mine}):
         tell("place name", tx("Two places are called {0}, {1} m apart: one place made twice, or two to tell apart by name?", row['name'], row['metres']), [], (row["lon"], row["lat"]))
-    order = ("same line", "short", "code", "twin", "maintainer", "out and back", "glacier", "gap at a junction", "place name")
+    order = ("same line", "short", "code", "number", "twin", "maintainer", "out and back", "glacier", "gap at a junction",
+             "place name")
     found.sort(key=lambda f: order.index(f["kind"]))
     return {"area": area, "checks": found, "counts": {k: sum(f["kind"] == k for f in found) for k in order}}

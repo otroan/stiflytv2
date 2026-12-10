@@ -71,8 +71,8 @@ from psycopg.types.json import Jsonb
 
 from stiflyt2 import seasons
 from stiflyt2.domain import identity
-from stiflyt2.domain.routes import abroad as routes_abroad
 from stiflyt2.domain.places import Conflict, Invalid, NotFound
+from stiflyt2.domain.routes import abroad as routes_abroad
 from stiflyt2.ops import anchor, undo
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import tx

@@ -220,7 +220,7 @@ def test_the_page_gets_the_profile_and_what_is_missing_is_asked_for_while_it_wai
     monkeypatch.setattr(height.time, "sleep", lambda s: None)
     with TestClient(create_app()) as client:
         found = client.get(f"{V1}/routes", params={"q": "bre19"}).json()[0]
-        route = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "T-19"}).json()
+        route = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "bre919"}).json()
         try:
             assert route["height"]["known_m"] == 0 and route["height"]["up_m"] is None
 

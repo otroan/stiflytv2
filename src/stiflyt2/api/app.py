@@ -26,6 +26,7 @@ from stiflyt2.api import issues as issues_api
 from stiflyt2.api import landowners as landowners_api
 from stiflyt2.api import lookup as lookup_api
 from stiflyt2.api import mcp as mcp_api
+from stiflyt2.api import numbers as numbers_api
 from stiflyt2.api import oauth as oauth_api
 from stiflyt2.api import owned_routes as routes_api
 from stiflyt2.api import photos as photos_api
@@ -210,6 +211,7 @@ def create_app() -> FastAPI:
     photos_api.register(app, pool, writes)
     tracks_api.register(app, pool, writes)
     reports_api.register(app, pool, writes)
+    numbers_api.register(app, pool, writes)
     landowners_api.register(app, pool, writes)
     routecard_api.register(app, pool, writes)
     profile_api.register(app, pool, writes)

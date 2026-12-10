@@ -159,14 +159,14 @@ def test_a_route_candidate_can_be_made_yours(client, monkeypatch):
 
     monkeypatch.setattr(settings, "editor", "Test Editor")
     found = client.get(f"{V1}/routes", params={"q": "bre19"}).json()[0]
-    made = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "T-19"})
+    made = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "bre919"})
     assert made.status_code == 201
     route = made.json()
     try:
-        assert route["code"] == "T-19" and route["shape"] == "line" and route["length"]["on_foot_m"] > 0
+        assert route["code"] == "bre919" and route["shape"] == "line" and route["length"]["on_foot_m"] > 0
         assert client.get(f"{V1}/routes/{found['id']}").json()["owned_route_id"] == route["id"]
         lines = client.get(f"{V1}/owned/routes.geojson").json()["features"]
-        assert "T-19" in {f["properties"]["codes"] for f in lines}
+        assert "bre919" in {f["properties"]["codes"] for f in lines}
         again = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"]})
         assert again.status_code == 409
         renamed = client.patch(f"{V1}/owned/routes/{route['id']}",

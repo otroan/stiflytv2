@@ -993,6 +993,30 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
             onkeydown: k => { if (k.key === "Enter" && c.lon) showFinding({ lon: c.lon, lat: c.lat, label: c.lokalid ? tx`Segment ${c.lokalid}` : c.rutenummer.join(", "), text: c.text }); } },
           el("span", { class: "code" }, c.rutenummer[0] || ""), el("span", { class: "grow" }, c.text))))));
     }).catch(err => { kartverket.replaceChildren(el("div", { class: "error" }, tx`Could not work out the corrections: ${err.message}`)); });
+    // The register of route numbers: what has each number, what is kept back for routes to come, the next free one.
+    const register = el("li", {});
+    get(`numbers/${area}`).then(reg => {
+      if (seq !== areaSeq) return;
+      const told = n => n.kept_back ? tx`kept back: ${n.kept_back.why}`
+        : n.routes.some(r => r.status === "active") ? n.routes.filter(r => r.status === "active").map(r => r.name || r.code).join(tx(" and "))
+        : n.state === "withdrawn" ? tx("a route that is withdrawn")
+        : n.state === "before" ? tx`earlier number of ${n.before.map(b => b.code).join(", ")}`
+        : tx`in Turrutebasen: ${n.turrutebasen.map(t => `${t.label} (${(t.maintainers || []).join(", ")})`).join("; ")}`;
+      const why = el("input", { type: "text", maxlength: 400, placeholder: tx("What it is kept back for"), "aria-label": tx("What the number is kept back for"), style: "flex:1" });
+      const keep = myFeatures.includes("numbers") ? el("form", { class: "actions", onsubmit: e => { e.preventDefault();
+          send("POST", `numbers/${area}/kept`, { why: why.value }).then(() => loadArea(true)).catch(err => alert(err.message)); } },
+        why, el("button", { class: "btn" }, tx`Keep ${reg.next} back`)) : "";
+      const letGo = n => myFeatures.includes("numbers") && n.kept_back ? el("button", { class: "btn quiet",
+        onclick: () => send("DELETE", `numbers/kept/${n.code}`).then(() => loadArea(true)).catch(err => alert(err.message)) }, tx("Let go")) : "";
+      const strays = [...new Set(reg.not_numbers.map(n => n.code))];
+      register.replaceChildren(el("details", { open: (wasOpen || new Set()).has(tx("Route numbers")) },
+        el("summary", {}, tx`Route numbers (${reg.numbers.length})`),
+        el("div", { class: "sub" }, tx`The next free number is ${reg.next}. A number is given once: not one a route of ours has or had, nor one Turrutebasen has for another line.`,
+          strays.length ? " " + tx`Turrutebasen has ${reg.not_numbers.length} routes here under a code that is no number: ${strays.join(", ")}.` : ""),
+        keep,
+        el("ul", {}, ...reg.numbers.map(n => el("li", { title: told(n) },
+          el("span", { class: "code" }, n.code), el("span", { class: "grow", style: "white-space:normal" }, n.twice ? tx`${told(n)}: two routes of ours have it` : told(n)), letGo(n))))));
+    }).catch(err => { register.replaceChildren(el("div", { class: "error" }, tx`Could not read the route numbers: ${err.message}`)); });
     const apart = anchors.filter(a => a.spots > 1).length;
     areaRoutes.replaceChildren(routesBox, proposed, odd, againstMapped, findings,
       el("li", {}, el("details", {}, el("summary", {}, tx`Places (${report.places.places})`),
@@ -1000,7 +1024,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
         el("ul", {}, ...spots.map(row)),
         anchors.length ? el("details", {}, el("summary", { style: "font-weight:500" }, tx`Huts and parking in Turrutebasen (${anchors.length})`, apart ? el("span", { class: "sub" }, tx`  ${apart} with routes ending apart`) : ""),
           el("ul", {}, ...anchors.map(anchorRow))) : "")),
-      kartverket,
+      register, kartverket,
       // What UT.no is given is the summer's routes (ADR-006): among the winter's it is not offered.
       season !== "summer" ? "" : el("li", {}, el("details", {}, el("summary", {}, tx("For UT.no")),
         el("div", { class: "sub" }, tx("Your routes of the area as they are now: one line per route with its name, who maintains it and what has changed from Turrutebasen. As a file: "),
@@ -2526,6 +2550,11 @@ function renderOwnedRoute(route, problem, note) {
       fixing || route.shape === "loop" ? "" : el("button", { class: "btn", title: tx("Then click a line the route does not use: a stretch of another route, or a line of Turrutebasen. The route is carried on along it from the end it meets."), onclick: startCarryingOn }, tx("Carry it on along another line…"))) : "";
 
   const codeInput = el("input", { type: "text", value: route.code, "aria-label": tx("Code of the route"), maxlength: 40, style: "width:9em" });
+  // The register of route numbers: the next number nobody has used in the area, to take with a click.
+  const nextNumber = el("button", { class: "btn quiet", type: "button", hidden: true, title: tx("The next number nobody has used in the area"),
+    onclick: () => { codeInput.value = nextNumber.dataset.code; codeInput.focus(); } });
+  const numberArea = (route.code.match(/^[a-z]{3}/i) || [""])[0].toLowerCase();
+  if (can && numberArea) get(`numbers/${numberArea}/next`).then(n => { nextNumber.dataset.code = n.next; nextNumber.textContent = tx`Next free: ${n.next}`; nextNumber.hidden = false; }).catch(() => {});
   const nameInput = el("input", { type: "text", value: route.name || "", placeholder: route.generated_name || tx("Named after its end places"), "aria-label": tx("Name of the route"), maxlength: 160 });
   const [wayThere, wayBack] = waysOf(route.walked);
   const box = (text, label) => el("textarea", { rows: 6, maxlength: 12000, "aria-label": tx`Description, ${label}`, placeholder: tx("What the route is like this way: where it goes, what it asks of the one who walks it"),
@@ -2539,8 +2568,8 @@ function renderOwnedRoute(route, problem, note) {
   const edit = el("form", { hidden: true, onsubmit: e => { e.preventDefault(); patch({ code: codeInput.value, name: nameInput.value,
       maintainers: whoInput.value.split(";").map(m => m.trim()).filter(Boolean), everywhere: everywhere.checked, grading: gradeInput.value,
       description: aboutInput.value, description_back: aboutBack.value }); } },
-    el("div", { class: "actions" }, codeInput, nameInput),
-    el("div", { class: "sub" }, tx("The code must be unique among your routes. Leave the name empty to name the route after the places at its ends.")),
+    el("div", { class: "actions" }, codeInput, nextNumber, nameInput),
+    el("div", { class: "sub" }, tx("A route number is given once: not one another route of ours has or had, nor one Turrutebasen has for another line. Leave the name empty to name the route after the places at its ends.")),
     el("label", { class: "sub", style: "display:block;margin-top:8px" }, tx("Maintained by, for the whole route. Several are separated by a semicolon."), whoInput),
     apart.length ? el("label", { class: "sub", style: "display:block;margin:4px 0" }, everywhere, (apart.length === 1 ? tx(" Also on the stretch that says otherwise now") : tx` Also on the ${apart.length} stretches that say otherwise now`)) : "",
     el("div", { class: "actions" }, gradeInput),

@@ -96,11 +96,11 @@ def test_a_route_and_a_place_are_found_by_what_they_were_called_before(conn):
         assert [(f["id"], f["label"], f["known_as"], f["kind"]) for f in found] == [(route, "bre118", "earlier", kind)]
     assert [(e["kind"], e["value"]) for e in routes.detail(conn, route)["earlier"]] == [
         ("name", "Over fjellet"), ("code", "bre18")]
-    # The old code given to another route: that route is what the code means now, the first is still found.
-    again = act(conn, lambda: routes.lay_out(conn, AUTHOR, [
-        (e["lon"], e["lat"]) for e in routes.detail(conn, route)["ends"]], "bre18"))
-    assert [(f["id"], f["known_as"]) for f in identity.lookup(conn, "bre18")] == [
-        (again, "now"), (route, "earlier")]
+    # The old code is not given to another route: it is the first one's still (the register of route numbers).
+    with pytest.raises(places.Conflict, match="bre18 was the number of bre118 before"):
+        act(conn, lambda: routes.lay_out(conn, AUTHOR, [
+            (e["lon"], e["lat"]) for e in routes.detail(conn, route)["ends"]], "bre18"))
+    assert [(f["id"], f["known_as"]) for f in identity.lookup(conn, "bre18")] == [(route, "earlier")]
 
     end = routes.detail(conn, route)["ends"][0]
     place = act(conn, lambda: places.at_node(conn, end["id"], AUTHOR, "Enden"))

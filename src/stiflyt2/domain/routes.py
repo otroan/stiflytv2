@@ -19,7 +19,7 @@ import math
 from psycopg.rows import dict_row
 
 from stiflyt2 import height, seasons
-from stiflyt2.domain import identity
+from stiflyt2.domain import identity, numbers
 from stiflyt2.domain.places import (
     AUTOMATIC,
     Conflict,
@@ -495,6 +495,8 @@ def make(conn, candidate_id: str, author: str, code: str | None = None) -> str:
         (code, "/" in code, False, candidate["season"])).fetchone()[0])
     _refer(conn, route_id, candidate)
     legs = _add_legs(conn, route_id, _edges_of(conn, candidate, author))
+    numbers.check(conn, code, route_id=route_id, made_from=candidate["code"])
+    numbers.use(conn, code, route_id, author)
     _event(conn, author, "route.made", route_id,
            {"candidate": candidate["label"], "code": code, "legs": legs})
     # A winter route ends at the huts, where Turrutebasen's line stops short of them.
@@ -2321,6 +2323,8 @@ def lay_out(conn, author: str, points: list[tuple[float, float]], code: str,
     _add_legs(conn, route_id, way["edges"])
     if _graph(conn, route_id)["shape"] != "line":
         raise Invalid(tx("that way does not come out as one line"))
+    numbers.check(conn, code, route_id=route_id)
+    numbers.use(conn, code, route_id, author)
     _event(conn, author, "route.made", route_id,
            {"code": code, "legs": way["stretches"], "laid_out_between": [
                s["place"] or [round(s["lon"], 5), round(s["lat"], 5)] for s in way["stops"]]})
@@ -3187,13 +3191,16 @@ def update(conn, route_id: str, version: int, author: str, *, code: str | None =
                 raise Conflict(tx("the code {0} is already used by another of your routes: {1} would follow {2} to it",
                                   wanted, follows["code"], code) if owner != route_id else
                                tx("the code {0} is already used by another of your routes", wanted))
+            numbers.check(conn, wanted, route_id=owner)
         conn.execute("UPDATE core.route SET code = %s, code_provisional = %s WHERE id = %s",
                      (code, "/" in code, route_id))
+        numbers.use(conn, code, route_id, author)
         identity.remember(conn, "route", route_id, "code", route["code"])
         _event(conn, author, "route.code_changed", route_id, {"from": route["code"], "to": code})
         if follows:
             conn.execute("UPDATE core.route SET code = %s, code_provisional = %s, version = version + 1, "
                          "updated_at = now() WHERE id = %s", (seasons.twin(code), "/" in code, follows["id"]))
+            numbers.use(conn, seasons.twin(code), follows["id"], author)
             identity.remember(conn, "route", follows["id"], "code", follows["code"])
             _event(conn, author, "route.code_changed", follows["id"],
                    {"from": follows["code"], "to": seasons.twin(code), "following": code})

@@ -129,13 +129,13 @@ def test_a_person_fetches_the_description_and_takes_it(loaded, site, monkeypatch
     monkeypatch.setattr(settings, "editor", "Test Editor")
     with TestClient(create_app()) as client:
         found = client.get(f"{V1}/routes", params={"q": "bre19"}).json()[0]
-        route = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "T-19"}).json()
+        route = client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "bre919"}).json()
         at = f"{V1}/owned/routes/{route['id']}"
         try:
             assert route["utno_id"] is None
             # Which page is the route's is not known until a person says so.
             unknown = client.get(f"{at}/utno")
-            assert unknown.status_code == 422 and "which page on UT.no is T-19" in unknown.json()["detail"]
+            assert unknown.status_code == 422 and "which page on UT.no is bre919" in unknown.json()["detail"]
             assert client.get(f"{at}/utno", params={"address": "https://elsewhere.example/x"}).status_code == 422
             assert client.get(f"{at}/utno", params={"address": "77"}).status_code == 404
             assert client.get(f"{at}/utno", params={"address": "2"}).status_code == 502
@@ -144,7 +144,7 @@ def test_a_person_fetches_the_description_and_takes_it(loaded, site, monkeypatch
             says = client.get(f"{at}/utno", params={"address": "https://ut.no/rutebeskrivelse/13394424"}).json()
             assert says["number"] == 13394424 and says["text"].startswith("Barstadvik – Molladalen\n")
             assert says["same_code"] is False and says["ours"] == {
-                "code": "T-19", "length_m": route["length"]["on_foot_m"], "has_description": False, "utno_id": None,
+                "code": "bre919", "length_m": route["length"]["on_foot_m"], "has_description": False, "utno_id": None,
                 "walked": route["walked"]}
             # Its two descriptions, each under one of our two ways; whether the names of the ends said which is which.
             assert {says["this_way"], says["other_way"]} == {says["there"], says["back"]} and isinstance(says["ways_sure"], bool)
@@ -171,11 +171,11 @@ def test_a_person_fetches_the_description_and_takes_it(loaded, site, monkeypatch
                                                 "params": {"name": name, "arguments": arguments}}).json()["result"]
                 return got["content"][0]["text"], got["isError"]
 
-            text, refused = tool("on_utno", route="T-19", address="13394424")
+            text, refused = tool("on_utno", route="bre919", address="13394424")
             assert not refused and json.loads(text)["code"] == "sun35"
-            text, refused = tool("on_utno", route="T-19")
+            text, refused = tool("on_utno", route="bre919")
             assert refused and "which page on UT.no" in text
-            text, refused = tool("on_utno", route="T-19", address="2")
+            text, refused = tool("on_utno", route="bre919", address="2")
             assert refused and "not put together" in text
         finally:
             assert client.delete(at).status_code == 204
