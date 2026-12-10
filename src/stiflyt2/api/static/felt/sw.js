@@ -58,10 +58,10 @@ async function ofPage(q) {
   return (await caches.match(q, { ...ANY, cacheName: PAGE })) || fetch(q);
 }
 
-// What the service says is kept, when it is said in full and in JSON. A few stretches read anew after a change are
+// What the service says is kept, when it is said in full and in JSON, and a route's GPX. A few stretches read anew after a change are
 // not kept apart: the lines in full are.
 async function keep(q, url, r) {
-  if (r.ok && !url.searchParams.has("edges") && /json/.test(r.headers.get("content-type") || ""))
+  if (r.ok && !url.searchParams.has("edges") && /json|gpx/.test(r.headers.get("content-type") || ""))
     await (await caches.open(DATA)).put(q, r);
 }
 

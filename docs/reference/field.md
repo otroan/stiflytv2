@@ -23,17 +23,27 @@ Open it once with a connection. After that it opens without one.
 - At the foot, which route you are on ("On jot48 Gjendebu – Leirvassbu ·
   ±8 m"), or how far it is to the nearest, within 150 m.
 - The open issues (amber, a notice to walkers red) and the photos (small and
-  blue) of the areas on the map, from zoom 9 and 11.
+  blue) of the areas on the map, from zoom 9 and 11. Where there are open
+  issues within 2 km, the foot says how many: tap it for them, nearest first,
+  each with how far and which way ("350 m northeast").
 
 Tap something on the map to open it:
 
 - **A route** (asked which, where several run on the line): its length, climb
   and time, its grading, who maintains it, its open issues and notices, when
   it was last inspected and had a work party (due or not), its description,
-  and the photos taken along it. **Open it in the full pages** goes to the
-  route on the front page.
+  and the photos taken along it. **To a navigation app (GPX)** hands the route
+  as a GPX file to the phone's share sheet: a navigation app that takes GPX,
+  Files, mail (where a file cannot be shared, it is downloaded). It works
+  without a connection for a route opened before, or taken along with its
+  area. **Open it in the full pages** goes to the route on the front page.
 - **An issue**: what it is, what is said, who reported it and when, its photos,
-  its route, and where it is on the map.
+  its route, and where it is on the map. **Done: it is put right** marks it
+  done where you stand: what was done if you like, and a photo of it. It waits
+  in the outbox as all else; sent, the issue is done, "Done 10 Dec: …" is added
+  to what it says (as it says it then, so that nothing said meanwhile is
+  lost), and the photo is the issue's. Notices to walkers are ended on the
+  pages, not from here.
 - **A photo**: the photo, when it was taken and by whom, and its issue.
 
 Each part is there for one who has its feature (`issues`, `photos`,

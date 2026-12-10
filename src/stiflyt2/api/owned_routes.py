@@ -18,6 +18,7 @@ from stiflyt2.domain import (
     corrections,
     export,
     factsheet,
+    gpx,
     identity,
     overview,
     places,
@@ -717,6 +718,15 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def route(route_id: str) -> dict:
         with read.connection() as conn:
             return routes.detail(conn, route_id)
+
+    @app.get(f"{V1}/{{route_id}}/gpx", response_class=Response)
+    def route_gpx(route_id: str) -> Response:
+        """The route as GPX, for a navigation app: its line as it is walked, with heights where they are known, and
+        the places it passes as waypoints (`stiflyt2.domain.gpx`)."""
+        with read.connection() as conn:
+            made, name = gpx.route_gpx(conn, route_id)
+        return Response(made, media_type="application/gpx+xml",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-cache"})
 
     @app.get(f"{V1}/{{route_id}}/height")
     def how_high(route_id: str) -> dict:

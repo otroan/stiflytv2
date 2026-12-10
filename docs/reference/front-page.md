@@ -27,9 +27,23 @@ It shows what there is and changes nothing about a route; the
   that is open. Looked for by code or name in the field, they are shown.
 - **One route**: length, what it climbs and the time each way, grading, the
   height profile (pointing at it shows the spot on the map), the
-  description, its page on UT.no where that is known, and "Open in the
-  route editor" (`/ruter?yours=<id>`). A discontinued route says so first,
-  with since when and why, and is drawn grey and dotted.
+  description, its page on UT.no where that is known, "Open in the
+  route editor" (`/ruter?yours=<id>`), the route card, and **GPX**: the
+  route as a file for a navigation app or a GPS (below). A discontinued route
+  says so first, with since when and why, and is drawn grey and dotted.
+
+### A route as GPX
+
+`GET /api/v1/owned/routes/{id}/gpx` gives the route as a GPX 1.1 file, to
+download: its line in the order it is walked, as one track. Where the heights
+of all of it are known, the track is the height profile's points (some metres
+apart), each with its height (`<ele>`); else the stretches' own points. A boat
+leg breaks the track, as the gap between the pieces of a route in pieces does.
+The places it passes are waypoints, where the places are. The description
+says its length, climb, grading and who maintains it, in the language asked
+for. The file is named after its code and name (`bre47-Navarsete-Fivla.gpx`).
+On the phone the route's sheet hands it to the phone's share sheet (a
+navigation app, Files, mail): see [the field page](field.md).
 - **Signs** are a part to choose: the tab "Signs", the line about signs in
   the area's numbers, or a click on a sign post on the map. The order's
   basket is there only among the signs.

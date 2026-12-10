@@ -18,7 +18,8 @@ const VIEW_KEY = "stiflyt2.felt.view", ME_KEY = "stiflyt2.felt.me", AREA_KEY = a
 
 let me = JSON.parse(localStorage.getItem(ME_KEY) || "null");     // who one was when last asked: the page works on without
 let season = seasonAsked(), here = null, problem = null, signedOut = false, shown = [];
-const names = {}, areaKept = {};
+const names = {}, areaKept = {}, areaNow = {};        // an area's data as it is coming, and once it has come
+const NEARBY_M = 2000;        // the open issues this near are listed
 
 // --- asking the service ----------------------------------------------------------------------------------------------
 
@@ -168,7 +169,8 @@ function areaData(area) {
   ]).then(([over, issues, photos, status]) => {
     if (!over) delete areaKept[key];                  // not to be had just now: asked again later
     for (const r of (over && over.routes) || []) names[r.code] = r.name;
-    return { over, issues, photos, status };
+    areaNow[key] = { over, issues, photos, status };
+    return areaNow[key];
   });
   return areaKept[key];
 }
@@ -187,6 +189,34 @@ function firstPoint(x) {
   return Array.isArray(x) && typeof x[0] === "number" ? x.slice(0, 2) : x && x.coordinates ? firstPoint(x.coordinates) : x && x.geometry ? firstPoint(x.geometry) : null;
 }
 const spotOf = e => e.lon !== null && e.lon !== undefined ? [e.lon, e.lat] : firstPoint(e.lines && e.lines[0]);
+
+// The open issues near a spot, nearest first, with how far and which way.
+const WAYS = [tx("north"), tx("northeast"), tx("east"), tx("southeast"), tx("south"), tx("southwest"), tx("west"), tx("northwest")];
+function nearIssues(at, within = NEARBY_M) {
+  const kx = 111320 * Math.cos(at.lat * Math.PI / 180), ky = 110574, found = new Map();
+  for (const [key, d] of Object.entries(areaNow)) {
+    if (!key.startsWith(`${season}/`)) continue;
+    for (const e of d.issues || []) {
+      const spot = e.open && spotOf(e);
+      if (!spot || found.has(e.id)) continue;
+      const dx = (spot[0] - at.lon) * kx, dy = (spot[1] - at.lat) * ky, m = Math.hypot(dx, dy);
+      if (m <= within) found.set(e.id, { e, m, way: WAYS[Math.round(((Math.atan2(dx, dy) * 180 / Math.PI) + 360) % 360 / 45) % 8] });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.m - b.m);
+}
+const far = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : km(m / 1000);
+function openNearby() {
+  if (!here) return;
+  const list = nearIssues(here);
+  askOpen(el("h2", {}, tx("Open issues near you")),
+    list.length ? el("ul", { class: "items" }, ...list.map(({ e, m, way }) => el("li", { class: e.notice ? "notice" : "" },
+      el("button", { type: "button", class: "pick", onclick: () => issueSheet(e) },
+        el("strong", {}, ALL_KINDS[e.kind] || e.kind), e.route ? ` · ${e.route.code}` : "", `: ${short(e.text, 90)}`,
+        el("div", { class: "faint" }, tx`${far(m)} ${way}`)))))
+      : el("p", {}, tx`No open issue within ${far(NEARBY_M)}.`),
+    row(button(tx("Close"), askClose, "big second")));
+}
 
 // The open issues and the photos of the areas on the map, drawn when the map has stopped.
 async function drawAreas() {
@@ -228,8 +258,14 @@ function upkeep(said, x) {
 // it, and its photos. What was read before is shown without a connection.
 async function routeSheet(ref) {
   const area = areaOf(ref.code), facts = el("div", { class: "facts" }, el("p", { class: "faint" }, tx("Loading…")));
-  askOpen(el("h2", {}, routeSaid(ref)), facts, row(button(tx("Close"), askClose, "big second")));
+  // The route as GPX, read at once: the button then hands it to the phone at the tap (sharing a file asks for that).
+  let gpxFile = null;
+  const gpxRead = fetch(new URL(`owned/routes/${ref.id}/gpx`, API), { headers: THROUGH }).then(r => r.ok ? r.blob() : null)
+    .then(b => { gpxFile = b ? new File([b], `${ref.code}.gpx`, { type: "application/gpx+xml" }) : null; }).catch(() => {});
+  const toApp = button(tx("To a navigation app (GPX)"), () => giveGpx(gpxFile, ref), "big");
+  askOpen(el("h2", {}, routeSaid(ref)), facts, row(toApp), row(button(tx("Close"), askClose, "big second")));
   ASK.dataset.route = ref.id;
+  gpxRead.then(() => { if (!gpxFile) toApp.disabled = true; });
   const [data, detail, photos] = await Promise.all([areaData(area), ask(`owned/routes/${ref.id}`).catch(() => null),
     has("photos") ? ask("photos", { route: ref.id, season }).catch(() => null) : null]);
   if (!ASK.open || ASK.dataset.route !== ref.id) return;          // closed, or another opened meanwhile
@@ -256,6 +292,18 @@ async function routeSheet(ref) {
   facts.replaceChildren(...said);
 }
 
+// A route's GPX handed on: to the phone's share sheet (a navigation app, Files, mail), or downloaded where a file
+// cannot be shared.
+function giveGpx(file, ref) {
+  if (!file) { toast(tx("The route's GPX is not on the phone: open the route once with a connection")); return; }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: `${ref.code}${names[ref.code] ? ` ${names[ref.code]}` : ""}` }).catch(() => {});
+    return;
+  }
+  const a = el("a", { href: URL.createObjectURL(file), download: file.name });
+  document.body.append(a); a.click(); a.remove();
+}
+
 async function issueSheet(e) {
   if (!e) return;
   const data = e.area ? await areaData(e.area) : { photos: [] }, pics = (data.photos || []).filter(p => p.entry === e.id), at = spotOf(e);
@@ -264,9 +312,37 @@ async function issueSheet(e) {
     el("p", { class: "described" }, e.text),
     el("p", { class: "faint" }, tx`Reported ${madeOn(e.made_at)} by ${e.made_by || "?"}`),
     pics.length ? thumbs(pics) : null,
+    e.open && !e.notice && mayReport() ? row(button(tx("Done: it is put right"), () => doneSheet(e))) : null,
     row(...(e.route ? [button(e.route.code, () => routeSheet(e.route), "big second")] : []),
         ...(at ? [button(tx("Show on the map"), () => { askClose(); map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 15) }); }, "big second")] : [])),
     row(button(tx("Close"), askClose, "big second")));
+}
+
+// An issue put right, said where one stands: what was done if one likes, and a photo of it. It waits in the outbox
+// as all else does; sent, the issue is done, what was done is added to what it says, and the photo is the issue's.
+function doneSheet(e) {
+  let shot = null;
+  const note = el("textarea", { id: "f-done", maxlength: "1000", placeholder: tx("What was done, if you like") });
+  const preview = el("div"), add = $("addphoto");
+  const more = mayPhoto() ? button(tx("Add a photo"), () => add.click(), "big second") : null;
+  add.onchange = () => {
+    shot = add.files[0] || shot; add.value = "";
+    preview.replaceChildren(shot ? el("img", { class: "shot", src: URL.createObjectURL(shot), alt: tx("The photo") }) : "");
+    if (more) more.textContent = tx("Another photo");
+  };
+  const fix = here && Date.now() - here.at < STALE_MS ? { ...here } : null, at = spotOf(e);
+  askOpen(el("h2", {}, tx("Done: it is put right")),
+    el("p", {}, el("strong", {}, ALL_KINDS[e.kind] || e.kind), e.route ? ` · ${e.route.code}` : "", `: ${short(e.text, 160)}`),
+    el("label", { for: "f-done" }, tx("What was done")), note,
+    more ? row(more) : null, preview,
+    row(button(tx("Keep and send"), async () => {
+      await outbox.put({ id: newId(), what: "done", made: Date.now(), entry: e.id, kind: e.kind, code: e.route ? e.route.code : null,
+                         text: short(e.text, 80), note: note.value.trim() || null, area: e.area || null,
+                         lon: fix ? fix.lon : at ? at[0] : null, lat: fix ? fix.lat : at ? at[1] : null,
+                         photo: shot ? await asStored(shot) : null });
+      askClose();
+      afterKept();
+    }), button(tx("Cancel"), askClose, "big second")));
 }
 
 function photoView(p) {
@@ -292,6 +368,9 @@ function sayWhere() {
   else if (close.length) box.replaceChildren(tx`${Math.round(close[0].m)} m from `, routeSaid(close[0]), sure);
   else box.replaceChildren(tx`No route of ours within ${NEAR_M} m`, sure);
   if (problem) box.append(el("div", { class: "faint" }, problem));
+  const nearby = has("issues") ? nearIssues(here).length : 0;
+  if (nearby) box.append(el("div", {}, el("button", { type: "button", class: "nearby", onclick: openNearby },
+    nearby === 1 ? tx`1 open issue within ${far(NEARBY_M)}` : tx`${nearby} open issues within ${far(NEARBY_M)}`)));
 }
 setInterval(sayWhere, 30000);
 
@@ -424,10 +503,19 @@ async function sendOne(item) {
     item.entry = made.id;
     await outbox.put(item);                    // the issue is there: only its photo is left to send
   }
+  if (item.what === "done" && !item.marked) {
+    // What was done is added to what the issue says as it is then, so that nothing said meanwhile is lost.
+    const now = await call("GET", `issues/${encodeURIComponent(item.entry)}`);
+    const said = item.note ? { text: `${now.text}\n\n${tx`Done ${madeOn(item.made)}: ${item.note}`}` } : {};
+    await call("PATCH", `issues/${encodeURIComponent(item.entry)}`, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: "done", ...said }) });
+    item.marked = true;
+    await outbox.put(item);                    // the issue is done: only its photo is left to send
+  }
   if (item.photo) {
     const q = new URLSearchParams({ origin: "field" });
     if (item.lon !== null && item.lon !== undefined) { q.set("lon", item.lon); q.set("lat", item.lat); }
     for (const k of ["entry", "caption", "area"]) if (item[k]) q.set(k, item[k]);
+    if (item.what === "done" && item.note) q.set("caption", item.note.slice(0, 500));
     await call("POST", `photos?${q}`, { headers: { "Content-Type": item.photo.type }, body: new Blob([item.photo.data], { type: item.photo.type }) });
   }
 }
@@ -445,7 +533,8 @@ const madeAt = t => new Date(t).toLocaleString(NUMBERS, { day: "numeric", month:
 async function openOutbox() {
   const items = await outbox.all();
   const said = i => i.what === "issue" ? `${KIND_SAYS[i.kind] || i.kind}, ${i.code}: ${i.text}` + (i.photo ? ` (${tx("with a photo")})` : "")
-                                       : i.caption ? tx`Photo: ${i.caption}` : tx("A photo");
+    : i.what === "done" ? `${tx("Done")}: ${ALL_KINDS[i.kind] || i.kind}${i.code ? `, ${i.code}` : ""}: ${i.text}` + (i.note ? ` – ${i.note}` : "") + (i.photo ? ` (${tx("with a photo")})` : "")
+    : i.caption ? tx`Photo: ${i.caption}` : tx("A photo");
   const state = i => i.failed ? el("div", { class: "state bad" }, tx`Refused: ${i.failed}`)
     : el("div", { class: "state" }, signedOut ? tx("Waits until you have signed in") : navigator.onLine ? tx("Waits to be sent") : tx("Waits for a connection"));
   askOpen(el("h2", {}, tx("To send")),
@@ -540,7 +629,8 @@ async function takeAlong(area) {
         has("photos") ? quietly(ask("photos", { area, season: s })) : null]);
       for (const r of (over && over.routes) || []) {
         if (taking.stop) break;
-        await Promise.all([quietly(ask(`owned/routes/${r.id}`)), has("photos") ? quietly(ask("photos", { route: r.id, season: s })) : null]);
+        await Promise.all([quietly(ask(`owned/routes/${r.id}`)), has("photos") ? quietly(ask("photos", { route: r.id, season: s })) : null,
+                           quietly(fetch(new URL(`owned/routes/${r.id}/gpx`, API), { headers: THROUGH }))]);
       }
       const small = (pics || []).map(x => photoUrl(x, "thumb"));
       const each = async () => { while (small.length && !taking.stop) { try { await fetch(small.pop()); } catch {} } };

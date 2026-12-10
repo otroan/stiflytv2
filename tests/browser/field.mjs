@@ -121,6 +121,8 @@ if (issue) {
 // The route one stands on, opened: its length, and the issue just sent among what is open on it. The issue is on the
 // map, and its photo opens.
 await js(`routeSheet(${JSON.stringify({ id: spot.id, code: spot.code })})`);
+check("the route's GPX is read for a navigation app", await until(`[...document.querySelectorAll("#ask button")].some(b => /GPX/.test(b.textContent) && !b.disabled)`, 20)
+  && /^<\?xml/.test(await js(`fetch(new URL("owned/routes/${spot.id}/gpx", API)).then(r => r.text())`)));
 check("the route's sheet opens with what it is", await until(`Boolean(document.querySelector("#ask .facts .sizes")) || Boolean(document.querySelector("#ask .facts h3"))`, 20),
   await js(`document.getElementById("ask").innerText.slice(0, 200)`));
 if (issue) {
@@ -133,6 +135,25 @@ if (issue) {
   check("and the photo opens", await until(`(() => { const i = document.querySelector("#ask img.whole"); return Boolean(i && i.complete && i.naturalWidth > 0); })()`, 20));
   await shoot("photo");
   await js(`askClose()`);
+}
+// The issue just sent is near: the foot says so, and it can be marked done from here, with what was done and a photo.
+if (issue) {
+  check("the foot says an open issue is near", await until(`Boolean(document.querySelector("#where button.nearby"))`, 30), await js(`document.getElementById("where").innerText`));
+  await js(`document.querySelector("#where button.nearby").click()`);
+  check("and lists it", await until(`document.getElementById("ask").innerText.includes(${JSON.stringify(said.slice(0, 30))})`, 10));
+  await js(`(async () => issueSheet(await findIn("issues", ${JSON.stringify(issue.id)})))()`);
+  check("the issue can be marked done", await pressIn("#ask", "Done: it is put right"));
+  await until(`Boolean(document.getElementById("f-done"))`, 10);
+  await js(`document.getElementById("f-done").value = "Sawed and moved off the path"`);
+  await putPhoto("addphoto");
+  await until(`Boolean(document.querySelector("#ask img.shot"))`, 10);
+  await pressIn("#ask", "Keep and send");
+  await js(`sendAll()`);
+  check("done, it is sent", await until(`(async () => (await outbox.all()).length === 0)()`, 30));
+  const now = JSON.parse(await js(`(async () => JSON.stringify(await ask("issues/${issue.id}")))()`));
+  check("the issue is done, and says what was done", now.state === "done" && now.text.includes("Sawed and moved off the path"), `${now.state}: ${now.text}`);
+  const shots = JSON.parse(await js(`(async () => JSON.stringify(await ask("photos", { entry: ${JSON.stringify(issue.id)} })))()`));
+  check("with the photo of it", shots.length === 2, shots.length);
 }
 const weighs = JSON.parse(await js(`(async () => JSON.stringify(await ask("basemap/areas/${AREA}", { brief: true })))()`));
 check("the area's map says how much it is", weighs.tiles > 0 && weighs.bytes > 0 && !("list" in weighs), JSON.stringify(weighs));

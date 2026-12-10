@@ -772,5 +772,13 @@
 "Stiflyt in the field": "Stiflyt i felt",
 "The map where you stand, and issues and photos sent when there is a connection": "Kartet der du står, og saker og bilder som sendes når det er dekning",
 "no such map tile": "ingen slik kartflis",
-"Kartverket's map could not be reached": "Kartverkets kart kunne ikke nås"
+"Kartverket's map could not be reached": "Kartverkets kart kunne ikke nås",
+"Route: DNT. Map and heights: © Kartverket.": "Rute: DNT. Kart og høyder: © Kartverket.",
+"black": "svart",
+"blue": "blå",
+"graded {0}": "gradert {0}",
+"green": "grønn",
+"maintained by {0}": "vedlikeholdes av {0}",
+"red": "rød",
+"{0} m up and {1} m down": "{0} m opp og {1} m ned"
 }

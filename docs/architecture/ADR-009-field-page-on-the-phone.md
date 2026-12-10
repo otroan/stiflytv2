@@ -27,7 +27,8 @@ realistic.
    kept on the phone in an outbox and sent when the network is back, in the
    order it was made. An issue already sent is not sent again when only its
    photo is left.
-3. **Only issues and photos are said from it.** Nothing of the routes is
+3. **Only issues and photos are said from it**, and an issue marked done.
+   Nothing of the routes is
    changed from the phone: that is the route editor's, with its saving and
    its undo, and changes made offline to shared stretches would meet other
    people's.
@@ -59,9 +60,10 @@ written anew. That needs an Apple developer account and TestFlight.
 
 ## Not decided
 
-- Reports (an inspection, a work party) from the phone, an issue marked done
-  on the spot, and signs looked at there: the next things to bring to it
-  (asked 2026-12-10, with a route's details and the photos, which came first).
+- Reports (an inspection, a work party) from the phone, and signs looked at
+  on the spot: the next things to bring to it. A route's details, the photos,
+  the open issues near one, an issue marked done on the spot, and a route as
+  GPX for a navigation app came first (2026-12-10).
 - Smaller map packages: Kartverket's tiles weigh 45 to 125 kB as PNG, so an
   area is 70 to 450 MB. Made WebP on the server they would likely be a third
   or a quarter of that.

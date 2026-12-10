@@ -182,6 +182,12 @@ if (await js(`Boolean(shownRoute && shownRoute.height && shownRoute.height.known
 } else console.log("    (no heights for this route here: the profile is not checked)");
 check("the route links to the editor", (await js(`[...document.querySelectorAll("#panel a.btn")].map(a => a.getAttribute("href")).join(" ")`)).includes("/ruter?yours="));
 // The route card: the parts to choose, and the card itself, a page of its own.
+{
+  // The route as GPX, beside the card: a file to download, the line as it is walked.
+  const link = await js(`(document.querySelector('#panel a[download][href*="/gpx"]') || {}).href || ""`);
+  const got = link ? await js(`fetch(${JSON.stringify(link)}).then(async r => r.status + " " + r.headers.get("content-type") + " " + (await r.text()).slice(0, 60))`) : "";
+  check("the route can be downloaded as GPX", /^200 application\/gpx\+xml <\?xml/.test(got), got || "no link");
+}
 await clickOn(`[...document.querySelectorAll("#panel button")].find(b => b.textContent === "Route card…")`);
 check("Route card… asks which parts go on the card", await until(`Boolean(document.querySelector("#panel .card-ask")) && document.querySelectorAll("#panel .card-ask input[type=checkbox]").length >= 6`, 5),
   await text("#panel .card-ask"));

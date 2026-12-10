@@ -197,7 +197,10 @@ function renderRoute() {
       D && D.utno_id ? el("a", { class: "btn", href: `https://ut.no/rutebeskrivelse/${D.utno_id}`, target: "_blank", rel: "noopener" }, tx("Its page on UT.no")) : "",
       el("a", { class: "btn", href: `/ruter?yours=${encodeURIComponent(r.id)}`, title: tx("Where its line, its places and what is said about it are changed") }, tx("Open in the route editor")),
       el("button", { class: "btn", "aria-expanded": String(cardAsk === r.id), title: tx("The route on one page, to print: its facts, a map, the profile and what you choose"),
-        onclick: () => { cardAsk = cardAsk === r.id ? null : r.id; renderRoute(); } }, tx("Route card…"))),
+        onclick: () => { cardAsk = cardAsk === r.id ? null : r.id; renderRoute(); } }, tx("Route card…")),
+      // The route as a GPX file, for a navigation app or a GPS: its line as it is walked, with heights.
+      el("a", { class: "btn", href: new URL(`owned/routes/${encodeURIComponent(r.id)}/gpx`, API).href, download: "",
+                title: tx("The route as a GPX file, for a navigation app or a GPS: its line as it is walked, with heights and the places it passes") }, tx("GPX"))),
     cardAsk === r.id ? cardForm(r) : "",
     ...(view === "issues" ? [] : own.issues),
     ...(view === "reports" ? [] : own.reports),
