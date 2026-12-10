@@ -155,7 +155,13 @@ health` on the server).
 (`STIFLYT2_ALERT_URL`, such as a push service's topic). With neither set,
 nothing is sent. The copy at 03:50 and the check at 07:00 each send, so either
 tells when the other has stopped; a server that is down altogether tells
-nothing. A way to send that fails is kept with the feedback, and the page says
+nothing. `stiflyt2 health --trial` sends a trial by the ways set up, and
+nothing else.
+
+The server's provider blocks mail going out on ports 25 and 465, so mail is
+sent through an account elsewhere on port 587. With Gmail: `smtp.gmail.com`,
+port 587, the account as `_USER`, and an app password of the account (it needs
+2-step verification) as `_PASSWORD`, put in `.env` by the account's owner. A way to send that fails is kept with the feedback, and the page says
 so.
 
 A new person starts with "How to use this" at the foot of the left side

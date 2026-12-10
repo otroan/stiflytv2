@@ -96,6 +96,38 @@ def _not_caught_up(conn, now: datetime) -> list[str]:
     return said
 
 
+SUBJECT = "Stiflyt v2: something to look at"
+
+
+def send(text: str, subject: str = SUBJECT) -> list[str]:
+    """Send a text by every way that is set up: to a web address, by e-mail, or both. Says where it went
+    (nowhere when no way is set up). Raises when a way is set up and sending by it fails."""
+    from stiflyt2.config import settings
+
+    ways = []
+    if settings.alert_url:
+        import httpx
+
+        httpx.post(settings.alert_url, content=text.encode(), headers={"Title": subject}, timeout=30).raise_for_status()
+        ways.append(settings.alert_url.split("//")[-1].split("/")[0])
+    if settings.alert_to and settings.smtp_host:
+        import smtplib
+        from email.message import EmailMessage
+
+        mail = EmailMessage()
+        mail["Subject"], mail["From"], mail["To"] = subject, settings.alert_from or settings.smtp_user, settings.alert_to
+        mail.set_content(text)
+        with (smtplib.SMTP_SSL if settings.smtp_port == 465 else smtplib.SMTP)(settings.smtp_host, settings.smtp_port,
+                                                                                timeout=30) as smtp:
+            if settings.smtp_port != 465:
+                smtp.starttls()
+            if settings.smtp_user:
+                smtp.login(settings.smtp_user, settings.smtp_password)
+            smtp.send_message(mail)
+        ways.append(settings.alert_to)
+    return ways
+
+
 def alert(warnings: list[str], state: Path, now: datetime | None = None) -> str:
     """Send what there is to warn of to whoever is set up to hear it: by e-mail, to a web address, or both.
 
@@ -112,31 +144,8 @@ def alert(warnings: list[str], state: Path, now: datetime | None = None) -> str:
     new = [w for w in warnings if key(w) not in sent]
     if not new:
         return "nothing to send" if not warnings else "nothing new to send: the same was sent within 20 hours"
-    ways = []
     where = f"\n\n{settings.public_url}" if settings.public_url else ""
-    text = "\n\n".join(new) + where
-    if settings.alert_url:
-        import httpx
-
-        httpx.post(settings.alert_url, content=text.encode(), headers={"Title": "Stiflyt v2: something to look at"},
-                   timeout=30).raise_for_status()
-        ways.append(settings.alert_url.split("//")[-1].split("/")[0])
-    if settings.alert_to and settings.smtp_host:
-        import smtplib
-        from email.message import EmailMessage
-
-        mail = EmailMessage()
-        mail["Subject"], mail["From"], mail["To"] = ("Stiflyt v2: something to look at",
-                                                     settings.alert_from or settings.smtp_user, settings.alert_to)
-        mail.set_content(text)
-        with (smtplib.SMTP_SSL if settings.smtp_port == 465 else smtplib.SMTP)(settings.smtp_host, settings.smtp_port,
-                                                                                timeout=30) as smtp:
-            if settings.smtp_port != 465:
-                smtp.starttls()
-            if settings.smtp_user:
-                smtp.login(settings.smtp_user, settings.smtp_password)
-            smtp.send_message(mail)
-        ways.append(settings.alert_to)
+    ways = send("\n\n".join(new) + where)
     if not ways:
         return (f"{len(new)} to warn of, not sent: no way to send is set up "
                 "(STIFLYT2_ALERT_TO with STIFLYT2_SMTP_HOST, or STIFLYT2_ALERT_URL)")

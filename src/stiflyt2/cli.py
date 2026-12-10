@@ -335,12 +335,21 @@ def files_nightly(backups: Annotated[Path, typer.Option(help="Where the nightly 
 def health_now(
     alert: Annotated[bool, typer.Option(help="Also send it, where a way to send is set up (STIFLYT2_ALERT_*); "
                                               "the same at most once in 20 hours")] = False,
+    trial: Annotated[bool, typer.Option("--trial", help="Send a trial by the ways set up, and nothing else")] = False,
 ) -> None:
     """What the page warns of now: a nightly check or copy that did not run or went wrong.
 
     Run after the nightly jobs with --alert, so that it is known without opening the page.
     """
     from stiflyt2 import feedback, health
+
+    if trial:
+        ways = health.send("A trial of the warnings. When a nightly job of Stiflyt v2 fails or does not run, "
+                           "it is told here." + (f"\n\n{settings.public_url}" if settings.public_url else ""),
+                           "Stiflyt v2: a trial of the warnings")
+        typer.echo(f"sent to {', '.join(ways)}" if ways else
+                   "no way to send is set up (STIFLYT2_ALERT_TO with STIFLYT2_SMTP_HOST, or STIFLYT2_ALERT_URL)")
+        return
 
     with psycopg.connect(settings.api_dsn) as conn:
         warnings = health.status(conn, Path("var/backup"))["warnings"]

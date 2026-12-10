@@ -162,3 +162,40 @@ def test_what_there_is_to_warn_of_is_sent_once_where_a_way_to_send_is_set_up(tmp
     monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(500, request=httpx.Request("POST", a[0])))
     with pytest.raises(httpx.HTTPStatusError):
         health.alert(["Something else entirely."], state, now)
+
+
+def test_a_warning_by_e_mail_is_sent_over_starttls_as_the_sender_signs_in(monkeypatch):
+    """Gmail and the like on port 587: STARTTLS, signed in as the account it is sent from."""
+    import smtplib
+
+    from stiflyt2.config import settings
+
+    done = []
+
+    class Mail:
+        def __init__(self, host, port, timeout):
+            done.append(("to", host, port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def starttls(self):
+            done.append("starttls")
+
+        def login(self, user, password):
+            done.append(("login", user, password))
+
+        def send_message(self, mail):
+            done.append((mail["From"], mail["To"], mail["Subject"], mail.get_content().strip()))
+
+    monkeypatch.setattr(smtplib, "SMTP", Mail)
+    monkeypatch.setattr(settings, "alert_url", "")
+    for name, value in [("alert_to", "someone@example.org"), ("alert_from", ""), ("smtp_host", "smtp.example.org"),
+                        ("smtp_port", 587), ("smtp_user", "sender@example.org"), ("smtp_password", "secret")]:
+        monkeypatch.setattr(settings, name, value)
+    assert health.send("A trial.", "Stiflyt v2: a trial of the warnings") == ["someone@example.org"]
+    assert done == [("to", "smtp.example.org", 587), "starttls", ("login", "sender@example.org", "secret"),
+                    ("sender@example.org", "someone@example.org", "Stiflyt v2: a trial of the warnings", "A trial.")]
