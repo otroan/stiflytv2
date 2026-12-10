@@ -342,10 +342,11 @@ const map = new maplibregl.Map({
       // A route that is discontinued and kept: there, and plainly not one to walk.
       { id: "yours-discontinued", type: "line", source: "ownedroutes", filter: ["==", ["get", "discontinued"], true],
         paint: { "line-color": GONE, "line-width": width(1.4, 2.6), "line-dasharray": [0.8, 2.2] } },
-      // A winter route of yours on a white edge, blue and thicker (showSeason): apart from the rivers and the mapped paths.
+      // A route of yours on a white edge (showSeason): apart from the roads, the rivers and the mapped paths; a winter
+      // route's edge wider, under a blue and thicker line.
       { id: "yours-edge", type: "line", source: "ownedroutes",
         filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]]],
-        layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 0, "line-opacity": 0.9 } },
+        layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
       { id: "yours-unmarked", type: "line", source: "ownedroutes",
         filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]], ["!=", ["get", "marked"], true]],
         paint: { "line-color": C.sign, "line-width": ROUTE_WIDTH.summer, "line-dasharray": [2, 1.5] } },
@@ -603,7 +604,7 @@ function showSeason() {
       map.setPaintProperty(id, "line-color", season === "winter" ? WINTER_COLOUR : C.sign);
       map.setPaintProperty(id, "line-width", ROUTE_WIDTH[season]);
     }
-    map.setPaintProperty("yours-edge", "line-width", season === "winter" ? WINTER_EDGE : 0);
+    map.setPaintProperty("yours-edge", "line-width", ROUTE_EDGE[season]);
     for (const g of GROUPS) if (g.seasonal) g.swatch_el.style.borderColor = season === "winter" ? WINTER_COLOUR : C.sign;
     for (const g of GROUPS) {
       const winterLine = g.ids.includes("winter-trails"), summerLine = g.ids.some(id => id.startsWith("trails-"));

@@ -757,9 +757,10 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
     await until(`season === "winter" && location.search.includes("season=winter") && document.body.classList.contains("winter") && Array.isArray(areas) && !document.querySelector(".season-switch button.coming")
       && areas.every(a => a.routes >= 0) && /Areas, in the winter/.test(document.querySelector("#panel h2").textContent)`, 20), await text("#panel"));
   check("and the winter's lines on the map are none of the summer's", await js(`lines.features.every(f => !/(^|, )bre1[89]\\b/.test(f.properties.codes || ""))`));
-  check("and they are blue, thicker, on a white edge", await until(`map.getPaintProperty("routes", "line-color") === WINTER_COLOUR
-    && JSON.stringify(map.getPaintProperty("routes", "line-width")) === JSON.stringify(ROUTE_WIDTH.winter) && map.getLayoutProperty("routes-edge", "visibility") === "visible"`, 10),
-    await js(`JSON.stringify([map.getPaintProperty("routes", "line-color"), map.getLayoutProperty("routes-edge", "visibility")])`));
+  check("and they are blue, thicker, on a wider white edge", await until(`map.getPaintProperty("routes", "line-color") === WINTER_COLOUR
+    && JSON.stringify(map.getPaintProperty("routes", "line-width")) === JSON.stringify(ROUTE_WIDTH.winter) && map.getLayoutProperty("routes-edge", "visibility") !== "none"
+    && JSON.stringify(map.getPaintProperty("routes-edge", "line-width")) === JSON.stringify(ROUTE_EDGE.winter)`, 10),
+    await js(`JSON.stringify([map.getPaintProperty("routes", "line-color"), map.getLayoutProperty("routes-edge", "visibility"), map.getPaintProperty("routes-edge", "line-width")])`));
   await clickOn(`document.getElementById("tab-signs")`);
   check("the signs are the summer's: among the winter's they say so", await until(`view === "signs" && /The signs are worked out from the summer's routes/.test(document.getElementById("panel").textContent)`, 10), await text("#panel"));
   await clickOn(`[...document.querySelectorAll("#panel button")].find(b => b.textContent === "Show the summer's")`);

@@ -145,10 +145,12 @@ const SEASON_SIGNS = { summer: "\u2600\uFE0E", winter: "\u2744\uFE0E" };     // 
 // A winter route on the map: a strong blue, drawn thicker than a summer route and on a white edge, so that it is not
 // taken for a river or a mapped path. The same blue is --winter in common.css.
 const WINTER_COLOUR = "#1739b8";
-// How wide a route of ours is drawn, by the zoom: a summer route, and a winter route with its white edge under it.
-const ROUTE_WIDTH = { summer: ["interpolate", ["linear"], ["zoom"], 8, 1.8, 15, 4],
+// How wide a route of ours is drawn, by the zoom, and the white edge under it: a summer route's narrow, so that on the
+// map in colour it is not taken for a road or a boundary; a winter route's wider, thicker and blue as it is.
+const ROUTE_WIDTH = { summer: ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 4],
                       winter: ["interpolate", ["linear"], ["zoom"], 8, 2.6, 15, 5.5] };
 const WINTER_EDGE = ["interpolate", ["linear"], ["zoom"], 8, 4.6, 15, 8.5];
+const ROUTE_EDGE = { summer: ["interpolate", ["linear"], ["zoom"], 8, 4.3, 15, 6.5], winter: WINTER_EDGE };
 // The summer, unless the address asks for the winter or it was chosen earlier in this tab: a new visit starts
 // with the summer.
 function seasonAsked() {

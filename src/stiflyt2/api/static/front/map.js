@@ -45,8 +45,8 @@ const map = new maplibregl.Map({
       // Over a glacier a route is blue round dots: there is no path there, and it is crossed as the ice lies.
       // Over water it is dark blue dashes: a boat, or a crossing.
       // A winter route on a white edge: apart from the rivers.
-      { id: "routes-edge", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#fff", "line-width": WINTER_EDGE, "line-opacity": 0.9 } },
+      { id: "routes-edge", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#fff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
       { id: "routes", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
       { id: "routes-ice", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "line-dasharray": [0, 2], "line-opacity": 0.75 } },
@@ -158,13 +158,13 @@ function drawMap() {
     postSwitch.title = postsShown ? tx("Hide the sign posts on the map") : tx("Show the sign posts on the map");
     postSwitch.setAttribute("aria-label", postSwitch.title);
     // The routes of the area stand out; those of other areas are there to be seen past.
-    const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.8, 0.25] : 0.75;
+    const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9;
     for (const id of ["routes", "routes-ice", "routes-water"]) map.setPaintProperty(id, "line-opacity", others);
     // A winter route is blue, thicker, on a white edge: another season's line, staked over lakes and bogs.
     const winter = season === "winter", routeColour = seasonColour();
     map.setPaintProperty("routes", "line-color", routeColour);
     map.setPaintProperty("routes", "line-width", ROUTE_WIDTH[winter ? "winter" : "summer"]);
-    map.setLayoutProperty("routes-edge", "visibility", winter ? "visible" : "none");
+    map.setPaintProperty("routes-edge", "line-width", ROUTE_EDGE[winter ? "winter" : "summer"]);
     map.setPaintProperty("routes-edge", "line-opacity", area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9);
     // The route that is open. A discontinued one is grey and dotted: there, and plainly not one to walk.
     const walked = route && routeCalled(route), gone = Boolean(walked && walked.discontinued);

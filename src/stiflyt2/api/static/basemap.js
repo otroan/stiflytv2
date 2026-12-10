@@ -3,8 +3,10 @@
 const BASEMAPS = [
   { id: "grey", label: tx("Topographic map, grey (Kartverket)"), source: { type: "raster", tileSize: 256, maxzoom: 18, attribution: tx("© Kartverket"),
       tiles: ["https://cache.kartverket.no/v1/wmts/1.0.0/topograatone/default/webmercator/{z}/{y}/{x}.png"] } },
+  // A little paler than Kartverket draws it: the map behind, the routes on it standing out.
   { id: "colour", label: tx("Topographic map, in colour (Kartverket)"), source: { type: "raster", tileSize: 256, maxzoom: 18, attribution: tx("© Kartverket"),
-      tiles: ["https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png"] } },
+      tiles: ["https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png"] },
+    paint: { "raster-saturation": -0.3, "raster-brightness-min": 0.1 } },
   // To look at beside Kartverket's. Not a source for the routes: nothing is traced from it.
   { id: "osm", label: tx("OpenStreetMap (made by its users)"), source: { type: "raster", tileSize: 256, maxzoom: 19, attribution: tx("© OpenStreetMap contributors"),
       tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
@@ -12,7 +14,7 @@ const BASEMAPS = [
 const baseChosen = () => { const b = localStorage.getItem("stiflyt2.base"); return BASEMAPS.some(m => m.id === b) ? b : "grey"; };
 const baseSources = () => Object.fromEntries(BASEMAPS.map(m => [`base-${m.id}`, m.source]));
 const baseLayers = () => BASEMAPS.map(m => ({ id: `base-${m.id}`, type: "raster", source: `base-${m.id}`,
-  layout: { visibility: m.id === baseChosen() ? "visible" : "none" } }));
+  layout: { visibility: m.id === baseChosen() ? "visible" : "none" }, ...(m.paint ? { paint: m.paint } : {}) }));
 
 class BaseControl {
   onAdd(map) {
