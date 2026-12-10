@@ -18,7 +18,20 @@ from stiflyt2.domain import routes
 
 V1 = "/api/v1"
 KARI = "kari@example.org"
-PNG = b"\x89PNG\r\n\x1a\n" + b"a tile" * 20
+def _png() -> bytes:
+    """A tile as Kartverket's are: 256 pixels square, PNG."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (256, 256), (236, 232, 220))
+    ImageDraw.Draw(im).line([(0, 40), (256, 200)], fill=(200, 120, 60), width=2)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+PNG = _png()
 
 
 @pytest.fixture
@@ -89,6 +102,10 @@ def test_what_makes_the_page_an_app_is_reached_without_signing_in_and_the_page_a
     # Asked again: from the disk, not from Kartverket.
     assert signed.get(f"{V1}/basemap/topo/12/2170/1150.png", headers=hers).content == PNG and len(kartverket.asked) == 1
     assert (tmp_path / "topo/12/2170/1150.png").read_bytes() == PNG
+    # To the phone as WebP: made once from the PNG kept, and kept beside it.
+    small = signed.get(f"{V1}/basemap/topo/12/2170/1150.webp", headers=hers)
+    assert (small.status_code, small.headers["content-type"], small.content[:4], small.content[8:12]) == (200, "image/webp", b"RIFF", b"WEBP")
+    assert (tmp_path / "topo/12/2170/1150.webp").read_bytes() == small.content and len(kartverket.asked) == 1
     # How much an area's map is, without the tiles themselves.
     brief = signed.get(f"{V1}/basemap/areas/xyz?brief=true", headers=hers).json()
     assert "list" not in brief and (brief["area"], brief["tiles"], brief["bytes"]) == ("xyz", 0, 0)
@@ -168,4 +185,23 @@ def test_how_much_an_areas_map_weighs_goes_by_the_tiles_kept_of_each_level_and_a
         here.write_bytes(b"x" * 1000)
     told = basemap.weight("topo", tiles)
     assert (told["tiles"], told["kept"]) == (34, 20)
-    assert told["bytes"] == 30 * 1000 + 4 * basemap.GUESS_COARSE     # the finest by those kept, the coarse by the guess
+    # As WebP: the finest by those kept (a fifth of their PNG), the coarse by the guess (a fifth of a PNG's).
+    assert told["bytes"] == round(30 * 1000 * basemap.WEBP_PART + 4 * basemap.GUESS_COARSE * basemap.WEBP_PART)
+
+
+def test_a_tile_made_webp_is_made_anew_when_its_png_is_fetched_anew(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setattr(settings, "basemap_dir", tmp_path)
+    kartverket = Kartverket()
+    monkeypatch.setattr(basemap, "_http", lambda: kartverket)
+    made = basemap.webp("topo", 10, 540, 280)
+    assert made.suffix == ".webp" and made.read_bytes()[8:12] == b"WEBP"
+    first = made.stat().st_mtime_ns
+    assert basemap.webp("topo", 10, 540, 280) == made and made.stat().st_mtime_ns == first         # not made again
+    png = basemap.path("topo", 10, 540, 280)
+    old = png.stat().st_mtime - (basemap.FRESH_DAYS + 1) * 86400
+    os.utime(png, (old, old))
+    os.utime(made, (old - 10, old - 10))
+    basemap.webp("topo", 10, 540, 280)                  # the PNG fetched anew, the WebP made anew from it
+    assert len(kartverket.asked) == 2 and made.stat().st_mtime >= png.stat().st_mtime

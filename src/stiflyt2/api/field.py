@@ -94,6 +94,17 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
             raise HTTPException(502, tx("Kartverket's map could not be reached")) from e
         return FileResponse(here, media_type="image/png", headers={"Cache-Control": "private, max-age=604800"})
 
+    @app.get("/api/v1/basemap/{layer}/{z}/{x}/{y}.webp", include_in_schema=False)
+    def map_tile_webp(_: May, layer: Annotated[str, InPath(max_length=20)], z: int, x: int, y: int) -> FileResponse:
+        """A tile of Kartverket's map as WebP, a fifth of the PNG's size: what the field page takes."""
+        try:
+            here = basemap.webp(layer, z, x, y)
+        except basemap.NotFound as e:
+            raise HTTPException(404, tx("no such map tile")) from e
+        except httpx.HTTPError as e:
+            raise HTTPException(502, tx("Kartverket's map could not be reached")) from e
+        return FileResponse(here, media_type="image/webp", headers={"Cache-Control": "private, max-age=604800"})
+
     @app.get("/api/v1/basemap/areas/{area}")
     def area_map(_: May, area: Annotated[str, InPath(pattern="^[A-Za-z]{3}$")], brief: bool = False) -> dict:
         """An area's map for a phone to take along: its tiles as [z, x, y], coarse to fine, and about how much they
@@ -103,5 +114,5 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
             conn.execute(f"SET LOCAL statement_timeout = {60_000}")
             tiles = basemap.area_tiles(conn, area)
         return {"area": area.lower(), "name": area_name(area), "layer": "topo",
-                "url": "/api/v1/basemap/topo/{z}/{x}/{y}.png", **basemap.weight("topo", tiles),
+                "url": "/api/v1/basemap/topo/{z}/{x}/{y}.webp", **basemap.weight("topo", tiles),
                 **({} if brief else {"list": [list(t) for t in tiles]})}

@@ -16,7 +16,7 @@
 const VERSION = "__VERSION__", SHELL = __SHELL__, MAP_TILES = __TILES__;
 const PAGE = `felt-page-${VERSION}`, DATA = "felt-data", MAP = "felt-map", PHOTOS = "felt-photos";
 const WAIT_MS = 6000;
-const TILE = /^\/api\/v1\/basemap\/[a-z]+\/\d+\/\d+\/\d+\.png$/;
+const TILE = /^\/api\/v1\/basemap\/[a-z]+\/\d+\/\d+\/\d+\.(png|webp)$/;
 const PHOTO = /^\/api\/v1\/photos\/[0-9a-f-]{36}\/(thumb|1600)$/;       // a photo never changes under its id
 const MOST_PHOTOS = 4000;
 const ANY = { ignoreVary: true, ignoreSearch: false };

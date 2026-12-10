@@ -13,8 +13,11 @@ const GRADING = { G: tx("Green, easy"), B: tx("Blue, medium"), R: tx("Red, deman
 const NEAR_M = 150;           // a route this near is one an issue may be said of
 const ON_M = 25;              // this near, or within how sure the position is, one is on it
 const STALE_MS = 120000;      // a position older than this is said to be old
-const TILE_URL = "/api/v1/basemap/topo/{z}/{x}/{y}.png";      // put together as text: URL() would write the braces as %7B
-const VIEW_KEY = "stiflyt2.felt.view", ME_KEY = "stiflyt2.felt.me", AREA_KEY = a => `stiflyt2.felt.area.${a}`;
+const TILE_URL = "/api/v1/basemap/topo/{z}/{x}/{y}.webp";      // put together as text: URL() would write the braces as %7B
+const VIEW_KEY = "stiflyt2.felt.view", ME_KEY = "stiflyt2.felt.me", AREA_KEY = a => `stiflyt2.felt.area.${a}`, WALK_KEY = "stiflyt2.felt.walk";
+const REPORT_KINDS = { inspection: tx("Inspection"), work: tx("Work party") };
+const DONE_WORDS = { clearing: tx("Clearing"), marking: tx("Marking"), signs: tx("Signs"), bridges: tx("Bridges"), boards: tx("Boards"), drainage: tx("Drainage"), other: tx("Other") };
+const CONDITION_WORDS = { good: tx("Good"), fair: tx("Fair"), poor: tx("Poor") };
 
 let me = JSON.parse(localStorage.getItem(ME_KEY) || "null");     // who one was when last asked: the page works on without
 let season = seasonAsked(), here = null, problem = null, signedOut = false, shown = [];
@@ -44,6 +47,7 @@ const ask = (path, params = {}) => {
 const mayReport = () => Boolean(me && (me.edits || me.operates) && (me.features || []).includes("issues"));
 const mayPhoto = () => Boolean(me && (me.edits || me.operates) && (me.features || []).includes("photos"));
 const has = feature => Boolean(me && (me.features || []).includes(feature));
+const mayInspect = () => Boolean(me && (me.edits || me.operates) && has("reports"));
 const areaOf = code => code.slice(0, 3).toLowerCase();
 
 // --- the map ---------------------------------------------------------------------------------------------------------
@@ -56,7 +60,7 @@ const map = new maplibregl.Map({
     sources: {
       base: { type: "raster", tileSize: 256, maxzoom: 15, attribution: tx("© Kartverket"), tiles: [location.origin + TILE_URL] },
       routes: { type: "geojson", data: empty }, places: { type: "geojson", data: empty },
-      issues: { type: "geojson", data: empty }, photos: { type: "geojson", data: empty },
+      issues: { type: "geojson", data: empty }, photos: { type: "geojson", data: empty }, signs: { type: "geojson", data: empty },
     },
     layers: [
       { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -0.3, "raster-brightness-min": 0.1 } },
@@ -65,6 +69,9 @@ const map = new maplibregl.Map({
       { id: "places", type: "circle", source: "places", minzoom: 9, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3.5, 14, 6], "circle-color": "#fff", "circle-stroke-color": "#16242e", "circle-stroke-width": 2 } },
       // The photos taken here, small and blue; the open issues over them, amber, and a notice to walkers red.
       { id: "photos", type: "circle", source: "photos", minzoom: 11, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 16, 6], "circle-color": "#1565c0", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } },
+      // The sign posts, from zoom 12: green as a sign is, a post that is to be ordered with a red ring.
+      { id: "signs", type: "circle", source: "signs", minzoom: 12, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3.5, 16, 7], "circle-color": "#114232",
+        "circle-stroke-color": ["case", ["get", "to_order"], "#d3161b", "#ffffff"], "circle-stroke-width": ["case", ["get", "to_order"], 2.5, 1.5] } },
       { id: "issues", type: "circle", source: "issues", minzoom: 8, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 8], "circle-color": ["case", ["get", "notice"], "#b3261e", "#e0a100"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
     ],
   },
@@ -93,10 +100,11 @@ locate.on("error", e => {
 // A tap on the map opens what is under the finger: an issue, a photo, a place, or the route (asked which, where
 // several run on the line).
 map.on("click", async e => {
-  const hit = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["issues", "photos", "places", "routes"] });
+  const hit = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ["issues", "signs", "photos", "places", "routes"] });
   const first = layer => hit.find(h => h.layer.id === layer);
-  const issue = first("issues"), photo = first("photos"), place = first("places"), line = first("routes");
+  const issue = first("issues"), post = first("signs"), photo = first("photos"), place = first("places"), line = first("routes");
   if (issue) { issueSheet(await findIn("issues", issue.properties.id)); return; }
+  if (post) { siteSheet(await findSite(post.properties.site)); return; }
   if (photo) { photoView(await findIn("photos", photo.properties.id)); return; }
   if (place) { new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(el("strong", {}, place.properties.name || tx("A place"))).addTo(map); return; }
   if (!line) return;
@@ -166,10 +174,11 @@ function areaData(area) {
     has("issues") ? ask("issues", { area, season }).catch(() => []) : [],
     has("photos") ? ask("photos", { area, season }).catch(() => []) : [],
     has("reports") ? ask("reports/status", { area, season }).catch(() => []) : [],
-  ]).then(([over, issues, photos, status]) => {
+    ask("signs", { area }).then(d => d.sites || []).catch(() => []),
+  ]).then(([over, issues, photos, status, sites]) => {
     if (!over) delete areaKept[key];                  // not to be had just now: asked again later
     for (const r of (over && over.routes) || []) names[r.code] = r.name;
-    areaNow[key] = { over, issues, photos, status };
+    areaNow[key] = { over, issues, photos, status, sites };
     return areaNow[key];
   });
   return areaKept[key];
@@ -225,16 +234,20 @@ async function drawAreas() {
   for (const s of shown) if (s.b[0] <= b.getEast() && s.b[2] >= b.getWest() && s.b[1] <= b.getNorth() && s.b[3] >= b.getSouth()) for (const r of s.routes) areas.add(areaOf(r.code));
   if (areas.size > 8) return;
   await Promise.all([...areas].map(areaData));
-  const issues = new Map(), photos = new Map();
+  const issues = new Map(), photos = new Map(), posts = new Map();
   for (const [key, kept] of Object.entries(areaKept)) {
     if (!key.startsWith(`${season}/`)) continue;
     const d = await kept;
+    for (const site of d.sites || []) if (!site.no_signs) for (const p of site.posts || []) if (!p.taken_out && p.lon !== null && p.lon !== undefined)
+      posts.set(p.key, { type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+                         properties: { site: site.key, to_order: (p.signs || []).some(g => g.to_order && !g.taken_out) } });
     for (const x of d.issues || []) { const at = spotOf(x); if (x.open && at) issues.set(x.id, { type: "Feature", geometry: { type: "Point", coordinates: at }, properties: { id: x.id, notice: Boolean(x.notice) } }); }
     for (const x of d.photos || []) if (x.lon !== null && x.lon !== undefined) photos.set(x.id, { type: "Feature", geometry: { type: "Point", coordinates: [x.lon, x.lat] }, properties: { id: x.id } });
   }
   await loaded;
   map.getSource("issues").setData({ type: "FeatureCollection", features: [...issues.values()] });
   map.getSource("photos").setData({ type: "FeatureCollection", features: [...photos.values()] });
+  map.getSource("signs").setData({ type: "FeatureCollection", features: [...posts.values()] });
 }
 
 // --- a route, an issue, a photo --------------------------------------------------------------------------------------
@@ -288,8 +301,141 @@ async function routeSheet(ref) {
   if (kept) said.push(el("h3", {}, tx("Looked after")), upkeep(tx("Inspection"), kept.inspection), upkeep(tx("Work party"), kept.work));
   if (detail && detail.description) said.push(el("details", {}, el("summary", {}, tx("Description")), el("p", { class: "described" }, detail.description)));
   if (photos && photos.length) said.push(el("h3", {}, tx("Photos")), thumbs(photos));
+  if (mayInspect()) {
+    const walk = walking();
+    said.push(walk && walk.route.id === ref.id
+      ? row(button(tx("End the inspection"), () => reportSheet(walk)))
+      : row(button(tx("Start an inspection here"), () => startWalk(ref), "big second"), button(tx("Report an inspection or work party"), () => reportSheet({ route: ref, from: null }), "big second")));
+  }
   said.push(el("p", {}, el("a", { href: `/?area=${area}&route=${encodeURIComponent(ref.code)}${season === "winter" ? "&season=winter" : ""}` }, tx("Open it in the full pages"))));
   facts.replaceChildren(...said);
+}
+
+// --- an inspection or a work party, from the phone ------------------------------------------------------------------
+
+// An inspection under way: the route, and where on it one began (kept on the phone, so that the page may be closed
+// in between). Ended, it is a report of the part from there to where one stands, or of all of the route.
+const walking = () => JSON.parse(localStorage.getItem(WALK_KEY) || "null");
+const onRoute = (route, within = 300) => here ? near(here, within).find(r => r.id === route.id) || null : null;
+function startWalk(route) {
+  const at = onRoute(route);
+  localStorage.setItem(WALK_KEY, JSON.stringify({ route: { id: route.id, code: route.code }, from: at ? at.at : null, started: Date.now() }));
+  askClose();
+  toast(at ? tx`Inspection of ${route.code} begun here` : tx`Inspection of ${route.code} begun; where you are is not known, so it will be of all of the route`);
+  sayWhere();
+}
+function walkBand() {
+  const walk = walking();
+  if (!walk) return null;
+  const since = new Date(walk.started).toLocaleTimeString(NUMBERS, { hour: "2-digit", minute: "2-digit" });
+  return el("div", { class: "walking" }, tx`Inspection of ${walk.route.code} since ${since}`, " ",
+    el("button", { type: "button", onclick: () => reportSheet(walk) }, tx("End it")));
+}
+
+async function reportSheet(walk) {
+  const route = walk.route, data = await areaData(areaOf(route.code)), end = walk.from ? onRoute(route) : null;
+  let shots = [];
+  const kind = el("select", { id: "f-rkind" }, ...Object.entries(REPORT_KINDS).map(([k, v]) => el("option", { value: k }, v)));
+  const day = el("input", { type: "date", id: "f-day", value: localDay(), max: localDay() });
+  const part = walk.from && end ? el("select", { id: "f-part" }, el("option", { value: "part" }, tx("From where you began to where you stand")), el("option", { value: "all" }, tx("All of the route"))) : null;
+  const state = el("select", { id: "f-state" }, el("option", { value: "" }, "—"), ...Object.entries(CONDITION_WORDS).map(([k, v]) => el("option", { value: k }, v)));
+  const done = Object.entries(DONE_WORDS).map(([k, v]) => el("label", { class: "tick" }, el("input", { type: "checkbox", value: k }), ` ${v}`));
+  const persons = el("input", { type: "number", id: "f-persons", min: "0", max: "999", inputmode: "numeric" });
+  const hours = el("input", { type: "number", id: "f-hours", min: "0", step: "0.5", inputmode: "decimal" });
+  const text = el("textarea", { id: "f-rtext", maxlength: "4000", placeholder: tx("What was found or done") });
+  const open = (data.issues || []).filter(e => e.open && !e.notice && (e.routes || []).some(x => x.id === route.id));
+  const closes = open.map(e => el("label", { class: "tick" }, el("input", { type: "checkbox", value: e.id }), " ", el("strong", {}, ALL_KINDS[e.kind] || e.kind), `: ${short(e.text, 80)}`));
+  const forWork = el("div", {}, el("label", {}, tx("What was done")), el("div", { class: "ticks" }, ...done),
+    el("div", { class: "pair" }, el("label", { for: "f-persons" }, tx("People")), persons, el("label", { for: "f-hours" }, tx("Hours")), hours));
+  const forLook = el("div", {}, el("label", { for: "f-state" }, tx("The state found")), state);
+  const show = () => { forWork.hidden = kind.value !== "work"; forLook.hidden = kind.value !== "inspection"; };
+  kind.addEventListener("change", show);
+  const previews = el("div", { class: "thumbs" }), add = $("addphoto");
+  add.onchange = () => { for (const f of add.files) { shots.push(f); previews.append(el("img", { src: URL.createObjectURL(f), alt: "" })); } add.value = ""; };
+  askOpen(el("h2", {}, tx`Report on ${route.code}`),
+    walk.from && !end ? el("p", { class: "due" }, tx("You are not on the route now: the report is of all of it.")) : null,
+    el("label", { for: "f-rkind" }, tx("What")), kind,
+    el("label", { for: "f-day" }, tx("Day")), day,
+    part ? el("label", { for: "f-part" }, tx("Of")) : el("p", { class: "faint" }, tx("Of all of the route.")), part,
+    forLook, forWork,
+    el("label", { for: "f-rtext" }, tx("Said")), text,
+    open.length ? el("div", {}, el("label", {}, tx("Issues put right on the way")), el("div", { class: "ticks" }, ...closes)) : null,
+    mayPhoto() ? row(button(tx("Add photos"), () => add.click(), "big second")) : null, previews,
+    row(button(tx("Keep and send"), async () => {
+      const whole = !part || part.value === "all";
+      await outbox.put({ id: newId(), what: "report", made: Date.now(), kind: kind.value, done_on: day.value || localDay(), route: route.id, code: route.code,
+        parts: whole ? null : [{ from_point: walk.from, to_point: end.at }], text: text.value.trim() || null,
+        condition: kind.value === "inspection" ? state.value || null : null,
+        done: kind.value === "work" ? done.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value) : [],
+        persons: kind.value === "work" && persons.value !== "" ? Number(persons.value) : null,
+        hours: kind.value === "work" && hours.value !== "" ? Number(hours.value) : null,
+        closes: closes.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value),
+        lon: here ? here.lon : null, lat: here ? here.lat : null, area: areaOf(route.code),
+        photos: await Promise.all(shots.map(asStored)) });
+      if (walking() && walking().route.id === route.id) localStorage.removeItem(WALK_KEY);
+      askClose();
+      afterKept();
+      sayWhere();
+    }), button(tx("Cancel"), askClose, "big second")));
+  show();
+}
+
+// --- signs on the spot ------------------------------------------------------------------------------------------------
+
+async function findSite(key) {
+  for (const kept of Object.values(areaKept)) { const site = ((await kept).sites || []).find(x => x.key === key); if (site) return site; }
+  return null;
+}
+const ARROW = { venstre: "←", "høyre": "→" };
+const signSaid = g => `${ARROW[g.direction] || "↑"} ${g.text || tx("No name")}${g.km !== null && g.km !== undefined ? ` ${g.km.toLocaleString(NUMBERS, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km` : ""}`;
+const SIGN_WRONG = { missing: tx("missing"), damaged: tx("damaged"), wrong: tx("says the wrong name or distance"), turned: tx("points the wrong way"), other: tx("something else") };
+
+// A sign site: its posts, and what each sign on them says (worked out from the routes, with what has been decided laid
+// over), so that it can be held up against what hangs there. A sign that is wrong is reported as an issue.
+function siteSheet(site) {
+  if (!site) return;
+  const posts = (site.posts || []).filter(p => !p.taken_out);
+  const named = site.name || (site.near ? tx`by ${site.near.name}` : tx("Sign site"));
+  askOpen(el("h2", {}, named),
+    site.routes && site.routes.length ? el("p", { class: "faint" }, site.routes.join(", ")) : null,
+    ...posts.flatMap(p => [
+      posts.length > 1 ? el("h3", {}, tx`Post ${p.no}`) : null,
+      el("ul", { class: "items signs" }, ...(p.signs || []).filter(g => !g.taken_out).map(g => el("li", {},
+        el("div", { class: `plate ${g.colour || ""}` }, signSaid(g)),
+        g.ordered ? el("span", { class: "faint" }, ` ${tx("ordered")}`) : g.to_order ? el("span", { class: "due" }, ` ${tx("to be ordered")}`) : null,
+        mayReport() ? el("button", { type: "button", onclick: () => signWrong(site, p, g) }, tx("Report it wrong")) : null))),
+      mayReport() ? el("p", {}, el("button", { type: "button", class: "big second", onclick: () => signWrong(site, p, null) }, posts.length > 1 ? tx`Something wrong with post ${p.no}` : tx("Something wrong with the post"))) : null]),
+    row(button(tx("Close"), askClose, "big second")));
+}
+
+function signWrong(site, post, sign) {
+  const at = { lon: post.lon, lat: post.lat }, onIt = near(at, 150).filter(r => (site.routes || []).includes(r.code));
+  if (!onIt.length) { toast(tx("No route of the site is near enough to say it of")); return; }
+  let shot = null;
+  const what = el("select", { id: "f-wrong" }, ...Object.entries(SIGN_WRONG).map(([k, v]) => el("option", { value: k }, v)));
+  const note = el("textarea", { id: "f-sign-note", maxlength: "1500", placeholder: tx("What is wrong, if you like more") });
+  const preview = el("div"), add = $("addphoto");
+  const more = mayPhoto() ? button(tx("Add a photo"), () => add.click(), "big second") : null;
+  add.onchange = () => {
+    shot = add.files[0] || shot; add.value = "";
+    preview.replaceChildren(shot ? el("img", { class: "shot", src: URL.createObjectURL(shot), alt: tx("The photo") }) : "");
+    if (more) more.textContent = tx("Another photo");
+  };
+  const which = sign ? `“${signSaid(sign)}”` : tx("The post");
+  const where = site.name || (site.near ? site.near.name : "");
+  askOpen(el("h2", {}, tx("A sign that is wrong")),
+    el("p", {}, el("strong", {}, which), where ? ` · ${where}` : "", post && (site.posts || []).length > 1 ? ` · ${tx`post ${post.no}`}` : ""),
+    el("label", { for: "f-wrong" }, tx("It is")), what,
+    el("label", { for: "f-sign-note" }, tx("More")), note,
+    more ? row(more) : null, preview,
+    row(button(tx("Keep and send"), async () => {
+      const r = onIt[0], said = `${tx`Sign ${which} at ${where || tx("the site")}`}${(site.posts || []).length > 1 ? `, ${tx`post ${post.no}`}` : ""}: ${SIGN_WRONG[what.value]}.${note.value.trim() ? ` ${note.value.trim()}` : ""}`;
+      await outbox.put({ id: newId(), what: "issue", made: Date.now(), route: r.id, code: r.code, kind: "sign", text: said, point: r.at,
+                         lon: here ? here.lon : post.lon, lat: here ? here.lat : post.lat, accuracy: here ? here.accuracy : null, area: areaOf(r.code),
+                         photo: shot ? await asStored(shot) : null });
+      askClose();
+      afterKept();
+    }), button(tx("Cancel"), askClose, "big second")));
 }
 
 // A route's GPX handed on: to the phone's share sheet (a navigation app, Files, mail), or downloaded where a file
@@ -359,7 +505,8 @@ function sayWhere() {
   const box = $("where");
   $("report").disabled = !mayReport();
   $("snap").disabled = !mayPhoto();
-  if (!here) { box.replaceChildren(problem || tx("Waiting for your position…")); return; }
+  const band = walkBand();
+  if (!here) { box.replaceChildren(problem || tx("Waiting for your position…"), band || ""); return; }
   const close = near(here, NEAR_M), on = close.filter(r => r.m <= Math.max(ON_M, Math.min(here.accuracy, 60)));
   for (const r of close) nameArea(areaOf(r.code));
   const old = Date.now() - here.at > STALE_MS ? tx`, ${Math.round((Date.now() - here.at) / 60000)} min ago` : "";
@@ -368,6 +515,7 @@ function sayWhere() {
   else if (close.length) box.replaceChildren(tx`${Math.round(close[0].m)} m from `, routeSaid(close[0]), sure);
   else box.replaceChildren(tx`No route of ours within ${NEAR_M} m`, sure);
   if (problem) box.append(el("div", { class: "faint" }, problem));
+  if (band) box.append(band);
   const nearby = has("issues") ? nearIssues(here).length : 0;
   if (nearby) box.append(el("div", {}, el("button", { type: "button", class: "nearby", onclick: openNearby },
     nearby === 1 ? tx`1 open issue within ${far(NEARBY_M)}` : tx`${nearby} open issues within ${far(NEARBY_M)}`)));
@@ -377,7 +525,8 @@ setInterval(sayWhere, 30000);
 // --- what one says ---------------------------------------------------------------------------------------------------
 
 const ASK = $("ask");
-function askOpen(...children) { ASK.replaceChildren(...children); if (!ASK.open) ASK.showModal(); }
+// A part that is not there (null) is left out, not written as text.
+function askOpen(...children) { ASK.replaceChildren(...children.filter(c => c !== null && c !== undefined && c !== false)); if (!ASK.open) ASK.showModal(); }
 function askClose() { if (ASK.open) ASK.close(); }
 ASK.addEventListener("click", e => { if (e.target === ASK) askClose(); });         // a tap beside the sheet
 const button = (says, onclick, cls = "big") => el("button", { type: "button", class: cls, onclick }, says);
@@ -503,6 +652,24 @@ async function sendOne(item) {
     item.entry = made.id;
     await outbox.put(item);                    // the issue is there: only its photo is left to send
   }
+  if (item.what === "report") {
+    if (!item.report) {
+      const made = await call("POST", "reports", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        kind: item.kind, done_on: item.done_on, covers: [{ route: item.route, ...(item.parts ? { parts: item.parts } : {}) }], text: item.text,
+        condition: item.condition, done: item.done, persons: item.persons, hours: item.hours, closes: item.closes }) });
+      item.report = made.id;
+      await outbox.put(item);                  // the report is there: only its photos are left to send
+    }
+    while ((item.photos || []).length) {
+      const shot = item.photos[0], q = new URLSearchParams({ origin: "field", report: item.report });
+      if (item.lon !== null && item.lon !== undefined) { q.set("lon", item.lon); q.set("lat", item.lat); }
+      if (item.area) q.set("area", item.area);
+      await call("POST", `photos?${q}`, { headers: { "Content-Type": shot.type }, body: new Blob([shot.data], { type: shot.type }) });
+      item.photos.shift();
+      await outbox.put(item);
+    }
+    return;
+  }
   if (item.what === "done" && !item.marked) {
     // What was done is added to what the issue says as it is then, so that nothing said meanwhile is lost.
     const now = await call("GET", `issues/${encodeURIComponent(item.entry)}`);
@@ -533,6 +700,7 @@ const madeAt = t => new Date(t).toLocaleString(NUMBERS, { day: "numeric", month:
 async function openOutbox() {
   const items = await outbox.all();
   const said = i => i.what === "issue" ? `${KIND_SAYS[i.kind] || i.kind}, ${i.code}: ${i.text}` + (i.photo ? ` (${tx("with a photo")})` : "")
+    : i.what === "report" ? `${REPORT_KINDS[i.kind] || i.kind}, ${i.code}${i.parts ? ` (${tx("part of it")})` : ""}${i.text ? `: ${i.text}` : ""}` + ((i.photos || []).length ? ` (${many(i.photos.length, "photo", "photos")})` : "")
     : i.what === "done" ? `${tx("Done")}: ${ALL_KINDS[i.kind] || i.kind}${i.code ? `, ${i.code}` : ""}: ${i.text}` + (i.note ? ` – ${i.note}` : "") + (i.photo ? ` (${tx("with a photo")})` : "")
     : i.caption ? tx`Photo: ${i.caption}` : tx("A photo");
   const state = i => i.failed ? el("div", { class: "state bad" }, tx`Refused: ${i.failed}`)
@@ -621,7 +789,7 @@ async function takeAlong(area) {
     // First what is known of the area in both seasons: its routes with all that is said of each, its issues, when the
     // routes were seen to, and its photos, small. Then the map.
     taking.say(tx("Routes, issues and photos…"));
-    await ask("places.geojson");
+    await Promise.all([ask("places.geojson"), ask("signs", { area }).catch(() => null)]);
     for (const s of ["summer", "winter"]) {
       const quietly = p => p.catch(() => null);
       const [over, , , , pics] = await Promise.all([quietly(ask(`owned/areas/${area}`, { season: s })), ask("owned/routes.geojson", { season: s }),
@@ -637,6 +805,8 @@ async function takeAlong(area) {
       await Promise.all([1, 2, 3, 4].map(each));
     }
     const pack = await ask(`basemap/areas/${area}`), cache = await caches.open(`felt-area-${area}`), all = pack.list.length;
+    // The map as it was taken along before, as PNG: let go, the WebP that comes instead being a fifth of it.
+    for (const old of await cache.keys()) if (old.url.endsWith(".png")) await cache.delete(old);
     let done = 0, bytes = 0, failed = 0, next = 0;
     taking.show(0, all);
     const worker = async () => {

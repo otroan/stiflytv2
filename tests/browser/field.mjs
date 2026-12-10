@@ -55,6 +55,10 @@ const until = async (expr, seconds = 30) => { for (let i = 0; i < seconds * 4; i
 const check = (what, ok, said = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${said ? `: ${String(said).replace(/\s+/g, " ").slice(0, ok ? 110 : 500)}` : ""}`); if (!ok) failed.push(what); };
 const open = async () => { await page("Page.navigate", { url: new URL("felt", HOME).href }); await sleep(500); };
 const setOffline = async on => { offline = on; for (const sid of sessions.keys()) await network(sid); };
+// Every sheet the page opens is looked at for "null" or "undefined" written as text.
+const nulls = [];
+setInterval(async () => { const t = await js(`(document.getElementById("ask") || {}).open ? document.getElementById("ask").innerText : ""`).catch(() => "");
+  if (typeof t === "string" && /\b(null|undefined)\b/.test(t)) nulls.push(t.replace(/\s+/g, " ").slice(0, 120)); }, 400);
 const pressIn = (where, says) => js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(where)} + " button")].find(b => b.textContent.trim() === ${JSON.stringify(says)}); if (!b) return false; b.click(); return true; })()`);
 
 // The page, the routes, and a spot in the middle of one of the area's routes to stand on.
@@ -155,6 +159,54 @@ if (issue) {
   const shots = JSON.parse(await js(`(async () => JSON.stringify(await ask("photos", { entry: ${JSON.stringify(issue.id)} })))()`));
   check("with the photo of it", shots.length === 2, shots.length);
 }
+// Signs on the spot: the area's sign posts on the map, a site's signs as they should say, and one reported wrong.
+await js(`map.jumpTo({ center: [${spot.lon}, ${spot.lat}], zoom: 13 })`);
+check("the sign posts are on the map", await until(`map.getSource("signs").serialize().data.features.length > 0`, 30));
+const site = JSON.parse(await js(`(async () => { const d = await areaData(${JSON.stringify(AREA)}); const s = (d.sites || []).find(s => !s.no_signs && (s.posts || []).some(p => !p.taken_out && (p.signs || []).some(g => !g.taken_out)));
+  return JSON.stringify(s ? { key: s.key, name: s.name } : null); })()`));
+check("an area has a sign site with signs", Boolean(site), JSON.stringify(site));
+if (site) {
+  await js(`(async () => siteSheet(await findSite(${JSON.stringify(site.key)})))()`);
+  check("its sheet says what the signs say", await until(`document.querySelectorAll("#ask .plate").length > 0`, 10), await js(`document.getElementById("ask").innerText.slice(0, 160)`));
+  await shoot("signs");
+  const plate = await js(`document.querySelector("#ask .plate").textContent`);
+  await pressIn("#ask", "Report it wrong");
+  check("a sign can be reported wrong", await until(`Boolean(document.getElementById("f-wrong"))`, 10));
+  await js(`document.getElementById("f-wrong").value = "damaged"`);
+  await pressIn("#ask", "Keep and send");
+  await js(`sendAll()`);
+  check("the sign's issue is sent", await until(`(async () => (await outbox.all()).length === 0)()`, 30), await js(`(async () => JSON.stringify((await outbox.all()).map(i => i.failed || "waits")))()`));
+  const signIssues = JSON.parse(await js(`(async () => JSON.stringify((await ask("issues", { area: ${JSON.stringify(AREA)} })).filter(e => e.kind === "sign").map(e => e.text)))()`));
+  check("as an issue about the sign, saying which", signIssues.some(t => t.includes(plate.slice(2, 12)) && /damaged/.test(t)), JSON.stringify(signIssues).slice(0, 300));
+}
+
+// An inspection: begun on the route, ended further along it, with the state found and a photo; sent as a report of
+// the part between.
+await js(`askClose()`);
+await js(`routeSheet(${JSON.stringify({ id: spot.id, code: spot.code })})`);
+check("the route offers an inspection", await until(`[...document.querySelectorAll("#ask button")].some(b => b.textContent === "Start an inspection here")`, 20));
+await pressIn("#ask", "Start an inspection here");
+check("begun where one stands", await until(`Boolean(walking() && walking().from)`, 10) && await until(`Boolean(document.querySelector("#where .walking"))`, 10));
+const further = JSON.parse(await js(`(() => { const s = shown.find(s => s.routes.some(r => r.id === ${JSON.stringify(spot.id)}) && s.parts[0].length > 2); const p = s.parts[0]; return JSON.stringify(p[p.length - 1]); })()`));
+await page("Emulation.setGeolocationOverride", { latitude: further[1], longitude: further[0], accuracy: 8 });
+await until(`Math.abs(here.lon - ${further[0]}) < 1e-6`, 20);
+await js(`document.querySelector("#where .walking button").click()`);
+check("ended, it asks what was found", await until(`Boolean(document.getElementById("f-part")) && Boolean(document.getElementById("f-state"))`, 10));
+await js(`(() => { document.getElementById("f-state").value = "fair"; document.getElementById("f-rtext").value = "The field walk's inspection"; })()`);
+await putPhoto("addphoto");
+await until(`document.querySelectorAll("#ask .thumbs img").length === 1`, 10);
+await shoot("report");
+await pressIn("#ask", "Keep and send");
+await js(`sendAll()`);
+check("the report is sent", await until(`(async () => (await outbox.all()).length === 0)()`, 30), await js(`(async () => JSON.stringify((await outbox.all()).map(i => i.failed || "waits")))()`));
+const reported = JSON.parse(await js(`(async () => JSON.stringify((await ask("reports", { route: ${JSON.stringify(spot.id)} })).find(r => r.text === "The field walk's inspection") || null))()`));
+check("as an inspection of part of the route, the state found", Boolean(reported) && reported.kind === "inspection" && reported.condition === "fair", JSON.stringify(reported).slice(0, 300));
+if (reported) {
+  const pics = JSON.parse(await js(`(async () => JSON.stringify(await ask("photos", { report: ${JSON.stringify(reported.id)} })))()`));
+  check("with its photo", pics.length === 1, pics.length);
+}
+check("and the inspection is over", await js(`walking() === null && !document.querySelector("#where .walking")`));
+
 const weighs = JSON.parse(await js(`(async () => JSON.stringify(await ask("basemap/areas/${AREA}", { brief: true })))()`));
 check("the area's map says how much it is", weighs.tiles > 0 && weighs.bytes > 0 && !("list" in weighs), JSON.stringify(weighs));
 
@@ -166,6 +218,7 @@ check("it says there is no connection", await until(`!document.getElementById("n
 check(`and where one is`, await until(`document.getElementById("where").textContent.includes(${JSON.stringify(spot.code)})`, 30));
 await setOffline(false);
 
+check("no sheet said null or undefined", !nulls.length, nulls.join(" | "));
 check("the page threw nothing", thrown.length === 0, thrown.join(" | "));
 console.log(failed.length ? `\n${failed.length} failed` : "\nall passed");
 ws.close(); chrome.kill(); await sleep(300); rmSync(profile, { recursive: true, force: true });

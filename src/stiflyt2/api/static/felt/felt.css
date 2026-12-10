@@ -93,3 +93,18 @@ dialog ul.items li.notice strong { color: var(--bad); }
 dialog img.whole { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: #000; border-radius: 10px; }
 
 #where button.nearby { margin-top: 6px; min-height: 36px; border: 0; border-radius: 999px; background: #fff4d6; color: #4a3500; padding: 4px 12px; font-weight: 600; }
+
+/* A sign as it hangs: weathered wood with dark letters, or green with white. */
+dialog ul.signs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+dialog .plate { display: inline-block; padding: 6px 10px; border-radius: 4px; font-weight: 600; background: #cdc8bc; color: #16242e; border: 1px solid #9a9486; }
+dialog .plate.grønn, dialog .plate.green { background: #114232; color: #fff; border-color: #0b2e22; }
+
+/* An inspection under way, and the report of it. */
+#where .walking { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: #e3f0e6; color: #114232; font-weight: 600; }
+#where .walking button { margin-left: 6px; min-height: 34px; border: 1px solid #114232; border-radius: 8px; background: #fff; color: #114232; padding: 0 10px; }
+dialog .ticks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+dialog label.tick { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 4px 0; min-height: 36px; }
+dialog label.tick input { width: 22px; height: 22px; }
+dialog .pair { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 8px; align-items: center; margin-top: 8px; }
+dialog .pair label { margin: 0; }
+dialog input[type=date], dialog input[type=number] { width: 100%; font: inherit; font-size: 17px; padding: 8px; border: 1px solid #b8c1c8; border-radius: 10px; }

@@ -1401,8 +1401,8 @@ def tracks_clean_again(every: Annotated[bool, typer.Option("--every", help="All 
 @basemap_app.command("fetch")
 def basemap_fetch(area: Annotated[str, typer.Argument(help="The area's three letters, e.g. jot")],
                   at_once: Annotated[int, typer.Option(help="Tiles asked of Kartverket at a time")] = 4) -> None:
-    """Fetch an area's map ahead, as a phone takes it along: the tiles not kept, or kept too long. Says how far it
-    has come every thousand tiles."""
+    """Fetch an area's map ahead, as a phone takes it along: the tiles not kept, or kept too long, made WebP too.
+    Says how far it has come every thousand tiles."""
     from concurrent.futures import ThreadPoolExecutor
 
     import httpx
@@ -1416,7 +1416,7 @@ def basemap_fetch(area: Annotated[str, typer.Argument(help="The area's three let
 
     def one(t):
         try:
-            basemap.tile("topo", *t)
+            basemap.webp("topo", *t)
             return "kept"
         except basemap.NotFound:
             return "none"

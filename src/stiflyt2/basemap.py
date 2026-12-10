@@ -84,6 +84,30 @@ def tile(layer: str, z: int, x: int, y: int) -> Path:
     return here
 
 
+# Kartverket's tiles are PNG. To the phones they go as WebP: at this quality a fifth of the size, the thin lines and
+# the names as sharp to the eye (looked at side by side, 2026-12-10). Made once from the PNG kept, and again when that
+# is fetched anew.
+WEBP_QUALITY = 85
+WEBP_PART = 0.2                  # what a tile weighs as WebP, of what it weighs as PNG, where it is not made yet
+
+
+def webp(layer: str, z: int, x: int, y: int) -> Path:
+    """The tile as WebP on the disk, made from the PNG (fetched as `tile` fetches it) when it is not made or older."""
+    from PIL import Image
+
+    png = tile(layer, z, x, y)
+    made = png.with_suffix(".webp")
+    if made.is_file() and made.stat().st_mtime >= png.stat().st_mtime:
+        return made
+    with Image.open(png) as im:
+        im.load()
+        clear = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+        part = made.with_name(f"{y}.{os.getpid()}.{threading.get_ident()}.webp.part")
+        im.convert("RGBA" if clear else "RGB").save(part, "WEBP", quality=WEBP_QUALITY, method=4)
+    part.replace(made)
+    return made
+
+
 def _span(z: int, xmin: float, ymin: float, xmax: float, ymax: float) -> tuple[range, range]:
     """The columns and rows of tiles of a level that a box in web Mercator covers."""
     size, last = 2 * WORLD / 2 ** z, 2 ** z - 1
@@ -132,17 +156,21 @@ def area_tiles(conn, area: str) -> list[tuple[int, int, int]]:
 
 
 def weight(layer: str, tiles: list[tuple[int, int, int]]) -> dict:
-    """How much of an area's map is kept here, and about how much it weighs on a phone."""
+    """How much of an area's map is kept here, and about how much it weighs on a phone, as WebP."""
     kept, bytes_, by_level = 0, 0, {}
     for z, x, y in tiles:
-        here = path(layer, z, x, y)
-        level = by_level.setdefault(z, [0, 0, 0])            # tiles, kept, their bytes
+        png = path(layer, z, x, y)
+        level = by_level.setdefault(z, [0, 0, 0])            # tiles, kept as WebP, their bytes
         level[0] += 1
-        if here.is_file():
+        made = png.with_suffix(".webp")
+        if made.is_file():
             level[1] += 1
-            level[2] += here.stat().st_size
+            level[2] += made.stat().st_size
+        elif png.is_file():
+            level[1] += 1
+            level[2] += png.stat().st_size * WEBP_PART
     for z, (n, k, b) in by_level.items():
         kept += k
-        guess = b / k if k >= 20 else GUESS_BYTES.get(z, GUESS_COARSE)
+        guess = b / k if k >= 20 else GUESS_BYTES.get(z, GUESS_COARSE) * WEBP_PART
         bytes_ += b + (n - k) * guess
     return {"tiles": len(tiles), "kept": kept, "bytes": round(bytes_)}
