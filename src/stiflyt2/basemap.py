@@ -1,0 +1,137 @@
+"""Kartverket's topographic map kept on the server for the field page: each tile fetched from Kartverket once and
+handed to the phones from here, and an area's map listed for a phone to take along (`stiflyt2.field`).
+
+DNT has an agreement with Kartverket that lets it keep the map, also the zoom levels from 12 in, where Kartverket's
+own terms ask for one (those levels show data of the Geovekst cooperation). The pages on a computer take the map
+from Kartverket straight; the field page takes it from here.
+
+A tile is fetched the first time it is asked for and kept on the disk. After FRESH_DAYS it is fetched again when
+asked for; if Kartverket does not answer then, the one kept is handed out. `stiflyt2 basemap fetch <area>` fetches
+an area's map ahead, so that the first phone to take it need not wait for Kartverket.
+
+An area's map is what a phone takes along: every tile of the levels up to WIDE_Z over the area's routes and
+AROUND_M round them, and on the levels from there to MOST_Z the tiles within ALONG_M of a route. Off the routes the
+coarser levels are there; along them, the map one walks by. The field page draws MOST_Z larger beyond it.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from pathlib import Path
+
+import httpx
+
+from stiflyt2.config import settings
+
+LAYERS = {"topo": "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png"}
+FRESH_DAYS = 60
+LEAST_Z, WIDE_Z, MOST_Z = 5, 12, 15
+AROUND_M, ALONG_M = 5000, 1000
+GUESS_BYTES = 20_000             # what a tile not yet kept is taken to weigh, in saying how much an area's map is
+WORLD = 20037508.342789244       # half the width of the world in web Mercator, in its metres
+
+
+class NotFound(Exception):
+    """No such tile: outside the map, or a level not kept."""
+
+
+def path(layer: str, z: int, x: int, y: int) -> Path:
+    return settings.basemap_dir / layer / str(z) / str(x) / f"{y}.png"
+
+
+_client: httpx.Client | None = None
+_lock = threading.Lock()
+
+
+def _http() -> httpx.Client:
+    global _client
+    with _lock:
+        if _client is None:
+            _client = httpx.Client(headers={"User-Agent": settings.user_agent}, timeout=httpx.Timeout(20.0))
+        return _client
+
+
+def tile(layer: str, z: int, x: int, y: int) -> Path:
+    """The tile on the disk: fetched from Kartverket when it is not kept, or kept for longer than FRESH_DAYS.
+
+    Raises NotFound for a tile that is not on the map, and what httpx raises when Kartverket cannot be reached and
+    nothing is kept.
+    """
+    if layer not in LAYERS or not (0 <= z <= MOST_Z and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
+        raise NotFound(layer)
+    here = path(layer, z, x, y)
+    if here.is_file() and time.time() - here.stat().st_mtime < FRESH_DAYS * 86400:
+        return here
+    try:
+        r = _http().get(LAYERS[layer].format(z=z, x=x, y=y))
+        if r.status_code == 404:
+            raise NotFound(f"{layer}/{z}/{x}/{y}")
+        r.raise_for_status()
+        if not r.content.startswith(b"\x89PNG"):
+            raise httpx.HTTPError("Kartverket answered with something that is not a map tile")
+    except httpx.HTTPError:
+        if here.is_file():
+            return here
+        raise
+    here.parent.mkdir(parents=True, exist_ok=True)
+    part = here.with_name(f"{y}.{os.getpid()}.{threading.get_ident()}.part")
+    part.write_bytes(r.content)
+    part.replace(here)
+    return here
+
+
+def _span(z: int, xmin: float, ymin: float, xmax: float, ymax: float) -> tuple[range, range]:
+    """The columns and rows of tiles of a level that a box in web Mercator covers."""
+    size, last = 2 * WORLD / 2 ** z, 2 ** z - 1
+    col = lambda v: min(last, max(0, int((v + WORLD) // size)))
+    row = lambda v: min(last, max(0, int((WORLD - v) // size)))
+    return range(col(xmin), col(xmax) + 1), range(row(ymax), row(ymin) + 1)
+
+
+_listed: dict[str, tuple[float, list[tuple[int, int, int]]]] = {}
+LISTED_S = 3600
+
+
+def area_tiles(conn, area: str) -> list[tuple[int, int, int]]:
+    """The tiles of an area's map, coarse to fine, as (z, x, y): see the top of this module. Empty for an area with
+    no route in use. Worked out at most once an hour."""
+    area = area.lower()
+    kept = _listed.get(area)
+    if kept and time.time() - kept[0] < LISTED_S:
+        return kept[1]
+    lines = """SELECT ST_Union(v.geom) AS g FROM core.route r JOIN core.route_leg l ON l.route_id = r.id
+               JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id
+               WHERE r.status = 'active' AND r.discontinued_since IS NULL AND lower(left(r.code, 3)) = %(a)s"""
+    box = conn.execute(f"""SELECT ST_XMin(b), ST_YMin(b), ST_XMax(b), ST_YMax(b)
+                           FROM (SELECT ST_Transform(ST_Expand(ST_Envelope(g), %(around)s), 3857) AS b
+                                 FROM ({lines}) l WHERE g IS NOT NULL) x""", {"a": area, "around": AROUND_M}).fetchone()
+    found: list[tuple[int, int, int]] = []
+    if box:
+        for z in range(LEAST_Z, WIDE_Z + 1):
+            cols, rows = _span(z, *box)
+            found += [(z, x, y) for x in cols for y in rows]
+        for z in range(WIDE_Z + 1, MOST_Z + 1):
+            size = 2 * WORLD / 2 ** z
+            found += [(z, x, y) for x, y in conn.execute(f"""
+                WITH parts AS (SELECT ST_Subdivide(ST_Transform(ST_Buffer(g, %(along)s, 4), 3857), 64) AS g
+                               FROM ({lines}) l WHERE g IS NOT NULL)
+                SELECT DISTINCT x, y FROM parts p,
+                  generate_series(floor((ST_XMin(p.g) + %(w)s) / %(size)s)::int, floor((ST_XMax(p.g) + %(w)s) / %(size)s)::int) x,
+                  generate_series(floor((%(w)s - ST_YMax(p.g)) / %(size)s)::int, floor((%(w)s - ST_YMin(p.g)) / %(size)s)::int) y
+                WHERE ST_Intersects(p.g, ST_TileEnvelope(%(z)s, x, y))
+                ORDER BY x, y""", {"a": area, "along": ALONG_M, "w": WORLD, "size": size, "z": z})]
+    _listed[area] = (time.time(), found)
+    return found
+
+
+def weight(layer: str, tiles: list[tuple[int, int, int]]) -> dict:
+    """How much of an area's map is kept here, and about how much it weighs on a phone."""
+    kept = bytes_ = 0
+    for z, x, y in tiles:
+        here = path(layer, z, x, y)
+        if here.is_file():
+            kept += 1
+            bytes_ += here.stat().st_size
+    guess = bytes_ / kept if kept else GUESS_BYTES
+    return {"tiles": len(tiles), "kept": kept, "bytes": round(bytes_ + (len(tiles) - kept) * guess)}

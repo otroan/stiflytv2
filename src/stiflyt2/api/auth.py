@@ -31,7 +31,7 @@ from psycopg_pool import ConnectionPool
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import HTTPConnection
 
-from stiflyt2 import access, oauth, practice
+from stiflyt2 import access, field, oauth, practice
 from stiflyt2.config import settings
 from stiflyt2.features import FEATURES
 from stiflyt2.say import tx
@@ -39,7 +39,7 @@ from stiflyt2.say import tx
 log = logging.getLogger("stiflyt2.auth")
 
 LOGIN, CALLBACK, LOGOUT, ME, REFUSED = (f"/api/v1/auth/{p}" for p in ("login", "callback", "logout", "me", "refused"))
-OPEN = (LOGIN, CALLBACK, REFUSED, *oauth.OPEN)      # reached without being signed in
+OPEN = (LOGIN, CALLBACK, REFUSED, *oauth.OPEN, *field.OPEN)      # reached without being signed in
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "testserver")
 REMEMBER_S = 20                                     # how long a look-up of a person is trusted
 SESSION_DAYS = 30

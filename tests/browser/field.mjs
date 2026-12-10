@@ -1,0 +1,132 @@
+// A walk through the field page (/felt) as on a phone: in a narrow screen, standing on a route of the area. It says
+// where one is, keeps the page and the routes with its service worker, keeps an issue and a photo in the outbox while
+// there is no connection and sends them when there is, and opens again with the network off. It sends an issue and a
+// photo: for a viewer on the test database only (run.sh), never the real one.
+//
+//   node tests/browser/field.mjs http://localhost:8113/ bre
+//
+// Needs Node 22 or newer and Chrome (CHROME names another binary). Exits 1 when a check fails or the page throws.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const HOME = new URL(process.argv[2] || "http://localhost:8113/").href, AREA = (process.argv[3] || "bre").toLowerCase();
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const PORT = 9400 + Math.floor(Math.random() * 500);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const profile = mkdtempSync(join(tmpdir(), "stiflyt2-field-"));
+const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--lang=en-US", "--accept-lang=en-US", `--user-data-dir=${profile}`,
+  `--remote-debugging-port=${PORT}`, "about:blank"], { stdio: "ignore" });
+let version;
+for (let i = 0; i < 60 && !version; i++) { await sleep(500); try { version = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json(); } catch {} }
+if (!version) { console.error("Chrome did not start"); process.exit(2); }
+
+// One connection to the browser, with a session for each target: the page, and its service worker.
+const ws = new WebSocket(version.webSocketDebuggerUrl);
+await new Promise(r => ws.addEventListener("open", r));
+let seq = 0;
+const waiting = new Map(), sessions = new Map(), thrown = [], failed = [];
+const send = (method, params = {}, sessionId) => new Promise(r => { waiting.set(++seq, r); ws.send(JSON.stringify({ id: seq, method, params, ...(sessionId ? { sessionId } : {}) })); });
+let offline = false;
+const network = sid => send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, sid);
+ws.addEventListener("message", m => {
+  const d = JSON.parse(m.data);
+  if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d.result || { error: d.error }); waiting.delete(d.id); }
+  if (d.method === "Target.attachedToTarget") {
+    const { sessionId, targetInfo } = d.params;
+    sessions.set(sessionId, targetInfo.type);
+    (async () => { await send("Network.enable", {}, sessionId); await network(sessionId); await send("Runtime.runIfWaitingForDebugger", {}, sessionId); })();
+  }
+  if (d.method === "Runtime.exceptionThrown") thrown.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+  if (d.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true }, d.sessionId);
+});
+await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+const { sessionId: PAGE } = await send("Target.attachToTarget", { targetId, flatten: true });
+const page = (method, params) => send(method, params, PAGE);
+await page("Runtime.enable"); await page("Page.enable"); await page("Network.enable");
+await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await page("Emulation.setTouchEmulationEnabled", { enabled: true });
+await send("Browser.grantPermissions", { origin: new URL(HOME).origin, permissions: ["geolocation"] });
+
+const js = async expr => { const r = await page("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); return !r ? undefined : r.exceptionDetails ? `EXCEPTION ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}` : r.result ? r.result.value : `ERROR ${JSON.stringify(r.error)}`; };
+const until = async (expr, seconds = 30) => { for (let i = 0; i < seconds * 4; i++) { if (await js(expr) === true) return true; await sleep(250); } return false; };
+const check = (what, ok, said = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${said ? `: ${String(said).replace(/\s+/g, " ").slice(0, ok ? 110 : 500)}` : ""}`); if (!ok) failed.push(what); };
+const open = async () => { await page("Page.navigate", { url: new URL("felt", HOME).href }); await sleep(500); };
+const setOffline = async on => { offline = on; for (const sid of sessions.keys()) await network(sid); };
+const pressIn = (where, says) => js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(where)} + " button")].find(b => b.textContent.trim() === ${JSON.stringify(says)}); if (!b) return false; b.click(); return true; })()`);
+
+// The page, the routes, and a spot in the middle of one of the area's routes to stand on.
+await open();
+check("the field page opens with the routes", await until(`typeof shown !== "undefined" && shown.length > 0`, 60), await js("document.getElementById('notice').textContent"));
+const spot = JSON.parse(await js(`(() => { const s = shown.find(s => s.routes.some(r => r.code.toLowerCase().startsWith(${JSON.stringify(AREA)})) && s.parts[0].length > 2);
+  if (!s) return "null"; const p = s.parts[0], c = p[Math.floor(p.length / 2)], r = s.routes.find(r => r.code.toLowerCase().startsWith(${JSON.stringify(AREA)}));
+  return JSON.stringify({ lon: c[0], lat: c[1], code: r.code, id: r.id }); })()`));
+check(`a route of ${AREA} is on the map`, Boolean(spot), JSON.stringify(spot));
+check("the service worker takes the page the first time", await until(`navigator.serviceWorker.controller !== null`, 60));
+check("and keeps the routes read before it came", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer", API).href)))()`, 60));
+if (!spot) process.exit(1);
+await page("Emulation.setGeolocationOverride", { latitude: spot.lat, longitude: spot.lon, accuracy: 8 });
+
+// Opened again: the service worker has the page now, and the position is on the route.
+await open();
+check("the service worker keeps the page", await until(`navigator.serviceWorker.controller !== null`, 30));
+check(`it says one is on ${spot.code}`, await until(`document.getElementById("where").textContent.includes(${JSON.stringify(spot.code)})`, 40),
+  await js(`document.getElementById("where").textContent`));
+// FIELD_SHOT names a file for a picture of the page as it stands now, to look at.
+const shoot = async name => { if (process.env.FIELD_SHOT) writeFileSync(`${process.env.FIELD_SHOT}-${name}.png`, Buffer.from((await page("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+await sleep(3000);
+await shoot("here");
+check("and the buttons may be pressed", await js(`!document.getElementById("report").disabled && !document.getElementById("snap").disabled`));
+check("the routes are kept on the phone", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer", API).href)))()`, 30));
+check("and the map that was seen", await until(`(async () => (await (await caches.open("felt-map")).keys()).length > 0)()`, 40));
+check("the map comes from the service", await js(`map.getStyle().sources.base.tiles[0].includes("/api/v1/basemap/topo/")`));
+
+// No connection: an issue with a photo, and a photo alone, wait in the outbox.
+await js(`window.realFetch = window.fetch; window.fetch = () => Promise.reject(new TypeError("offline"))`);
+await js(`document.getElementById("report").click()`);
+check("the issue's sheet opens with the route", await until(`document.getElementById("ask").open && document.getElementById("f-route").options[0].textContent.startsWith(${JSON.stringify(spot.code)})`, 10));
+const said = `The field walk ${Date.now()}: a tree across the path`;
+await js(`(() => { document.getElementById("f-kind").value = "clearing"; document.getElementById("f-text").value = ${JSON.stringify(said)}; })()`);
+const putPhoto = id => js(`(async () => { const c = document.createElement("canvas"); c.width = 64; c.height = 48; const g = c.getContext("2d"); g.fillStyle = "#3a7"; g.fillRect(0, 0, 64, 48);
+  g.fillStyle = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0"); g.fillRect(8, 8, 30, 20);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9)), t = new DataTransfer(); t.items.add(new File([blob], "walk.jpg", { type: "image/jpeg" }));
+  const input = document.getElementById(${JSON.stringify(id)}); input.files = t.files; input.dispatchEvent(new Event("change")); return true; })()`);
+await putPhoto("addphoto");
+check("a photo is added to it", await until(`Boolean(document.querySelector("#ask img.shot"))`, 10));
+await shoot("issue");
+await pressIn("#ask", "Keep and send");
+check("it waits in the outbox", await until(`(async () => { const a = await outbox.all(); return a.length === 1 && !a[0].failed && Boolean(a[0].photo); })()`, 10));
+await putPhoto("camera");
+check("a photo alone has its sheet", await until(`document.getElementById("ask").open && Boolean(document.getElementById("f-caption"))`, 10));
+await js(`document.getElementById("f-caption").value = "The field walk's photo"`);
+await pressIn("#ask", "Keep and send");
+await sleep(300);
+await js(`openOutbox()`); await sleep(500); await shoot("outbox"); await js(`askClose()`);
+check("and the outbox says two wait", await until(`!document.getElementById("outbox").hidden && document.getElementById("outbox").textContent.includes("2")`, 10),
+  await js(`document.getElementById("outbox").textContent`));
+
+// The connection back: both are sent, the issue with its photo.
+await js(`window.fetch = window.realFetch`);
+await js(`sendAll()`);
+check("both are sent", await until(`(async () => (await outbox.all()).length === 0)()`, 30), await js(`(async () => JSON.stringify((await outbox.all()).map(i => i.failed || "waits")))()`));
+const issue = JSON.parse(await js(`(async () => JSON.stringify((await ask("issues", { route: ${JSON.stringify(spot.id)} })).find(e => e.text === ${JSON.stringify(said)}) || null))()`));
+check("the issue is on the route where one stood", Boolean(issue) && issue.kind === "clearing", JSON.stringify(issue));
+if (issue) {
+  const photos = JSON.parse(await js(`(async () => JSON.stringify(await ask("photos", { entry: ${JSON.stringify(issue.id)} })))()`));
+  check("with its photo", photos.length === 1, JSON.stringify(photos.map(p => p.id)));
+}
+
+// Without the network: the page opens all the same, with the routes, and says it is offline.
+await setOffline(true);
+await open();
+check("with the network off, the page opens from the phone", await until(`typeof shown !== "undefined" && shown.length > 0`, 40), await js("document.body.innerText.slice(0, 200)"));
+check("it says there is no connection", await until(`!document.getElementById("net").hidden`, 10));
+check(`and where one is`, await until(`document.getElementById("where").textContent.includes(${JSON.stringify(spot.code)})`, 30));
+await setOffline(false);
+
+check("the page threw nothing", thrown.length === 0, thrown.join(" | "));
+console.log(failed.length ? `\n${failed.length} failed` : "\nall passed");
+ws.close(); chrome.kill(); await sleep(300); rmSync(profile, { recursive: true, force: true });
+process.exit(failed.length ? 1 : 0);

@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # What Garmin Connect gives a person who has signed in there from the command line, to fetch their tracks
     # with later (`stiflyt2.garmin`): a directory for each, as good as their password. On this disk only.
     garmin_dir: Path = Path("var/garmin")
+    # Kartverket's topographic map, a tile at a time, for the field page's map on the phones (`stiflyt2.basemap`).
+    basemap_dir: Path = Path("var/basemap")
     # A bucket (object storage that speaks S3) for the files people add. With none (s3_bucket empty), everything
     # stays on this disk. With one, the disk is a shelf and a cache: original photos are taken off it once the
     # bucket has them; the copies to show stay up to files_cache_bytes together; thumbnails and tracks stay.

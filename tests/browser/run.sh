@@ -5,7 +5,8 @@
 #
 # Starts a viewer there on the test database (port 8101, local, no sign-in), makes the clean
 # route candidates of one area yours in it, opens a tunnel, walks through the pages in Chrome on
-# this machine (changing a route's name there to try undo and redo), and stops the viewer again. Run it after pytest, not during: pytest makes the test
+# this machine (changing a route's name there to try undo and redo), then the field page as on a phone (sending an
+# issue and a photo there), and stops the viewer again. Run it after pytest, not during: pytest makes the test
 # database anew. STIFLYT2_DIR is the checkout on the server (stiflytv2), AREA the area (bre).
 set -u
 : "${STIFLYT2_SSH:?name the server: STIFLYT2_SSH=<user>@<server>}"
@@ -34,7 +35,7 @@ export STIFLYT2_API_DSN="dbname=stiflyt2_test user=stiflyt2_api $conn" STIFLYT2_
 import psycopg
 with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
     c.execute('SET ROLE stiflyt2_owner')
-    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks'):
+    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field'):
         c.execute(\"INSERT INTO access.feature (key, state, by) VALUES (%s, 'all', 'the walk-through') ON CONFLICT (key) DO UPDATE SET state = 'all'\", (key,))
 "
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
@@ -69,3 +70,7 @@ ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L
 tunnel=$!
 sleep 2
 STIFLYT2_EDIT=1 node "$here/smoke.mjs" "http://localhost:$port/"
+walked=$?
+# The field page, as on a phone: it sends an issue and a photo, so only here, on the test database.
+FIELD_SHOT="${FIELD_SHOT:-}" node "$here/field.mjs" "http://localhost:$port/" "$area" || walked=1
+exit $walked

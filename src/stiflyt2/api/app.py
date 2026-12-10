@@ -22,6 +22,7 @@ from psycopg_pool import ConnectionPool
 from stiflyt2 import say, seasons
 from stiflyt2.api import auth as auth_api
 from stiflyt2.api import feedback as feedback_api
+from stiflyt2.api import field as field_api
 from stiflyt2.api import issues as issues_api
 from stiflyt2.api import landowners as landowners_api
 from stiflyt2.api import lookup as lookup_api
@@ -216,6 +217,7 @@ def create_app() -> FastAPI:
     routecard_api.register(app, pool, writes)
     profile_api.register(app, pool, writes)
     practice_api.register(app)
+    field_api.register(app, pool)
     return app
 
 

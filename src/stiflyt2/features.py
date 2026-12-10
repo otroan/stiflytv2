@@ -43,7 +43,7 @@ def feature(key: str, title: str, ask: str, state: str = "given") -> Feature:
 # features there are (the command line, which loads none of them for its own sake) finds them all.
 MODULES = ("stiflyt2.ops.trips", "stiflyt2.presence", "stiflyt2.ops.issues", "stiflyt2.ops.photos", "stiflyt2.ops.reports",
            "stiflyt2.ops.landowners", "stiflyt2.ops.planner", "stiflyt2.ops.tracks", "stiflyt2.practice", "stiflyt2.oauth",
-           "stiflyt2.domain.numbers")
+           "stiflyt2.domain.numbers", "stiflyt2.field")
 
 
 def load() -> dict[str, Feature]:

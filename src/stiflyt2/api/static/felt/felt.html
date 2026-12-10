@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stiflyt in the field</title>
+<link rel="manifest" href="/felt.webmanifest">
+<meta name="theme-color" content="#c8161d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stiflyt">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/static/felt/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/felt/icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="/static/felt/felt.css">
+<script src="/static/lang/nb.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/basemap.js"></script>
+</head>
+<body>
+<header id="bar">
+  <svg class="tstone" width="26" height="24" viewBox="0 0 32 30" aria-hidden="true"><path d="M3.6 10.2C4.8 4.9 9.9 2.4 16 2.6c6.6.2 11.5 2.5 12.6 8.1 1 5.1.4 10.4-2.6 14.2-2.8 3.5-7.6 4.6-12.3 4.2-5-.4-8.9-2.4-10.4-6.6C2 18.8 2.8 14.3 3.6 10.2z" fill="#ebe7de"/><path d="M8.4 8.9c5-.6 10-.7 15-.1l-.2 4.3c-1.6-.1-3.2-.1-4.8-.1l.3 10.6-4.7.1-.2-10.6c-1.8 0-3.5.1-5.2.3z" fill="#d3161b"/></svg>
+  <h1>Stiflyt</h1>
+  <span id="season"></span>
+  <span id="net" role="status" hidden>Offline</span>
+  <button id="outbox" type="button" hidden aria-haspopup="dialog"></button>
+  <button id="more" type="button" aria-haspopup="dialog" aria-label="More" title="More: the map to take along, signing in, language">&#8943;</button>
+</header>
+<div id="notice" role="status" hidden></div>
+<main id="map" aria-label="The map"></main>
+<section id="here" aria-live="polite">
+  <p id="where">Waiting for your position…</p>
+  <div class="acts">
+    <button id="report" type="button" class="big">Report an issue here</button>
+    <button id="snap" type="button" class="big">Take a photo here</button>
+  </div>
+</section>
+<dialog id="ask"></dialog>
+<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<input id="addphoto" type="file" accept="image/*" capture="environment" hidden>
+<script src="/static/felt/felt.js"></script>
+</body>
+</html>

@@ -229,9 +229,12 @@ database was not read.
 **What v1 does that v2 does not.** None of it holds the move back.
 
 - A field page for a phone: the map follows the phone's position, and a
-  photo is taken where one stands. v2's pages fit a narrow screen and take
-  photos, and do not ask where the phone is. Suggested before the 2027
-  season.
+  photo is taken where one stands. *Built 2026-12-10, a first step* (`/felt`,
+  [ADR-009](architecture/ADR-009-field-page-on-the-phone.md),
+  [reference](reference/field.md)): the map where one stands, the route one
+  is on, an issue or a photo there, and all of it without a connection, the
+  area's map taken along. Left: trying it on a phone in the field; reports
+  and signs from the phone.
 - Who owns the ground along a line drawn by hand, and for several routes in
   one list.
 - Photos on the field sheet for signs (v1: up to three within 50 m of the

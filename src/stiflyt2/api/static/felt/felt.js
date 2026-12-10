@@ -1,0 +1,482 @@
+// The field page (stiflyt2.field): the map where one stands, the route of ours there, and an issue or a photo said
+// there. What is said waits on the phone, in an outbox, until it can be sent. The page, the routes and the map are
+// kept on the phone by the service worker (felt/sw.js); an area's map can be taken along before a trip.
+"use strict";
+translatePage();
+
+const $ = id => document.getElementById(id);
+const empty = { type: "FeatureCollection", features: [] };
+const FIELD_KINDS = ["clearing", "marking", "sign", "bridge", "wet", "other"];     // notices are not said from here
+const KIND_SAYS = { clearing: tx("Clearing"), marking: tx("Marking"), sign: tx("Sign or post"), bridge: tx("Bridge"), wet: tx("Wet ground"), other: tx("Other") };
+const NEAR_M = 150;           // a route this near is one an issue may be said of
+const ON_M = 25;              // this near, or within how sure the position is, one is on it
+const STALE_MS = 120000;      // a position older than this is said to be old
+const TILE_URL = "/api/v1/basemap/topo/{z}/{x}/{y}.png";      // put together as text: URL() would write the braces as %7B
+const VIEW_KEY = "stiflyt2.felt.view", ME_KEY = "stiflyt2.felt.me", AREA_KEY = a => `stiflyt2.felt.area.${a}`;
+
+let me = JSON.parse(localStorage.getItem(ME_KEY) || "null");     // who one was when last asked: the page works on without
+let season = seasonAsked(), here = null, problem = null, signedOut = false, shown = [];
+const names = {}, namesAsked = new Set();
+
+// --- asking the service ----------------------------------------------------------------------------------------------
+
+class Failed extends Error { constructor(kind, message) { super(message); this.kind = kind; } }   // away, out, refused
+async function call(method, path, opts = {}) {
+  let r;
+  try { r = await fetch(new URL(path, API), { method, ...opts, headers: { ...THROUGH, ...(opts.headers || {}) } }); }
+  catch { throw new Failed("away", tx("No connection")); }
+  if (r.status === 401) { signedOutNow(); throw new Failed("out", tx("You are signed out")); }
+  if (r.status >= 500 || r.status === 408 || r.status === 429) throw new Failed("away", tx("The service did not answer"));
+  if (!r.ok) {
+    let message = `${r.status} ${r.statusText}`;
+    try { const d = (await r.json()).detail; message = typeof d === "string" ? d : JSON.stringify(d); } catch {}
+    throw new Failed("refused", message);
+  }
+  return r.status === 204 ? null : r.json();
+}
+const ask = (path, params = {}) => {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined));
+  return call("GET", `${path}${[...q].length ? `?${q}` : ""}`);
+};
+const mayReport = () => Boolean(me && (me.edits || me.operates) && (me.features || []).includes("issues"));
+const mayPhoto = () => Boolean(me && (me.edits || me.operates) && (me.features || []).includes("photos"));
+
+// --- the map ---------------------------------------------------------------------------------------------------------
+
+const kept = JSON.parse(localStorage.getItem(VIEW_KEY) || "null");
+const map = new maplibregl.Map({
+  container: "map", center: kept ? kept.c : [8.6, 61.6], zoom: kept ? kept.z : 6, maxZoom: 18, attributionControl: { compact: true },
+  style: {
+    version: 8,
+    sources: {
+      base: { type: "raster", tileSize: 256, maxzoom: 15, attribution: tx("© Kartverket"), tiles: [location.origin + TILE_URL] },
+      routes: { type: "geojson", data: empty }, places: { type: "geojson", data: empty },
+    },
+    layers: [
+      { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -0.3, "raster-brightness-min": 0.1 } },
+      { id: "routes-edge", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-opacity": 0.9, "line-width": ROUTE_EDGE.summer } },
+      { id: "routes", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#7a1e2c", "line-width": ROUTE_WIDTH.summer } },
+      { id: "places", type: "circle", source: "places", minzoom: 9, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3.5, 14, 6], "circle-color": "#fff", "circle-stroke-color": "#16242e", "circle-stroke-width": 2 } },
+    ],
+  },
+});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, timeout: 30000, maximumAge: 5000 },
+  trackUserLocation: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 15 } });
+map.addControl(locate, "top-right");
+map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() })); });
+map.on("load", () => locate.trigger());
+const loaded = new Promise(r => map.once("load", r));
+
+locate.on("geolocate", p => {
+  here = { lon: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy, at: p.timestamp || Date.now() };
+  problem = null;
+  sayWhere();
+});
+locate.on("error", e => {
+  problem = e.code === 1 ? tx("Stiflyt may not know where you are. Allow it in the phone's settings, under Location.")
+                         : tx("Your position cannot be found just now.");
+  sayWhere();
+});
+
+// A click on a route or a place says what it is.
+map.on("click", e => {
+  const hit = map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ["places", "routes"] })[0];
+  if (!hit) return;
+  const said = hit.layer.id === "places" ? el("strong", {}, hit.properties.name || tx("A place"))
+    : el("div", {}, ...JSON.parse(hit.properties.routes || "[]").filter(r => r.in_use && !r.discontinued)
+        .map(r => el("div", {}, el("strong", {}, r.code), names[r.code] ? ` ${names[r.code]}` : "")));
+  new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(said).addTo(map);
+});
+
+// The routes of the season in use, with what is needed to find the nearest quickly.
+async function showRoutes() {
+  let lines;
+  try { lines = await ask("owned/routes.geojson", { season }); } catch (e) { if (e.kind !== "out") notice(tx("The routes could not be read: open the page once with a connection.")); return; }
+  shown = [];
+  const features = [];
+  for (const f of lines.features) {
+    const routes = (f.properties.routes || []).filter(r => r.in_use && !r.discontinued);
+    if (!routes.length || !f.geometry) continue;
+    const parts = f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [];
+    const b = [180, 90, -180, -90];
+    for (const p of parts) for (const [x, y] of p) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
+    shown.push({ routes, parts, b });
+    features.push(f);
+  }
+  await loaded;
+  map.getSource("routes").setData({ type: "FeatureCollection", features });
+  map.setPaintProperty("routes", "line-color", season === "winter" ? WINTER_COLOUR : "#7a1e2c");
+  map.setPaintProperty("routes", "line-width", ROUTE_WIDTH[season]);
+  map.setPaintProperty("routes-edge", "line-width", ROUTE_EDGE[season]);
+  document.body.classList.toggle("winter", season === "winter");
+  sayWhere();
+}
+async function showPlaces() {
+  try {
+    const all = await ask("places.geojson");
+    await loaded;
+    map.getSource("places").setData({ type: "FeatureCollection", features: all.features.filter(f => f.properties.type === "place") });
+  } catch {}
+}
+
+// The routes of ours within `within` metres of a spot, nearest first, each with the nearest point of its line.
+function near(at, within) {
+  const kx = 111320 * Math.cos(at.lat * Math.PI / 180), ky = 110574, dx = within / kx, dy = within / ky, best = new Map();
+  for (const s of shown) {
+    if (at.lon < s.b[0] - dx || at.lon > s.b[2] + dx || at.lat < s.b[1] - dy || at.lat > s.b[3] + dy) continue;
+    for (const p of s.parts) for (let i = 1; i < p.length; i++) {
+      const ax = (p[i - 1][0] - at.lon) * kx, ay = (p[i - 1][1] - at.lat) * ky, vx = (p[i][0] - p[i - 1][0]) * kx, vy = (p[i][1] - p[i - 1][1]) * ky;
+      const len = vx * vx + vy * vy, t = len ? Math.max(0, Math.min(1, -(ax * vx + ay * vy) / len)) : 0;
+      const px = ax + t * vx, py = ay + t * vy, m = Math.hypot(px, py);
+      if (m > within) continue;
+      for (const r of s.routes) {
+        const had = best.get(r.id);
+        if (!had || m < had.m) best.set(r.id, { id: r.id, code: r.code, m, at: [+(at.lon + px / kx).toFixed(7), +(at.lat + py / ky).toFixed(7)] });
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => a.m - b.m);
+}
+
+// The names of an area's routes, read once: for saying which route one is on.
+function nameArea(area) {
+  if (namesAsked.has(`${season}/${area}`)) return;
+  namesAsked.add(`${season}/${area}`);
+  ask(`owned/areas/${area}`, { season }).then(a => { for (const r of a.routes || []) names[r.code] = r.name; sayWhere(); }).catch(() => namesAsked.delete(`${season}/${area}`));
+}
+const routeSaid = r => el("span", {}, el("span", { class: "code" }, r.code), names[r.code] ? ` ${names[r.code]}` : "");
+
+function sayWhere() {
+  const box = $("where");
+  $("report").disabled = !mayReport();
+  $("snap").disabled = !mayPhoto();
+  if (!here) { box.replaceChildren(problem || tx("Waiting for your position…")); return; }
+  const close = near(here, NEAR_M), on = close.filter(r => r.m <= Math.max(ON_M, Math.min(here.accuracy, 60)));
+  for (const r of close) nameArea(r.code.slice(0, 3).toLowerCase());
+  const old = Date.now() - here.at > STALE_MS ? tx`, ${Math.round((Date.now() - here.at) / 60000)} min ago` : "";
+  const sure = el("span", { class: "faint" }, ` · ±${Math.round(here.accuracy)} m${old}`);
+  if (on.length) box.replaceChildren(tx("On "), ...on.flatMap((r, i) => [i ? tx(" and ") : "", routeSaid(r)]), sure);
+  else if (close.length) box.replaceChildren(tx`${Math.round(close[0].m)} m from `, routeSaid(close[0]), sure);
+  else box.replaceChildren(tx`No route of ours within ${NEAR_M} m`, sure);
+  if (problem) box.append(el("div", { class: "faint" }, problem));
+}
+setInterval(sayWhere, 30000);
+
+// --- what one says ---------------------------------------------------------------------------------------------------
+
+const ASK = $("ask");
+function askOpen(...children) { ASK.replaceChildren(...children); if (!ASK.open) ASK.showModal(); }
+function askClose() { if (ASK.open) ASK.close(); }
+ASK.addEventListener("click", e => { if (e.target === ASK) askClose(); });         // a tap beside the sheet
+const button = (says, onclick, cls = "big") => el("button", { type: "button", class: cls, onclick }, says);
+const row = (...b) => el("div", { class: "row" }, ...b);
+let toastTimer = null;
+function toast(says) {
+  let t = $("toast");
+  if (!t) { t = el("div", { id: "toast", role: "status" }); document.body.append(t); }
+  t.textContent = says; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+}
+function notice(says, ...more) { const n = $("notice"); n.replaceChildren(says, ...more); n.hidden = false; }
+const asStored = async file => ({ type: file.type || "image/jpeg", name: file.name || "photo.jpg", data: await file.arrayBuffer() });
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+$("report").addEventListener("click", () => {
+  if (!here) { toast(tx("Wait until your position is known")); return; }
+  const fix = { ...here }, close = near(fix, NEAR_M);
+  if (!close.length) {
+    askOpen(el("h2", {}, tx("No route here")),
+      el("p", {}, tx`An issue is said of a route, and there is no route of ours within ${NEAR_M} m. A photo is kept where you stand.`),
+      row(...(mayPhoto() ? [button(tx("Take a photo instead"), () => { askClose(); $("camera").click(); })] : []), button(tx("Close"), askClose, "big second")));
+    return;
+  }
+  let shot = null;
+  const route = el("select", { id: "f-route" }, ...close.map((r, i) => el("option", { value: String(i) }, `${r.code}${names[r.code] ? ` ${names[r.code]}` : ""} (${Math.round(r.m)} m)`)));
+  const kind = el("select", { id: "f-kind" }, ...FIELD_KINDS.map(k => el("option", { value: k }, KIND_SAYS[k])));
+  const text = el("textarea", { id: "f-text", maxlength: "2000", required: "required", placeholder: tx("What is wrong, and what is needed") });
+  const preview = el("div");
+  const add = $("addphoto");
+  const more = mayPhoto() ? button(tx("Add a photo"), () => add.click(), "big second") : null;
+  add.onchange = () => {
+    shot = add.files[0] || shot; add.value = "";
+    preview.replaceChildren(shot ? el("img", { class: "shot", src: URL.createObjectURL(shot), alt: tx("The photo") }) : "");
+    if (more) more.textContent = tx("Another photo");
+  };
+  askOpen(el("h2", {}, tx("Report an issue here")),
+    el("p", { class: "faint" }, tx`Where you stand, ±${Math.round(fix.accuracy)} m: said of the route where it comes nearest.`),
+    el("label", { for: "f-route" }, tx("Route")), route,
+    el("label", { for: "f-kind" }, tx("What it is about")), kind,
+    el("label", { for: "f-text" }, tx("What is wrong")), text,
+    more ? row(more) : null, preview,
+    row(button(tx("Keep and send"), async () => {
+      if (!text.value.trim()) { text.focus(); return; }
+      const r = close[Number(route.value)];
+      await outbox.put({ id: newId(), what: "issue", made: Date.now(), route: r.id, code: r.code, kind: kind.value, text: text.value.trim(),
+                         point: r.at, lon: fix.lon, lat: fix.lat, accuracy: fix.accuracy, area: r.code.slice(0, 3).toLowerCase(),
+                         photo: shot ? await asStored(shot) : null });
+      askClose();
+      afterKept();
+    }), button(tx("Cancel"), askClose, "big second")));
+});
+
+$("snap").addEventListener("click", () => $("camera").click());
+$("camera").addEventListener("change", () => {
+  const file = $("camera").files[0];
+  $("camera").value = "";
+  if (!file) return;
+  const fix = here && Date.now() - here.at < STALE_MS ? { ...here } : null, close = fix ? near(fix, 2000) : [];
+  const caption = el("input", { type: "text", id: "f-caption", maxlength: "500", placeholder: tx("What it shows, if you like") });
+  askOpen(el("h2", {}, tx("A photo here")),
+    el("p", { class: "faint" }, fix ? tx`Kept where you stand, ±${Math.round(fix.accuracy)} m.` : tx("Where you are is not known just now: it is placed where the camera says, or waits to be placed.")),
+    el("img", { class: "shot", src: URL.createObjectURL(file), alt: tx("The photo") }),
+    el("label", { for: "f-caption" }, tx("What it shows")), caption,
+    row(button(tx("Keep and send"), async () => {
+      await outbox.put({ id: newId(), what: "photo", made: Date.now(), lon: fix ? fix.lon : null, lat: fix ? fix.lat : null, accuracy: fix ? fix.accuracy : null,
+                         caption: caption.value.trim() || null, area: close.length ? close[0].code.slice(0, 3).toLowerCase() : null, photo: await asStored(file) });
+      askClose();
+      afterKept();
+    }), button(tx("Cancel"), askClose, "big second")));
+});
+
+// --- the outbox: what waits on the phone to be sent ------------------------------------------------------------------
+
+const DB = new Promise((ok, no) => {
+  const r = indexedDB.open("stiflyt2-felt", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("outbox", { keyPath: "id" });
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function store(mode, work) {
+  const db = await DB;
+  return new Promise((ok, no) => {
+    const t = db.transaction("outbox", mode), r = work(t.objectStore("outbox"));
+    t.oncomplete = () => ok(r ? r.result : undefined);
+    t.onerror = () => no(t.error);
+  });
+}
+const outbox = {
+  all: async () => (await store("readonly", s => s.getAll())).sort((a, b) => a.made - b.made),
+  put: item => store("readwrite", s => s.put(item)),
+  drop: id => store("readwrite", s => s.delete(id)),
+};
+
+function afterKept() {
+  showOutbox();
+  if (navigator.onLine && !signedOut) { toast(tx("Kept on the phone. Sending…")); sendAll(); }
+  else toast(signedOut ? tx("Kept on the phone: sent when you have signed in") : tx("Kept on the phone: sent when there is a connection"));
+}
+
+let sending = null;
+function sendAll() { if (!sending) sending = sendEach().finally(() => { sending = null; showOutbox(); }); return sending; }
+async function sendEach() {
+  let sent = 0;
+  for (const item of await outbox.all()) {
+    if (item.failed) continue;                 // refused: it waits for the person to say what to do
+    try { await sendOne(item); await outbox.drop(item.id); sent++; }
+    catch (e) {
+      if (e.kind === "away" || e.kind === "out") break;          // later, or after signing in
+      item.failed = e.message; await outbox.put(item);
+    }
+  }
+  if (sent) toast(sent === 1 ? tx("Sent") : tx`${sent} sent`);
+}
+async function sendOne(item) {
+  if (item.what === "issue" && !item.entry) {
+    const made = await call("POST", "issues", { headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ route: item.route, kind: item.kind, text: item.text, about: "spot", spot: { point: item.point } }) });
+    item.entry = made.id;
+    await outbox.put(item);                    // the issue is there: only its photo is left to send
+  }
+  if (item.photo) {
+    const q = new URLSearchParams({ origin: "field" });
+    if (item.lon !== null && item.lon !== undefined) { q.set("lon", item.lon); q.set("lat", item.lat); }
+    for (const k of ["entry", "caption", "area"]) if (item[k]) q.set(k, item[k]);
+    await call("POST", `photos?${q}`, { headers: { "Content-Type": item.photo.type }, body: new Blob([item.photo.data], { type: item.photo.type }) });
+  }
+}
+
+async function showOutbox() {
+  const items = await outbox.all(), b = $("outbox"), stuck = items.filter(i => i.failed).length;
+  b.hidden = !items.length;
+  b.textContent = `↑ ${items.length}`;
+  b.setAttribute("aria-label", many(items.length, "thing to send", "things to send"));
+  b.title = stuck ? tx("Something was refused: look at it") : tx("What waits on the phone to be sent");
+  b.classList.toggle("stuck", stuck > 0);
+  if (ASK.open && ASK.dataset.outbox) openOutbox();
+}
+const madeAt = t => new Date(t).toLocaleString(NUMBERS, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+async function openOutbox() {
+  const items = await outbox.all();
+  const said = i => i.what === "issue" ? `${KIND_SAYS[i.kind] || i.kind}, ${i.code}: ${i.text}` + (i.photo ? ` (${tx("with a photo")})` : "")
+                                       : i.caption ? tx`Photo: ${i.caption}` : tx("A photo");
+  const state = i => i.failed ? el("div", { class: "state bad" }, tx`Refused: ${i.failed}`)
+    : el("div", { class: "state" }, signedOut ? tx("Waits until you have signed in") : navigator.onLine ? tx("Waits to be sent") : tx("Waits for a connection"));
+  askOpen(el("h2", {}, tx("To send")),
+    items.length ? el("ul", { class: "items" }, ...items.map(i => el("li", {},
+      el("div", {}, said(i)), el("div", { class: "faint" }, madeAt(i.made)), state(i),
+      i.failed ? el("button", { type: "button", onclick: async () => { delete i.failed; await outbox.put(i); sendAll(); } }, tx("Try again")) : null,
+      el("button", { type: "button", onclick: async () => { if (confirm(tx("Throw this away? It has not been sent."))) { await outbox.drop(i.id); showOutbox(); } } }, tx("Throw away")))))
+      : el("p", {}, tx("Nothing waits to be sent.")),
+    row(...(items.length ? [button(tx("Send now"), () => sendAll())] : []), button(tx("Close"), askClose, "big second")));
+  ASK.dataset.outbox = "1";
+}
+ASK.addEventListener("close", () => { delete ASK.dataset.outbox; });
+$("outbox").addEventListener("click", openOutbox);
+
+// --- signing in, the connection, a new version -----------------------------------------------------------------------
+
+const signInHere = () => { location.href = new URL(`auth/login?next=${encodeURIComponent("/felt")}`, REAL_API).href; };
+function signedOutNow() {
+  if (signedOut) return;
+  signedOut = true;
+  notice(tx("You are signed out. What you report waits on the phone until you sign in."), el("button", { type: "button", onclick: signInHere }, tx("Sign in")));
+}
+function showNet() {
+  $("net").hidden = navigator.onLine;
+  if (navigator.onLine && !signedOut) sendAll();
+}
+addEventListener("online", showNet);
+addEventListener("offline", showNet);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine && !signedOut) sendAll(); });
+setInterval(() => { if (navigator.onLine && !signedOut) sendAll(); }, 60000);
+
+if ("serviceWorker" in navigator) {
+  const had = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.register("/felt-sw.js", { scope: "/felt", updateViaCache: "none" }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (had) notice(tx("A new version of the page is ready."), el("button", { type: "button", onclick: () => location.reload() }, tx("Open it")));
+    else keepForLater();
+  });
+}
+// The first time the worker is there, what the page read before it came is read again, for the worker to keep: the
+// page then opens without a connection from the next time on, not the time after.
+function keepForLater() {
+  Promise.all([ask("auth/me"), ask("owned/routes.geojson", { season }), ask("places.geojson"), ask("areas")]).catch(() => {});
+}
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let installing = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installing = e; });
+
+// --- more: the map to take along, the phone's room, signing in, language --------------------------------------------
+
+const MB = n => `${(n / 1e6).toLocaleString(NUMBERS, { maximumFractionDigits: n < 1e7 ? 1 : 0 })} MB`;
+let taking = null;            // the area whose map is being taken along, and whether to stop
+
+async function areaRow(area) {
+  const had = JSON.parse(localStorage.getItem(AREA_KEY(area)) || "null");
+  const li = el("li", {}, el("span", { class: "name" }, `${area.toUpperCase()}${AREA_NAMES[area] ? ` – ${AREA_NAMES[area]}` : ""}`));
+  if (taking && taking.area === area) {
+    const bar = el("progress", { max: "1", value: "0" }), says = el("span", { class: "faint" }, tx("Starting…"));
+    taking.show = (done, all) => { bar.max = all; bar.value = done; says.textContent = tx`${done.toLocaleString(NUMBERS)} of ${all.toLocaleString(NUMBERS)} tiles`; };
+    li.append(bar, says, el("button", { type: "button", onclick: () => { taking.stop = true; } }, tx("Stop")));
+    return li;
+  }
+  if (had) li.append(el("span", { class: "faint" }, tx`On the phone since ${madeAt(had.at)}: ${MB(had.bytes)}`),
+    el("button", { type: "button", onclick: () => takeAlong(area) }, tx("Bring up to date")),
+    el("button", { type: "button", onclick: async () => { await caches.delete(`felt-area-${area}`); localStorage.removeItem(AREA_KEY(area)); openMore(); } }, tx("Let go")));
+  else li.append(el("button", { type: "button", disabled: taking ? "disabled" : null, onclick: () => takeAlong(area) }, tx("Take along")));
+  return li;
+}
+const AREA_NAMES = {};
+
+// An area's map, its routes and places of both seasons, onto the phone. The map comes from the server tile by tile,
+// those already on the phone left as they are.
+async function takeAlong(area) {
+  if (taking) return;
+  taking = { area, stop: false, show: () => {} };
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  openMore();
+  try {
+    await Promise.all([ask("owned/routes.geojson", { season: "summer" }), ask("owned/routes.geojson", { season: "winter" }), ask("places.geojson"),
+                       ask(`owned/areas/${area}`, { season: "summer" }), ask(`owned/areas/${area}`, { season: "winter" }).catch(() => null)]);
+    const pack = await ask(`basemap/areas/${area}`), cache = await caches.open(`felt-area-${area}`), all = pack.list.length;
+    let done = 0, bytes = 0, failed = 0, next = 0;
+    taking.show(0, all);
+    const worker = async () => {
+      while (next < all && !taking.stop) {
+        const [z, x, y] = pack.list[next++], url = pack.url.replace("{z}", z).replace("{x}", x).replace("{y}", y);
+        try {
+          let r = await cache.match(url);
+          if (!r) {
+            r = await fetch(`${url}?pack=1`, { headers: THROUGH });
+            if (r.status === 401) { signedOutNow(); taking.stop = true; break; }
+            if (r.ok) await cache.put(url, r.clone()); else failed++;
+          }
+          if (r.ok) bytes += Number(r.headers.get("content-length")) || (await r.clone().blob()).size;
+        } catch { failed++; }
+        if (++done % 25 === 0 || done === all) taking.show(done, all);
+      }
+    };
+    await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+    if (!taking.stop) {
+      localStorage.setItem(AREA_KEY(area), JSON.stringify({ at: Date.now(), tiles: all, bytes }));
+      toast(failed ? tx`The map is on the phone, but ${failed} tiles could not be fetched: bring it up to date later` : tx("The map is on the phone"));
+    }
+  } catch (e) {
+    toast(e.kind === "away" ? tx("No connection: the map cannot be taken along now") : e.message);
+  } finally {
+    taking = null;
+    if (ASK.open && ASK.dataset.more) openMore();
+  }
+}
+
+async function openMore() {
+  const areas = new Set([...(me && me.profile && me.profile.areas ? me.profile.areas : [])].map(a => String(a.area || a).toLowerCase()));
+  if (here) for (const r of near(here, 5000)) areas.add(r.code.slice(0, 3).toLowerCase());
+  for (const k of Object.keys(localStorage)) if (k.startsWith("stiflyt2.felt.area.")) areas.add(k.slice(19));
+  const room = el("p", { class: "faint" });
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(async s => {
+    const held = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    room.textContent = tx`On the phone: ${MB(s.usage || 0)}.` + " " + (held ? tx("The phone keeps it.") : tx("The phone may clear it when it runs short of room: open the page now and then, and put it on the home screen."));
+  }).catch(() => {});
+  const install = standalone() ? null
+    : installing ? row(button(tx("Put Stiflyt on the home screen"), async () => { installing.prompt(); installing = null; }))
+    : /iPhone|iPad|iPod/.test(navigator.userAgent) ? el("p", {}, tx("To have Stiflyt as an app: tap Share, then Add to Home Screen.")) : null;
+  askOpen(el("h2", {}, tx("Stiflyt in the field")),
+    el("section", {}, el("h3", {}, tx("The map to take along")),
+      el("p", { class: "faint" }, tx("An area's map along its routes, and its routes and places, kept on the phone for where there is no connection. Take it along on Wi-Fi: an area is 50 to 300 MB.")),
+      areas.size ? el("ul", { class: "items areas" }, ...await Promise.all([...areas].sort().map(areaRow))) : el("p", {}, tx("Choose your areas on the full pages, or stand in one.")),
+      room),
+    install ? el("section", {}, install) : null,
+    el("section", {}, el("h3", {}, tx("You")),
+      el("p", {}, me && me.name ? tx`Signed in as ${me.name}.` : tx("Not known who you are just now.")),
+      signedOut ? row(button(tx("Sign in"), signInHere)) : null,
+      el("p", {}, el("a", { href: "/" }, tx("The full pages")), " "), langSwitch()),
+    row(button(tx("Close"), askClose, "big second")));
+  ASK.dataset.more = "1";
+}
+ASK.addEventListener("close", () => { delete ASK.dataset.more; });
+$("more").addEventListener("click", openMore);
+
+// --- starting ----------------------------------------------------------------------------------------------------------
+
+async function chooseSeason(to) {
+  season = to; seasonChosen(to);
+  await showRoutes();
+  document.querySelector("#bar .season-switch").replaceWith(seasonSwitch(season, chooseSeason));
+}
+$("season").replaceWith(seasonSwitch(season, chooseSeason));
+
+(async () => {
+  showNet();
+  sayWhere();
+  try {
+    me = await ask("auth/me");
+    localStorage.setItem(ME_KEY, JSON.stringify(me));
+  } catch (e) {
+    if (e.kind === "away" && !me) notice(tx("Open the page once with a connection, signed in: then it works without."));
+  }
+  if (me && !(me.features || []).includes("field")) {
+    notice(tx("The field page is not switched on for you: ask to be given the feature field."));
+    return;
+  }
+  ask("areas").then(list => { for (const a of list) if (a.name) AREA_NAMES[a.prefix] = a.name; }).catch(() => {});
+  sayWhere();
+  await Promise.all([showRoutes(), showPlaces()]);
+  showOutbox();
+  if (standalone() && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if (navigator.onLine && !signedOut) sendAll();
+})();

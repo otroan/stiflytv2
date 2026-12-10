@@ -44,6 +44,8 @@ terrain_app = typer.Typer(help="How high the ground is anywhere in Norway, from 
 app.add_typer(terrain_app, name="terrain")
 tracks_app = typer.Typer(help="GPX tracks walked on the routes")
 app.add_typer(tracks_app, name="tracks")
+basemap_app = typer.Typer(no_args_is_help=True, help="Kartverket's map kept on the server for the field page")
+app.add_typer(basemap_app, name="basemap")
 signs_app = typer.Typer(no_args_is_help=True, help="Sign posts and what hangs on them")
 app.add_typer(signs_app, name="signs")
 
@@ -1394,6 +1396,40 @@ def tracks_clean_again(every: Annotated[bool, typer.Option("--every", help="All 
 
     with psycopg.connect(settings.api_dsn) as conn:
         typer.echo(json.dumps(tracks.clean_again(conn, every)))
+
+
+@basemap_app.command("fetch")
+def basemap_fetch(area: Annotated[str, typer.Argument(help="The area's three letters, e.g. jot")],
+                  at_once: Annotated[int, typer.Option(help="Tiles asked of Kartverket at a time")] = 4) -> None:
+    """Fetch an area's map ahead, as a phone takes it along: the tiles not kept, or kept too long. Says how far it
+    has come every thousand tiles."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import httpx
+
+    from stiflyt2 import basemap
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        tiles = basemap.area_tiles(conn, area)
+    typer.echo(f"{area}: {len(tiles)} tiles, about {basemap.weight('topo', tiles)['bytes'] / 1e6:.0f} MB")
+    told = {"kept": 0, "none": 0, "failed": 0}
+
+    def one(t):
+        try:
+            basemap.tile("topo", *t)
+            return "kept"
+        except basemap.NotFound:
+            return "none"
+        except httpx.HTTPError:
+            return "failed"
+
+    with ThreadPoolExecutor(max(1, min(at_once, 8))) as pool:
+        for n, said in enumerate(pool.map(one, tiles), 1):
+            told[said] += 1
+            if n % 1000 == 0:
+                typer.echo(f"  {n} of {len(tiles)}")
+    weighs = basemap.weight("topo", tiles)
+    typer.echo(json.dumps({"area": area, **told, "bytes": weighs["bytes"]}))
 
 
 if __name__ == "__main__":

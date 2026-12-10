@@ -768,5 +768,9 @@
 "{code} sent another way": "{code} sendt en annen vei",
 "{code} taken into another route": "{code} tatt inn i en annen rute",
 "{code} withdrawn": "{code} trukket tilbake",
-"{name} made a place": "{name} gjort til et sted"
+"{name} made a place": "{name} gjort til et sted",
+"Stiflyt in the field": "Stiflyt i felt",
+"The map where you stand, and issues and photos sent when there is a connection": "Kartet der du står, og saker og bilder som sendes når det er dekning",
+"no such map tile": "ingen slik kartflis",
+"Kartverket's map could not be reached": "Kartverkets kart kunne ikke nås"
 }
