@@ -344,7 +344,9 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             ORDER BY g.code, t.id""", {**params, "auto": routes.AUTOMATIC}):
         withdrawn.setdefault(w["rutenummer"], []).append(w)
     for code, segments in withdrawn.items():
-        why = segments[0]["why"]        # set for a route discontinued or not published: its number comes off wherever it is
+        # Set for a route withdrawn saying why, discontinued or not published: its number comes off wherever it is.
+        # Pieces of one number withdrawn apart (ble3/1, ble3/2) each say their own why.
+        why = next((s["why"] for s in segments if s["why"]), None)
         whole = sum(s["metres"] for s in segments)
         covered = sum(s["metres"] for s in segments if s["others"]) / (whole or 1)
         if not why and covered < COVERED and whole >= STRAY_M:
@@ -356,7 +358,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             runs = (tx(", and {0} runs here", others[0]) if len(others) == 1
                     else tx(", and {0} run here", listed(others)) if others else "")
             add("remove from route",
-                tx("Take rutenummer {0} off the segment ({1} m): {0} is {2}", code, round(s["metres"]), _why(why)) if why else
+                tx("Take rutenummer {0} off the segment ({1} m): {0} is {2}", code, round(s["metres"]), _why(s["why"] or why)) if why else
                 tx("Take rutenummer {0} off the segment ({1} m): {0} is withdrawn as no route of its own", code, round(s["metres"]))
                 + runs + (tx(": all of it is {0} m", round(whole)) if whole < STRAY_M else ""),
                 lokalid=s["lokalid"], versjonid=s["versjonid"], rutenummer=s["codes"],
