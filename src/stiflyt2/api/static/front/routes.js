@@ -26,6 +26,8 @@ function goneFold() {
       : el("div", { class: "sub" }, tx("None of them is called that.")));
 }
 function pointRoute(id) { whenLoaded(() => map.setFilter("route-hot", ["in", `|${id || "none"}|`, ["get", "ids"]])); }
+// An area pointed at in the list: its routes stand out on the map, as a route's do (also those added to it).
+function pointArea(area) { whenLoaded(() => map.setFilter("route-hot", area ? ["in", `|${area}|`, ["get", "areas"]] : ["in", "|none|", ["get", "ids"]])); }
 function showRoute(code) {
   if (!route) routeFrom = { entry: entryOpen, report: reportOpen };
   visit({ view: ROUTE_VIEWS.includes(view) ? view : "routes", route: code, entry: null, report: null, site: null });
@@ -45,7 +47,8 @@ function renderAreas() {
           onchange: e => { choosingAreas = e.target.checked ? [...choosingAreas, a.area] : choosingAreas.filter(x => x !== a.area); renderAreas(); } }),
         el("span", { class: "code" }, a.area), a.name ? el("span", {}, a.name) : "", choosingAreas.indexOf(a.area) === 0 ? el("span", { class: "sub" }, tx("opens first")) : ""),
         el("span", { class: "far" }, many(a.routes, "route", "routes")))
-    : el("li", { class: "hit area", tabindex: 0, onclick: () => visit({ area: a.area }), onkeydown: enter(() => visit({ area: a.area })) },
+    : el("li", { class: "hit area", tabindex: 0, onclick: () => { pointArea(null); visit({ area: a.area }); }, onkeydown: enter(() => { pointArea(null); visit({ area: a.area }); }),
+                 onmouseenter: () => pointArea(a.area), onmouseleave: () => pointArea(null), onfocus: () => pointArea(a.area), onblur: () => pointArea(null) },
         el("span", { class: "code" }, a.area), el("span", { class: "grow" }, a.name || ""), el("span", { class: "far" }, many(a.routes, "route", "routes")),
         el("span", { class: "far", style: "min-width:62px;text-align:right" }, `${whole(a.route_m / 1000)} km`));
   const yours = mine.map(m => areas.find(a => a.area === m)).filter(Boolean), others = areas.filter(a => !mine.includes(a.area));

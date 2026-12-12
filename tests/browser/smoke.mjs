@@ -147,6 +147,15 @@ if (EDIT) {
   editing = false;
 }
 
+// An area pointed at in the list: its routes stand out on the map, and stop when it is left.
+{
+  const at = await centre(`document.querySelector("#panel li.hit.area")`), which = await js(`document.querySelector("#panel li.hit.area .code").textContent`);
+  await mouse("mouseMoved", at.x, at.y);
+  check("an area pointed at has its routes stand out on the map", await until(`JSON.stringify(map.getFilter("route-hot")).includes("|${which}|")
+    && map.querySourceFeatures("routes").some(f => f.properties.areas.includes("|${which}|"))`, 10), await js(`JSON.stringify(map.getFilter("route-hot"))`));
+  await mouse("mouseMoved", 1200, 500);          // out over the map
+  check("and no longer when it is left", await until(`JSON.stringify(map.getFilter("route-hot")).includes("|none|")`, 10));
+}
 // An area: what its routes add up to, and the routes.
 check("an area can be clicked", await clickOn(`document.querySelector("#panel li.hit.area")`));
 check("the area shows its numbers and its routes", await until(`document.querySelectorAll("#panel dl.facts dt").length >= 4 && document.querySelectorAll("#panel li.hit").length > 0 && Boolean(found)`), await text("#panel dl.facts"));

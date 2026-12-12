@@ -10,7 +10,10 @@ It shows what there is and changes nothing about a route; the
 
 - **The areas** that have routes of yours in use, each with how many routes
   and how far they go. In use means not discontinued and not kept back from
-  publishing. A click on a route on the map opens its area.
+  publishing. A click on a route on the map opens its area. Pointing at an
+  area in the list (with the mouse, or the keyboard) makes its routes stand
+  out on the map in yellow, as pointing at a route does, the routes added to
+  it from another area's letters too.
 - **One area**: what its routes add up to, then the routes. Kilometres of
   route (each walked for itself) and of ground (a stretch that routes share
   counted once), how much of the ground is marked, over glacier and over
