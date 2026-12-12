@@ -12,7 +12,8 @@ id). Every route it reached must be one the person may change, as it was before 
 
 A route is one the person may change where its area (its code's three letters, or an area it is added to) is one of
 theirs, and where one of their associations is among who maintains it, the whole route or one of its stretches. A
-route that names nobody (one just laid out by hand) is anybody's in its area. Where a change reaches a route that is
+route that names nobody (one just laid out by hand) is anybody's in its area. An association is one however the
+routes spell it (`association`). Where a change reaches a route that is
 not theirs, or an area that is not, it is refused and nothing of it is kept: a stretch shared with another
 association's route is for one who may change both.
 
@@ -120,11 +121,20 @@ def touched(conn) -> tuple[set[str], set[str]]:
     return routes, areas
 
 
+def association(name: str) -> str:
+    """An association as routes name it, to be compared: without regard to case or spacing, or to "DNT | " before
+    it. The routes spell one association several ways ("DNT | DNT Oslo og omegn", "DNT | DNT Oslo og Omegn",
+    "DNT Oslo og Omegn"), and every spelling is it."""
+    return " ".join((name or "").split()).lower().removeprefix("dnt | ")
+
+
 def _route_may(person, code: str, maintainers: set[str], added: set[str]) -> bool:
     mine = {(code or "")[:3].lower()} | added
     if person.may_areas is not None and not mine & person.may_areas:
         return False
-    return person.may_maintainers is None or not maintainers or bool(maintainers & person.may_maintainers)
+    if person.may_maintainers is None or not maintainers:
+        return True
+    return bool({association(m) for m in maintainers} & {association(m) for m in person.may_maintainers})
 
 
 def outside(conn, person, routes: set[str], areas: set[str]) -> tuple[list[str], list[str]]:

@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from psycopg.rows import dict_row
 
 from stiflyt2 import features as known_features
+from stiflyt2 import scope
 from stiflyt2.features import STATES
 from stiflyt2.say import tx
 
@@ -242,9 +243,10 @@ def set_state(conn, key: str, state: str, by: str) -> None:
                  (key, state, by))
 
 
-def limit(conn, email: str, areas: list[str] | None, maintainers: list[str] | None) -> None:
+def limit(conn, email: str, areas: list[str] | None, maintainers: list[str] | None) -> list[str]:
     """Limit what a person may change to some areas and to the routes of some associations; None for either is no
-    limit of that kind. What they may look at is not limited."""
+    limit of that kind. What they may look at is not limited. Returned: the associations given that no route names
+    yet, however it spells them (an association whose routes are not in yet, or a slip of the pen)."""
     email = (email or "").strip().lower()
     if not conn.execute("SELECT 1 FROM access.person WHERE email = %s", (email,)).fetchone():
         raise Refused(f"{email} is not listed")
@@ -254,6 +256,40 @@ def limit(conn, email: str, areas: list[str] | None, maintainers: list[str] | No
     maintainers = sorted({" ".join(m.split()) for m in maintainers or [] if m.strip()}) or None
     conn.execute("UPDATE access.person SET may_areas = %s, may_maintainers = %s WHERE email = %s",
                  (areas, maintainers, email))
+    named = {scope.association(a["association"]) for a in associations(conn)}
+    return [m for m in maintainers or [] if scope.association(m) not in named]
+
+
+def associations(conn) -> list[dict]:
+    """The associations the routes in use name as maintaining them (the whole route, or a stretch of it), one however
+    it is spelt: the spellings, with how many routes each; the routes by area; and who may change only its routes.
+    Last, as association None, the routes that name nobody, by area: anybody's in the area."""
+    named = _rows(conn, """
+        SELECT r.id::text, lower(left(r.code, 3)) AS area,
+               r.maintainers || coalesce((SELECT array_agg(DISTINCT m) FROM core.route_leg l, unnest(l.maintainers) m
+                                          WHERE l.route_id = r.id), '{}') AS names
+        FROM core.route r WHERE r.status = 'active'""", {})
+    limited = _rows(conn, "SELECT name, may_areas, may_maintainers FROM access.person WHERE may_maintainers IS NOT NULL", {})
+    found: dict[str | None, dict] = {}
+    for r in named:
+        names = set(r["names"] or [])
+        for key in {scope.association(n) for n in names} or {None}:
+            a = found.setdefault(key, {"spellings": {}, "areas": {}, "people": []})
+            a["areas"].setdefault(r["area"], set()).add(r["id"])
+            for n in names:
+                if scope.association(n) == key:
+                    a["spellings"].setdefault(n, set()).add(r["id"])
+    for p in limited:
+        for m in p["may_maintainers"]:
+            if scope.association(m) in found:
+                found[scope.association(m)]["people"].append({"name": p["name"], "areas": p["may_areas"]})
+    out = []
+    for key, a in found.items():
+        spellings = sorted(((n, len(ids)) for n, ids in a["spellings"].items()), key=lambda s: (-s[1], s[0]))
+        out.append({"association": spellings[0][0] if spellings else None,
+                    "spellings": [{"name": n, "routes": c} for n, c in spellings],
+                    "areas": {k: len(ids) for k, ids in sorted(a["areas"].items())}, "people": a["people"]})
+    return sorted(out, key=lambda a: (a["association"] is None, -sum(a["areas"].values()), a["association"] or ""))
 
 
 def grant(conn, email: str, key: str, given: bool | None, by: str) -> None:

@@ -810,10 +810,32 @@ def access_limit(
     if none == bool(areas or maintainer):
         typer.echo("give --areas, --maintainer or both; or --none", err=True)
         raise typer.Exit(2)
-    _access(lambda conn: access.limit(conn, email, areas.split(",") if areas else None, maintainer or None))
+    unnamed: list[str] = []
+    _access(lambda conn: unnamed.extend(access.limit(conn, email, areas.split(",") if areas else None, maintainer or None)))
     typer.echo(f"{email} may change everything" if none else
                f"{email} may change only the routes" + (f" in {areas}" if areas else "")
                + (f" maintained by {'; '.join(maintainer)}" if maintainer else ""))
+    for m in unnamed:
+        typer.echo(f"no route names {m} yet, however it is spelt: see `stiflyt2 access associations`", err=True)
+
+
+@access_app.command("associations")
+def access_associations() -> None:
+    """The associations the routes name as maintaining them, each however the routes spell it: its routes by area,
+    and who may change only its routes. Last, the routes that name nobody, which are anybody's in their area."""
+    from stiflyt2 import access
+
+    def show(conn) -> None:
+        for a in access.associations(conn):
+            total = sum(a["areas"].values())
+            where = ", ".join(f"{k} {n}" for k, n in a["areas"].items())
+            typer.echo(f"{a['association'] or 'Naming nobody'}: {total} {'route' if total == 1 else 'routes'} ({where})")
+            if len(a["spellings"]) > 1:
+                typer.echo("    spelt " + ", ".join(f"\"{s['name']}\" ({s['routes']})" for s in a["spellings"]))
+            for p in a["people"]:
+                typer.echo(f"    may change only its routes: {p['name']}" + (f" (in {', '.join(p['areas'])})" if p["areas"] else ""))
+
+    _access(show)
 
 
 @access_app.command("give")

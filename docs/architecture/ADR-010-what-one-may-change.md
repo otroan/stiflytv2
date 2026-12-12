@@ -42,11 +42,42 @@ made the first step on 2026-12-12, before the rest of DNT's routes are taken in.
 6. **The pages say it**: the foot of the front page and of the route editor
    says what one may change (`may_change` in `/api/v1/auth/me` and
    `/api/v1/editing`).
+7. **An association is one however the routes spell it** (added 2026-12-12):
+   compared without regard to case, spacing or "DNT | " before it. The routes
+   spell DNT Oslo og omegn three ways (335, 50 and 5 routes), Stavanger
+   Turistforening and DNT Drammen og Omegn two. `stiflyt2 access associations`
+   lists them, with their spellings, their routes by area and who is limited to
+   them; `access limit` says which association it is given that no route names
+   yet (one whose routes are not in yet, or a slip of the pen), and keeps it.
+
+## Only the route responsible gives access, for now
+
+Who may sign in, as what, and what they may change, is set from the command
+line on the server, by the route responsible, and by nobody else. What is in
+place for the associations to look after their own later:
+
+- the limit is the person's own, beside the role and the features, so that one
+  association's people can be given its areas and routes without a role for
+  each association;
+- every change is checked where it is kept, so a page for an association's
+  administrator would need nothing of the kind on its own;
+- the associations as the routes name them, and who is limited to each, are
+  listed.
+
+What such a page would have to hold to (not built, nor decided): an
+administrator is limited themselves; they may list, limit and take off people
+only within their own limit (areas and associations no wider than theirs, never
+none), give a role or a feature only one they have, and never make another
+administrator; what they do is recorded under their name.
 
 ## Not decided
 
 - A page where each association's own administrator lists its people and their
-  limits: the command line only, for now.
+  limits: the command line only, for now (above).
+- What the routes that name only "DNT" (186 on 2026-12-12) belong to, and the
+  route that names "DNT Oslo og omegn, Nannestad Turlag": as they are, only one
+  limited to areas alone, or to "DNT", may change them. Whether the spellings
+  are to be made one in the routes is the route responsible's to say.
 - Whether the pages should hide what one may not change, rather than refuse it.
 - Places that no route reaches (a hut not yet on a route) are anybody's.
 - Sign orders and the hand-over to Kartverket and UT.no per association.

@@ -64,6 +64,12 @@ def test_another_associations_route_is_refused_and_a_route_that_names_nobody_is_
         routes.update(conn, made, routes.detail(conn, made)["version"], KARI, maintainers=["DNT | Luster Turlag"], everywhere=True)
         with pytest.raises(scope.OutOfScope, match=re.escape("you may change the routes DNT | Somebody Else maintains")):
             conn.commit()
+    # One association however it is spelt: "DNT | Luster Turlag" is "luster  turlag".
+    with checked() as conn, acting(kari(may_maintainers={"luster  turlag"})):
+        made = routes.make(conn, candidate(conn, "bre18"), KARI)
+        routes.update(conn, made, routes.detail(conn, made)["version"], KARI, maintainers=["DNT | Luster Turlag"], everywhere=True)
+        scope.check(conn, scope.CURRENT.get())
+        conn.rollback()
     with checked() as conn, acting(kari(may_areas={"bre"}, may_maintainers={"DNT | Somebody Else"})):
         with conn.transaction() as tried:
             ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, routes.make(conn, candidate(conn, "bre18"), SETUP))["ends"]]
@@ -139,3 +145,24 @@ def test_over_http_and_through_an_assistant_a_change_outside_is_refused_and_one_
     # Without the limit she may.
     access.limit(owner, KARI_EMAIL, None, None)
     assert owner.execute("SELECT may_areas, may_maintainers FROM access.person WHERE email = %s", (KARI_EMAIL,)).fetchone() == (None, None)
+
+
+def test_the_associations_are_listed_however_the_routes_spell_them_and_a_name_no_route_has_is_said(owner):
+    with psycopg.connect(role_dsn("stiflyt2_api")) as setup:
+        one = routes.make(setup, candidate(setup, "bre21"), SETUP)
+        other = routes.make(setup, candidate(setup, "bre62"), SETUP)
+        routes.update(setup, one, routes.detail(setup, one)["version"], SETUP, maintainers=["DNT | Luster Turlag"], everywhere=True)
+        routes.update(setup, other, routes.detail(setup, other)["version"], SETUP, maintainers=["Luster  turlag"], everywhere=True)
+        setup.commit()
+    try:
+        access.add(owner, KARI_EMAIL, KARI, "editor", "test")
+        assert access.limit(owner, KARI_EMAIL, ["bre"], ["DNT | luster turlag", "Nobody's Turlag"]) == ["Nobody's Turlag"]
+        luster = next(a for a in access.associations(owner) if a["association"] and scope.association(a["association"]) == "luster turlag")
+        assert {s["name"] for s in luster["spellings"]} >= {"DNT | Luster Turlag", "Luster  turlag"}
+        assert luster["areas"]["bre"] >= 2
+        assert luster["people"] == [{"name": KARI, "areas": ["bre"]}]
+    finally:
+        with psycopg.connect(role_dsn("stiflyt2_api")) as setup:
+            while undo.last(setup, undo.whose(SETUP)):
+                undo.undo(setup, SETUP)
+                setup.commit()

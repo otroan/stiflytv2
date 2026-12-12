@@ -133,7 +133,11 @@ has changed the stretch in the meantime.
 **What one may change** can be limited, person by person, to some areas and to
 the routes of some associations (ADR-010): `stiflyt2 access limit kari@…
 --areas bre,jot --maintainer "DNT | DNT Oslo og omegn"`, and `--none` to take
-the limit away; `stiflyt2 access list` shows it. Looking is not limited. Each
+the limit away; `stiflyt2 access list` shows it. An association is one however
+the routes spell it ("DNT | DNT Oslo og Omegn" and "DNT Oslo og omegn" are
+one): `stiflyt2 access associations` lists the associations the routes name,
+with their spellings, their routes by area and who is limited to them, and a
+name no route has yet is said as the limit is set. Looking is not limited. Each
 change is checked as it is kept, from what it touched: one that reaches a route
 outside (a stretch shared with another association's route, a junction where
 another's routes meet) is refused, and nothing of it is kept. The foot of the
