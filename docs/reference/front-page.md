@@ -102,8 +102,18 @@ the browser keeps them until it does, and the page asks for the mark once a
 minute, so what others change shows. Where an area's routes or a route are
 (`GET /api/v1/owned/bounds?season=&area=&route=`) is asked of the server when the
 map moves to them. For the whole country a tile of the overview is 20 to 50 kB,
-where the lines read whole were 4.3 MB (2026-12-12). The route editor and the
-field page still read the lines whole (`owned/routes.geojson`).
+where the lines read whole were 4.3 MB (2026-12-12).
+
+The route editor and the field page need the lines themselves (to pick a
+stretch, to find the nearest route), so they read them area by area
+(`GET /api/v1/owned/routes.geojson?season=&area=`, with the marks of
+`owned/routes.marks?season=&area=` to fetch again only what changed). The area
+is a route's code letters or an area it is added to, and the lines include
+every stretch of the routes in it. `GET /api/v1/owned/areas` says where each
+area lies (`bbox`). The editor reads the area chosen, the area of the route
+that is open, and, from zoom 10, the areas the map shows. Below that it draws
+the tiles. The field page reads the areas within 20 km of where one stands,
+and, from zoom 8, those the map shows.
 
 ## English or Norwegian
 

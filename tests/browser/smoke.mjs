@@ -664,15 +664,30 @@ if (await js(`hasReports()`)) {
     }
     await clickOn(`document.querySelector("#panel .backbar .btn")`);
     check("back, the reports list is there again", await until(`view === "reports" && route === null && Boolean(document.querySelector("#panel .since-legend"))`, 10), await text("#panel h2"));
+    // The map moved to the area when it came (asking the server where it is): that first, then here.
+    await js("arriving.then(() => true)");
+    await until(`!map.isMoving()`, 10);
     const ours = await js(`(() => { const mine = new Set(upkeepListed().rows.map(r => r.id)); const f = shownLines().features.filter(f => { const ids = f.properties.ids.split("|").filter(Boolean); return ids.length === 1 && mine.has(ids[0]); })
       .sort((a, b) => b.geometry.coordinates.length - a.geometry.coordinates.length)[0]; if (!f) return null; const c = f.geometry.coordinates[Math.floor(f.geometry.coordinates.length / 2)]; map.jumpTo({ center: c, zoom: 13 }); return JSON.stringify(c); })()`);
     if (ours) {
       const shown = await js(`typeof photosShown !== "undefined" && photosShown`);
       await js(`(() => { if (typeof photosShown !== "undefined") { photosShown = false; drawPhotos(); } })()`);       // a photo there would take the click
-      // The route's tiles at this zoom are fetched first: the click lands on the line drawn from them.
-      await until(`map.areTilesLoaded() && routesAt(map.project(${ours})).length > 0`, 15);
-      await click(await onMap(ours));
-      check("a click on a route on the map opens it among the reports", await until(`view === "reports" && Boolean(route)`, 10), `${await js("view")} ${await js("route")}`);
+      // The route's tiles at this zoom are fetched first, and the spot is taken anew from them (the overview's lines
+      // are simplified, and may lie a little beside the line drawn here).
+      await until(`map.areTilesLoaded() && !map.isMoving()`, 15);
+      // Between two corners of a stretch, near the middle of the map, where nothing else lies (a sign post at a
+      // junction would take the click).
+      const here = await js(`(() => { const mine = new Set(upkeepListed().rows.map(r => r.id)), c = map.getCenter(), spots = [];
+        for (const f of shownLines().features) { const ids = f.properties.ids.split("|").filter(Boolean), q = f.geometry.coordinates; if (ids.length !== 1 || !mine.has(ids[0])) continue;
+          for (let i = 1; i < q.length; i++) { const m = [(q[i - 1][0] + q[i][0]) / 2, (q[i - 1][1] + q[i][1]) / 2]; spots.push({ d: Math.hypot(m[0] - c.lng, m[1] - c.lat), m }); } }
+        spots.sort((a, b) => a.d - b.d);
+        for (const { m } of spots.slice(0, 80)) { const p = map.project(m), under = map.queryRenderedFeatures([[p.x - 9, p.y - 9], [p.x + 9, p.y + 9]]).map(f => f.layer.id);
+          if (under.includes("routes") && !under.some(l => /site|post|entr|photo|ray|heritage|track/.test(l))) return JSON.stringify(m); }
+        return JSON.stringify(${ours}); })()`);
+      await until(`routesAt(map.project(${here})).length > 0`, 10);
+      await click(await onMap(here));
+      check("a click on a route on the map opens it among the reports", await until(`view === "reports" && Boolean(route)`, 10), `${await js("view")} ${await js("route")}; `
+        + `at the spot: ${await js(`JSON.stringify({ routes: routesAt(map.project(${here})), zoom: map.getZoom(), under: map.queryRenderedFeatures(map.project(${here})).map(f => f.layer.id).slice(0, 8) })`)}`);
       await js(`visit({ route: null }); if (typeof photosShown !== "undefined") { photosShown = ${shown}; drawPhotos(); }`);
     } else console.log("    (no stretch here is walked by one of our routes only: the click on the map among the reports is not checked)");
   }
@@ -997,7 +1012,8 @@ if (EDIT) {
   await clickOn(`document.querySelectorAll("#latest li button")[2]`);
   check("and the route is left as it was found", await until(`Boolean(openRoute) && openRoute.name === ${JSON.stringify(was)}`), await js("openRoute && openRoute.name"));
   // Every line of the season (no edges asked for), and the marks: whatever season the address names.
-  const allLines = u => /\/owned\/routes\.geojson(\?season=\w+)?$/.test(u), theMarks = u => /\/owned\/routes\.marks(\?season=\w+)?$/.test(u);
+  // (The editor reads an area's lines at a time: the lines of an area in full, or its marks.)
+  const allLines = u => /\/owned\/routes\.geojson(\?season=\w+)?(&area=\w+)?$/.test(u), theMarks = u => /\/owned\/routes\.marks(\?season=\w+)?(&area=\w+)?$/.test(u);
   const fullReads = asked.filter(allLines).length, markReads = asked.filter(theMarks).length;
   // An end dragged with the mouse to the junction before it: what that would give is shown while it is held,
   // it is done when let go, and Undo takes it back.

@@ -250,6 +250,7 @@ const vector = (layer, minzoom) => ({
 });
 const width = (a, b) => ["interpolate", ["linear"], ["zoom"], 8, a, 15, b];
 
+const LINES_FROM = 10;       // from this zoom the map holds the lines of the areas it shows (`refreshOwned`)
 const map = new maplibregl.Map({
   container: "map", hash: true, center: [7.5, 61.7], zoom: 9, maxZoom: 18,
   style: {
@@ -263,6 +264,8 @@ const map = new maplibregl.Map({
       selected: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       owned: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       ownedroutes: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      // All the routes of ours, as tiles: what the map shows of them below LINES_FROM, where it holds no lines.
+      ownedtiles: { type: "vector", tiles: [routeTilesUrl(seasonAsked(), "")], maxzoom: 14 },
       findings: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       draft: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       held: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -339,6 +342,9 @@ const map = new maplibregl.Map({
       { id: "gpx-tracks", type: "line", source: "gpx", layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": C.gpx, "line-width": width(1.4, 2.8), "line-opacity": 0.8 } },
       // Your routes: solid where marked, dashed where not; crossings in their own colours.
+      { id: "yours-overview", type: "line", source: "ownedtiles", "source-layer": "routes", maxzoom: LINES_FROM + 1,
+        filter: ["!=", ["get", "unused"], true], layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": C.sign, "line-width": width(1.2, 2.4) } },
       // A route that is discontinued and kept: there, and plainly not one to walk.
       { id: "yours-discontinued", type: "line", source: "ownedroutes", filter: ["==", ["get", "discontinued"], true],
         paint: { "line-color": GONE, "line-width": width(1.4, 2.6), "line-dasharray": [0.8, 2.2] } },
@@ -618,12 +624,12 @@ async function chooseSeason(to) {
   if (openRoute || !selected.hidden) clearRoute();
   // The season is the new one once its areas and lines are here (meanwhile its sign turns at the top): the lines on
   // the map are never of one season in the other's colour.
-  const [areasOf, lines] = await Promise.all([get("areas", { season: to }).catch(() => []), linesOf(to)]);
+  const areasOf = await get("areas", { season: to }).catch(() => []);
   season = to;
   seasonChosen(season);
   everyArea = areasOf;
   showSeason();
-  await Promise.all([refreshOwned(lines).catch(() => {}), chooseWho(whoSelect.value)]);
+  await Promise.all([refreshOwned().catch(() => {}), chooseWho(whoSelect.value)]);
   if (areaSelect.value) loadArea(false);
 }
 
@@ -741,7 +747,8 @@ let areaSpots = null;
 function showArea() {
   const area = (areaSelect.value || "").toLowerCase(), spots = [];
   if (!area) return;
-  for (const f of ownedLines.features) if (f.properties.codes.split(", ").some(c => c.toLowerCase().startsWith(area))) spots.push(f.geometry.coordinates[0], f.geometry.coordinates[f.geometry.coordinates.length - 1]);
+  const known = ownedAreas.find(a => a.area === area);
+  if (known && known.bbox) spots.push([known.bbox[0], known.bbox[1]], [known.bbox[2], known.bbox[3]]);
   for (const a of (areaSpots && areaSpots.area === area && areaSpots.found) || []) if (Number.isFinite(a.lon) && Number.isFinite(a.lat)) spots.push([a.lon, a.lat]);      // where its routes end, yours or not
   if (!spots.length) return;
   const lon = spots.map(p => p[0]), lat = spots.map(p => p[1]);
@@ -1295,15 +1302,38 @@ async function lookAtNight() {
   } catch {}
 }
 setInterval(lookAtNight, 30 * 60 * 1000);
-// The map shows what is yours on top, and hides the proposals it was made from.
+// The map shows what is yours on top, and hides the proposals it was made from. It holds the lines of the areas
+// worked in (`linesOfAreas`): the area chosen, the open route's, and from LINES_FROM those the map shows; below that
+// it draws all the routes from tiles (`yours-overview`).
 let ownedLines = { features: [] };
 let routeNames = {};      // what routes are called, by id: here, before the first reading of the map's lines empties it
-async function refreshOwned(known) {      // known: the season's lines, when they have just been read
+let ownedAreas = [], ownedAreasOf = null;      // the areas with routes of yours, with where they are, of a season
+let linesFor = new Set();                      // the areas whose lines the map holds
+function wantedAreas() {
+  const want = new Set(), box = b => ownedAreas.filter(a => a.bbox && overlaps(a.bbox, b)).map(a => a.area);
+  if (areaSelect.value) want.add(areaSelect.value.toLowerCase());
+  if (openRoute) {
+    want.add((openRoute.code || "").slice(0, 3).toLowerCase());
+    if (openRoute.bbox) for (const a of box(openRoute.bbox)) want.add(a);
+  }
+  if (map.getZoom() >= LINES_FROM) { const b = map.getBounds(); for (const a of box([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])) want.add(a); }
+  return [...want].filter(a => ownedAreas.some(o => o.area === a));
+}
+let tilesShown = null;
+// The lines of an area the map comes to, or of the route or area chosen, read when they are wanted.
+function ensureLines() { return wantedAreas().some(a => !linesFor.has(a)) ? refreshOwned().catch(() => {}) : Promise.resolve(); }
+map.on("moveend", () => { ensureLines(); });
+areaSelect.addEventListener("change", () => { ensureLines(); });
+async function refreshOwned() {
   routeNames = {};      // a route may be called something else after a change
-  const [data, lines] = await Promise.all([get("places.geojson"), known || linesOf(season)]);
+  if (ownedAreasOf !== season) { ownedAreas = await get("owned/areas", { season }); ownedAreasOf = season; }
+  const areas = wantedAreas();
+  const [data, lines, mark] = await Promise.all([get("places.geojson"), linesOfAreas(season, areas), get("owned/routes.version")]);
   adopted = data.features.filter(f => f.properties.type === "place").flatMap(f => [f.properties.adopted_from, ...(f.properties.taken_in || [])]).filter(Boolean);
-  // The season's lines: all of them the first time, after that only the stretches that have changed (linesOf).
+  // The areas' lines: all of them the first time, after that only the stretches that have changed (linesOfArea).
   ownedLines = lines;
+  linesFor = new Set(areas);
+  if (tilesShown !== `${season}/${mark.v}`) { tilesShown = `${season}/${mark.v}`; whenStyled(() => map.getSource("ownedtiles").setTiles([routeTilesUrl(season, mark.v)])); }
   whenStyled(() => {
     map.getSource("ownedroutes").setData(lines);
     map.getSource("owned").setData(data);
@@ -2399,6 +2429,7 @@ async function showOwnedRoute(id, show) {
 function renderOwnedRoute(route, problem, note) {
   selected.hidden = false;
   openRoute = EDITOR ? route : null;
+  if (openRoute) ensureLines();      // its stretches, for changing it
   gpxOf = (route.code || "").slice(0, 3);
   loadGpx();
   const can = Boolean(EDITOR), L = route.length;

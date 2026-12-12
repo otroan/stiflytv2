@@ -39,7 +39,11 @@ def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:
             SELECT lower(left(t.code, 3)) AS area, t.id FROM core.route t WHERE {_IN_USE} AND t.code ~* '^[a-z]{{3}}'
             UNION SELECT m.area, m.id FROM unnest(%(a)s::text[], %(r)s::uuid[]) m(area, id))
         SELECT m.area, count(DISTINCT m.id)::int AS routes,
-               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind <> 'water'), 0))::int AS route_m
+               round(coalesce(sum({_LEN}) FILTER (WHERE v.kind <> 'water'), 0))::int AS route_m,
+               (SELECT ARRAY[round(ST_XMin(b)::numeric, 5), round(ST_YMin(b)::numeric, 5), round(ST_XMax(b)::numeric, 5),
+                             round(ST_YMax(b)::numeric, 5)]::float8[]
+                FROM (SELECT ST_Transform(ST_SetSRID(ST_Extent(v.geom)::geometry, 25833), 4326) AS b) x
+                WHERE b IS NOT NULL) AS bbox
         FROM member m JOIN core.route t ON t.id = m.id LEFT JOIN core.route_leg l ON l.route_id = t.id
         LEFT JOIN core.edge e ON e.id = l.edge_id LEFT JOIN core.edge_revision v ON v.id = e.current_revision_id
         GROUP BY 1 ORDER BY 2 DESC, 1""", {"a": [a for a, _ in pairs], "r": [r for _, r in pairs], "season": season})

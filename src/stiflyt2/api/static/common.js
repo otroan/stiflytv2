@@ -177,23 +177,35 @@ function seasonSwitch(now, choose) {
         }
       } }, el("span", { class: "sign" }, SEASON_SIGNS[k]))));
 }
-// The lines of a season's routes of ours, kept in the page for each season: the first time all are read; after that
-// the marks (each stretch has one, another when anything the map says of it has changed) and only the stretches whose
-// mark is new. Going back to a season seen before is then quick. (The marks first: a change that lands in between
-// leaves a mark that is too old, which the next reading puts right.)
+// The lines of an area's routes of a season (the stretches its routes run over, each with all the routes on it),
+// kept in the page: the first time all are read; after that the marks (each stretch has one, another when anything
+// the map says of it has changed) and only the stretches whose mark is new. The route editor and the field page hold
+// the lines of the areas they work in; the front page draws tiles (`routeTilesUrl`) and holds none.
 const linesKept = {};
-async function linesOf(season) {
-  const kept = linesKept[season];
-  const marks = await get("owned/routes.marks", { season }), changed = kept ? Object.keys(marks).filter(e => kept.marks[e] !== marks[e]) : null;
+async function linesOfArea(season, area) {
+  const key = `${season}/${area}`, kept = linesKept[key];
+  const marks = await get("owned/routes.marks", { season, area }), changed = kept ? Object.keys(marks).filter(e => kept.marks[e] !== marks[e]) : null;
   let lines;
-  if (!changed || changed.length > 150) lines = await get("owned/routes.geojson", { season });
+  if (!changed || changed.length > 150) lines = await get("owned/routes.geojson", { season, area });
   else {
     const fresh = changed.length ? (await get("owned/routes.geojson", { edges: changed.join(","), season })).features : [], again = new Set(fresh.map(f => f.properties.edge_id));
     lines = { type: "FeatureCollection", features: [...kept.lines.features.filter(f => f.properties.edge_id in marks && !again.has(f.properties.edge_id)), ...fresh] };
   }
-  linesKept[season] = { marks, lines };
+  linesKept[key] = { marks, lines };
   return lines;
 }
+// The lines of some areas together, each stretch once (a stretch on the border is of both).
+async function linesOfAreas(season, areas) {
+  const seen = new Map();
+  for (const lines of await Promise.all(areas.map(a => linesOfArea(season, a))))
+    for (const f of lines.features) seen.set(f.properties.edge_id, f);
+  return { type: "FeatureCollection", features: [...seen.values()] };
+}
+// Whether two boxes [west, south, east, north] overlap.
+const overlaps = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+// The routes of ours as vector tiles of a season (layer "routes"), asked for with the mark of `owned/routes.version`:
+// the browser keeps them until something changes. Put together as text: URL() would write the braces as %7B.
+function routeTilesUrl(of, mark) { return `${API}tiles/owned/{z}/{x}/{y}.mvt?season=${of}${mark ? `&v=${mark}` : ""}`; }
 // What one may change, where it is limited to areas or to an association's routes (`stiflyt2.scope`): said at the
 // foot of the pages. A change that reaches anything else is refused, saying so.
 function mayChangeSaid(m) {

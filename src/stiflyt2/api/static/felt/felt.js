@@ -60,10 +60,14 @@ const map = new maplibregl.Map({
     sources: {
       base: { type: "raster", tileSize: 256, maxzoom: 15, attribution: tx("© Kartverket"), tiles: [location.origin + TILE_URL] },
       routes: { type: "geojson", data: empty }, places: { type: "geojson", data: empty },
+      overview: { type: "vector", tiles: [routeTilesUrl(seasonAsked(), "")], maxzoom: 14 },
       issues: { type: "geojson", data: empty }, photos: { type: "geojson", data: empty }, signs: { type: "geojson", data: empty },
     },
     layers: [
       { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -0.3, "raster-brightness-min": 0.1 } },
+      // Below LINES_FROM, where the page holds no lines, all the routes from tiles (with a connection).
+      { id: "routes-overview", type: "line", source: "overview", "source-layer": "routes", maxzoom: 9, filter: ["!=", ["get", "unused"], true],
+        paint: { "line-color": "#7a1e2c", "line-width": 1.6 } },
       { id: "routes-edge", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-opacity": 0.9, "line-width": ROUTE_EDGE.summer } },
       { id: "routes", type: "line", source: "routes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#7a1e2c", "line-width": ROUTE_WIDTH.summer } },
       { id: "places", type: "circle", source: "places", minzoom: 9, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 3.5, 14, 6], "circle-color": "#fff", "circle-stroke-color": "#16242e", "circle-stroke-width": 2 } },
@@ -82,13 +86,17 @@ const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAc
   trackUserLocation: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 15 } });
 map.addControl(locate, "top-right");
 map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() })); drawAreas(); });
+map.on("moveend", () => {
+  const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() }));
+  if (areasAround().some(a => !linesHeld.has(`${season}/${a}`))) showRoutes().then(drawAreas); else drawAreas();
+});
 map.on("load", () => locate.trigger());
 const loaded = new Promise(r => map.once("load", r));
 
 locate.on("geolocate", p => {
   here = { lon: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy, at: p.timestamp || Date.now() };
   problem = null;
+  if (areasAround().some(a => !linesHeld.has(`${season}/${a}`))) showRoutes();
   sayWhere();
 });
 locate.on("error", e => {
@@ -114,13 +122,33 @@ map.on("click", async e => {
     el("button", { type: "button", class: "pick", onclick: () => routeSheet(r) }, routeSaid(r))))), row(button(tx("Close"), askClose, "big second")));
 });
 
-// The routes of the season in use, with what is needed to find the nearest quickly.
-async function showRoutes() {
-  let lines;
-  try { lines = await ask("owned/routes.geojson", { season }); } catch (e) { if (e.kind !== "out") notice(tx("The routes could not be read: open the page once with a connection.")); return; }
+// The routes of the season in use, of the areas around: where one stands (within NEAR_AREA_M) and what the map shows
+// (from LINES_FROM). Each area's lines are asked for on their own, at an address that stays the same, so that the
+// phone keeps them for where there is no connection. With what is needed to find the nearest quickly.
+const LINES_FROM = 8, NEAR_AREA_M = 20000;
+let routeAreas = [], routeAreasOf = null;       // the areas with routes of ours, with where they are, of a season
+const linesHeld = new Map();                    // `${season}/${area}` → the area's lines as read
+function areasAround() {
+  const want = new Set();
+  const box = b => routeAreas.filter(a => a.bbox && overlaps(a.bbox, b)).map(a => a.area);
+  if (here) {
+    const dx = NEAR_AREA_M / (111320 * Math.cos(here.lat * Math.PI / 180)), dy = NEAR_AREA_M / 110574;
+    for (const a of box([here.lon - dx, here.lat - dy, here.lon + dx, here.lat + dy])) want.add(a);
+  }
+  if (map.getZoom() >= LINES_FROM) { const b = map.getBounds(); for (const a of box([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])) want.add(a); }
+  return [...want];
+}
+async function showRoutes(again = false) {
+  try {
+    if (routeAreasOf !== season || again) { routeAreas = await ask("owned/areas", { season }); routeAreasOf = season; }
+  } catch (e) { if (e.kind !== "out") notice(tx("The routes could not be read: open the page once with a connection.")); return; }
+  const wanted = areasAround(), missing = wanted.filter(a => again || !linesHeld.has(`${season}/${a}`));
+  await Promise.all(missing.map(a => ask("owned/routes.geojson", { season, area: a }).then(l => linesHeld.set(`${season}/${a}`, l)).catch(() => {})));
+  const seen = new Map();
+  for (const [key, lines] of linesHeld) if (key.startsWith(`${season}/`)) for (const f of lines.features) seen.set(f.properties.edge_id, f);
   shown = [];
   const features = [];
-  for (const f of lines.features) {
+  for (const f of seen.values()) {
     const routes = (f.properties.routes || []).filter(r => r.in_use && !r.discontinued);
     if (!routes.length || !f.geometry) continue;
     const parts = f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [];
@@ -134,6 +162,8 @@ async function showRoutes() {
   map.setPaintProperty("routes", "line-color", season === "winter" ? WINTER_COLOUR : "#7a1e2c");
   map.setPaintProperty("routes", "line-width", ROUTE_WIDTH[season]);
   map.setPaintProperty("routes-edge", "line-width", ROUTE_EDGE[season]);
+  map.setPaintProperty("routes-overview", "line-color", season === "winter" ? WINTER_COLOUR : "#7a1e2c");
+  ask("owned/routes.version").then(({ v }) => map.getSource("overview").setTiles([routeTilesUrl(season, v)])).catch(() => {});
   document.body.classList.toggle("winter", season === "winter");
   sayWhere();
 }
@@ -745,7 +775,8 @@ if ("serviceWorker" in navigator) {
 // The first time the worker is there, what the page read before it came is read again, for the worker to keep: the
 // page then opens without a connection from the next time on, not the time after.
 function keepForLater() {
-  Promise.all([ask("auth/me"), ask("owned/routes.geojson", { season }), ask("places.geojson"), ask("areas")]).catch(() => {});
+  Promise.all([ask("auth/me"), ask("owned/areas", { season }), ...areasAround().map(a => ask("owned/routes.geojson", { season, area: a })),
+               ask("places.geojson"), ask("areas")]).catch(() => {});
 }
 const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let installing = null;
@@ -792,7 +823,8 @@ async function takeAlong(area) {
     await Promise.all([ask("places.geojson"), ask("signs", { area }).catch(() => null)]);
     for (const s of ["summer", "winter"]) {
       const quietly = p => p.catch(() => null);
-      const [over, , , , pics] = await Promise.all([quietly(ask(`owned/areas/${area}`, { season: s })), ask("owned/routes.geojson", { season: s }),
+      const [over, , , , pics] = await Promise.all([quietly(ask(`owned/areas/${area}`, { season: s })),
+        Promise.all([ask("owned/areas", { season: s }), quietly(ask("owned/routes.geojson", { season: s, area }))]),
         has("issues") ? quietly(ask("issues", { area, season: s })) : null, has("reports") ? quietly(ask("reports/status", { area, season: s })) : null,
         has("photos") ? quietly(ask("photos", { area, season: s })) : null]);
       for (const r of (over && over.routes) || []) {

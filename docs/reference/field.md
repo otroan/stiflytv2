@@ -101,6 +101,9 @@ send them now, or throw one away. One the service refuses waits with what it
 said, for you to try again or throw away. Signed out, they wait until you
 have signed in.
 
+The routes come area by area: those of the areas within 20 km of where you
+stand and, from zoom 8, of those the map shows. Further out, with a
+connection, the map draws all the routes from tiles, which cannot be tapped.
 The page and the routes are kept on the phone as you use it, and so is the
 map you have looked at (the latest 15,000 tiles), and the photos you have
 opened. Before a trip, take the area's map along under **⋯**, **The map to

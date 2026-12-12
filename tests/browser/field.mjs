@@ -61,7 +61,10 @@ setInterval(async () => { const t = await js(`(document.getElementById("ask") ||
   if (typeof t === "string" && /\b(null|undefined)\b/.test(t)) nulls.push(t.replace(/\s+/g, " ").slice(0, 120)); }, 400);
 const pressIn = (where, says) => js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(where)} + " button")].find(b => b.textContent.trim() === ${JSON.stringify(says)}); if (!b) return false; b.click(); return true; })()`);
 
-// The page, the routes, and a spot in the middle of one of the area's routes to stand on.
+// The page, the routes, and a spot in the middle of one of the area's routes to stand on. The page holds the lines of
+// the areas around where one is: first one stands in the middle of the area.
+const box = (await (await fetch(new URL(`api/v1/owned/areas?season=summer`, HOME))).json()).find(a => a.area === AREA).bbox;
+await page("Emulation.setGeolocationOverride", { latitude: (box[1] + box[3]) / 2, longitude: (box[0] + box[2]) / 2, accuracy: 8 });
 await open();
 check("the field page opens with the routes", await until(`typeof shown !== "undefined" && shown.length > 0`, 60), await js("document.getElementById('notice').textContent"));
 const spot = JSON.parse(await js(`(() => { const s = shown.find(s => s.routes.some(r => r.code.toLowerCase().startsWith(${JSON.stringify(AREA)})) && s.parts[0].length > 2);
@@ -69,7 +72,7 @@ const spot = JSON.parse(await js(`(() => { const s = shown.find(s => s.routes.so
   return JSON.stringify({ lon: c[0], lat: c[1], code: r.code, id: r.id }); })()`));
 check(`a route of ${AREA} is on the map`, Boolean(spot), JSON.stringify(spot));
 check("the service worker takes the page the first time", await until(`navigator.serviceWorker.controller !== null`, 60));
-check("and keeps the routes read before it came", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer", API).href)))()`, 60));
+check("and keeps the routes read before it came", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer&area=${AREA}", API).href)))()`, 60));
 if (!spot) process.exit(1);
 await page("Emulation.setGeolocationOverride", { latitude: spot.lat, longitude: spot.lon, accuracy: 8 });
 
@@ -83,7 +86,7 @@ const shoot = async name => { if (process.env.FIELD_SHOT) writeFileSync(`${proce
 await sleep(3000);
 await shoot("here");
 check("and the buttons may be pressed", await js(`!document.getElementById("report").disabled && !document.getElementById("snap").disabled`));
-check("the routes are kept on the phone", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer", API).href)))()`, 30));
+check("the routes are kept on the phone", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer&area=${AREA}", API).href)))()`, 30));
 check("and the map that was seen", await until(`(async () => (await (await caches.open("felt-map")).keys()).length > 0)()`, 40));
 check("the map comes from the service", await js(`map.getStyle().sources.base.tiles[0].includes("/api/v1/basemap/topo/")`));
 

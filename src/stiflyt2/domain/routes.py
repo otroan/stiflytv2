@@ -3717,13 +3717,25 @@ _ON_THE_MAP = """
     GROUP BY e.id, r.id"""
 
 
-def collection(conn, edges: list[str] | None = None, *, season: str = seasons.SUMMER) -> dict:
+# The stretches of an area: those a route of the season runs over whose code begins with its letters, or that is
+# added to it. Each with all the routes that run over it, of any area.
+_OF_AREA = """e.id IN (SELECT l2.edge_id FROM core.route_leg l2
+                       JOIN core.route r2 ON r2.id = l2.route_id AND r2.status = 'active' AND r2.season = %(season)s
+                       WHERE lower(left(r2.code, 3)) = %(area)s
+                          OR EXISTS (SELECT 1 FROM ops.area_route ar WHERE ar.route_id = r2.id AND ar.area = %(area)s))"""
+
+
+def _where(edges: list[str] | None, area: str | None) -> str:
+    said = (["e.id = ANY(%(e)s::uuid[])"] if edges is not None else []) + ([_OF_AREA] if area else [])
+    return f"WHERE {' AND '.join(said)}" if said else ""
+
+
+def collection(conn, edges: list[str] | None = None, *, season: str = seasons.SUMMER, area: str | None = None) -> dict:
     """Every edge used by an active owned route of a season, as GeoJSON lines for the map. Or only some of them,
-    by id."""
+    by id; or those of an area (the route editor and the field page read an area at a time)."""
     rows = conn.execute(_ON_THE_MAP.format(
-        geom="ST_AsGeoJSON(ST_Transform(r.geom, 4326), 6)::json",
-        where="" if edges is None else "WHERE e.id = ANY(%(e)s::uuid[])"),
-        {"e": edges, "season": seasons.known(season)}).fetchall()
+        geom="ST_AsGeoJSON(ST_Transform(r.geom, 4326), 6)::json", where=_where(edges, area)),
+        {"e": edges, "season": seasons.known(season), "area": (area or "").lower()}).fetchall()
     return {"type": "FeatureCollection",
             "features": [{"type": "Feature", "geometry": g, "properties": p} for _, g, p in rows]}
 
@@ -3807,7 +3819,7 @@ def bounds(conn, *, season: str = seasons.SUMMER, area: str | None = None, route
     return [round(v, 6) for v in row] if row else None
 
 
-def marks(conn, *, season: str = seasons.SUMMER) -> dict[str, str]:
+def marks(conn, *, season: str = seasons.SUMMER, area: str | None = None) -> dict[str, str]:
     """For every stretch on the map, a mark that is another when anything the map says of it has changed.
 
     A page that holds the lines asks for the marks after a change and reads
@@ -3815,5 +3827,5 @@ def marks(conn, *, season: str = seasons.SUMMER) -> dict[str, str]:
     is a new mark), what it is, and which routes use it and what they are.
     """
     return dict(conn.execute(
-        f"SELECT edge, md5(said::text) FROM ({_ON_THE_MAP.format(geom='NULL', where='')}) x",
-        {"season": seasons.known(season)}).fetchall())
+        f"SELECT edge, md5(said::text) FROM ({_ON_THE_MAP.format(geom='NULL', where=_where(None, area))}) x",
+        {"season": seasons.known(season), "area": (area or "").lower()}).fetchall())

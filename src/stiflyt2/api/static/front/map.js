@@ -21,7 +21,7 @@ const map = new maplibregl.Map({
     sources: {
       ...baseSources(),
       // The routes of ours, as tiles made for the season (`/api/v1/tiles/owned`): the page holds none of the lines.
-      routes: { type: "vector", tiles: [linesUrl(seasonAsked(), "")], maxzoom: 14 }, sites: { type: "geojson", data: empty }, rays: { type: "geojson", data: empty },
+      routes: { type: "vector", tiles: [routeTilesUrl(seasonAsked(), "")], maxzoom: 14 }, sites: { type: "geojson", data: empty }, rays: { type: "geojson", data: empty },
       places: { type: "geojson", data: empty }, entries: { type: "geojson", data: empty }, "entry-lines": { type: "geojson", data: empty }, "entry-pick": { type: "geojson", data: empty }, since: { type: "geojson", data: empty }, owned: { type: "geojson", data: empty },
       // The property map, from zoom 13: drawn among the owners, where a click asks who owns the ground.
       parcels: { type: "vector", minzoom: 13, maxzoom: 15, tiles: [`${API}tiles/parcels/{z}/{x}/{y}.mvt`] }, photos: { type: "geojson", data: empty, cluster: true, clusterRadius: 42, clusterMaxZoom: 17 },
@@ -374,15 +374,12 @@ async function fit() {
   const lons = found.sites.map(s => s.lon), lats = found.sites.map(s => s.lat);
   map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, maxZoom: 13, animate: !calm });
 }
-// The routes' tiles, of a season, asked for with the mark the server gives what it shows (`owned/routes.version`):
-// the browser keeps them until something changes. Put together as text: URL() would write the braces as %7B.
-function linesUrl(of, mark) { return `${API}tiles/owned/{z}/{x}/{y}.mvt?season=${of}${mark ? `&v=${mark}` : ""}`; }
 let linesShown = null;            // the season and mark of the tiles on the map
 async function showLines(of = season) {
   const { v } = await get("owned/routes.version");
   if (linesShown === `${of}/${v}`) return;
   linesShown = `${of}/${v}`;
-  whenLoaded(() => map.getSource("routes").setTiles([linesUrl(of, v)]));
+  whenLoaded(() => map.getSource("routes").setTiles([routeTilesUrl(of, v)]));
 }
 // Others change the routes too: once a minute the page asks whether the map shows them as they are.
 setInterval(() => { if (document.visibilityState === "visible") showLines().catch(() => {}); }, 60000);
@@ -391,8 +388,12 @@ setInterval(() => { if (document.visibilityState === "visible") showLines().catc
 function shownLines() {
   const seen = new Map();
   for (const f of map.querySourceFeatures("routes", { sourceLayer: "routes" })) {
-    const key = f.properties.edge_id || `${f.properties.ids}${f.properties.kind}${seen.size}`;
-    if (!seen.has(key)) seen.set(key, { type: "Feature", properties: f.properties, geometry: f.geometry });
+    // A line of the overview may be in several parts: each part a line of its own.
+    const parts = f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [f.geometry.coordinates];
+    parts.forEach((coordinates, i) => {
+      const key = `${f.properties.edge_id || `${f.properties.ids}${f.properties.kind}${seen.size}`}/${i}`;
+      if (!seen.has(key)) seen.set(key, { type: "Feature", properties: f.properties, geometry: { type: "LineString", coordinates } });
+    });
   }
   return { type: "FeatureCollection", features: [...seen.values()] };
 }

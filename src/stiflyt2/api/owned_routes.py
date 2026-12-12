@@ -698,7 +698,8 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.get(f"{V1}.geojson")
     def collection(edges: Annotated[str | None, Query(max_length=8000)] = None,
-                   season: Season = seasons.SUMMER) -> dict:
+                   season: Season = seasons.SUMMER,
+                   area: Annotated[str | None, Query(pattern="^[A-Za-z0-9_]{3}$")] = None) -> dict:
         """Every stretch used by one of your routes of the season, with its kind and whether it is marked.
 
         With `edges` (ids with commas between, at most 200), only those: what a page reads anew after a change.
@@ -712,7 +713,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                 except ValueError:
                     continue
         with read.connection() as conn:
-            return routes.collection(conn, wanted, season=season)
+            return routes.collection(conn, wanted, season=season, area=area)
 
     @app.get(f"{V1}.version")
     def lines_version() -> dict:
@@ -729,10 +730,11 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"bbox": routes.bounds(conn, season=season, area=area, route=route)}
 
     @app.get(f"{V1}.marks")
-    def marks(season: Season = seasons.SUMMER) -> dict[str, str]:
-        """A mark per stretch on the map that changes when anything the map says of it does."""
+    def marks(season: Season = seasons.SUMMER,
+              area: Annotated[str | None, Query(pattern="^[A-Za-z0-9_]{3}$")] = None) -> dict[str, str]:
+        """A mark per stretch on the map, or of an area's, that changes when anything the map says of it does."""
         with read.connection() as conn:
-            return routes.marks(conn, season=season)
+            return routes.marks(conn, season=season, area=area)
 
     @app.get(f"{V1}/{{route_id}}")
     def route(route_id: str) -> dict:

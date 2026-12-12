@@ -1900,3 +1900,19 @@ def test_the_routes_are_drawn_from_tiles_with_what_the_page_asks_of_them_and_a_m
     body = routes.tile(conn, *tile_at(*middle, 12))
     assert made.encode() in body and b"|bre18|" not in body
     assert routes.bounds(conn, route=made) is not None                # opened, the map goes to it
+
+
+def test_the_lines_of_an_area_are_read_by_themselves_and_the_area_says_where_it_is(conn):
+    """The route editor and the field page hold the lines of the areas they work in, not all of them."""
+    from stiflyt2.domain import overview
+
+    made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    of = routes.collection(conn, area="bre")["features"]
+    assert of and all(any(r["code"].lower().startswith("bre") for r in f["properties"]["routes"]) for f in of)
+    assert {f["properties"]["edge_id"] for f in of} == set(routes.marks(conn, area="bre"))
+    assert routes.collection(conn, area="xyz")["features"] == [] and routes.marks(conn, area="xyz") == {}
+    legs = {str(e) for (e,) in conn.execute("SELECT edge_id FROM core.route_leg WHERE route_id = %s", (made,))}
+    assert legs <= {f["properties"]["edge_id"] for f in of}
+    area = next(a for a in overview.areas(conn) if a["area"] == "bre")
+    w, s, e, n = area["bbox"]
+    assert w < e and s < n and routes.bounds(conn, area="bre") == pytest.approx([w, s, e, n], abs=1e-4)
