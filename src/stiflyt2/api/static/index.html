@@ -1479,7 +1479,7 @@ async function refreshEditing() {
     const out = e.sign_in ? el("button", { class: "link", onclick: async () => { await send("POST", "auth/logout"); location.reload(); } }, tx("Sign out")) : "";
     if (!EDITOR) { footer.replaceChildren(e.sign_in ? tx`Signed in as ${e.reader}, to look. Changing routes needs the editor role. ` : tx("Read-only: no editor is set on the server."), out); return; }
     if (!tellBox.hasChildNodes()) { renderTell(); lookAtNight(); }
-    footer.replaceChildren((e.sign_in ? tx`Signed in as ${EDITOR}. Your changes are recorded under that name. ` : tx`Changes are recorded as ${EDITOR}. `), out);
+    footer.replaceChildren((e.sign_in ? tx`Signed in as ${EDITOR}. Your changes are recorded under that name. ` : tx`Changes are recorded as ${EDITOR}. `), mayChangeSaid(e.may_change), out);
   } catch { footer.textContent = ""; }
   refreshUndo();
 }

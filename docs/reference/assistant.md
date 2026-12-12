@@ -102,7 +102,8 @@ sees everybody's in `stiflyt2 access list` and withdraws one with
 
 **Who may**: connecting an assistant by signing in is the feature `assistant`,
 switched as any other (`stiflyt2 access feature assistant all`, or
-`stiflyt2 access give kari@… assistant`). Which clients are let ask is said in
+`stiflyt2 access give kari@… assistant`). What an assistant changes is limited as its person is
+(ADR-010): a change that reaches a route outside is refused, saying so. Which clients are let ask is said in
 the settings: those whose own description of themselves is at a host named in
 `STIFLYT2_OAUTH_CLIENT_HOSTS` (`claude.ai` unless said otherwise; on the server
 `claude.ai,chatgpt.com`). A client is let in where it keeps no secret of its

@@ -48,6 +48,15 @@ class Person:
     really: str | None = None   # the role this one holds, while looking at the pages as one with a lesser role
     features: frozenset | None = None       # what this one may use. None: not looked up, so what the role gives of itself
     look_as: tuple = ()         # the roles this one may look at the pages as, each with what it may use
+    # What this one may change, where it is limited (`stiflyt2.scope`): the areas by their three letters, and the
+    # routes of these associations (as routes name them, "DNT | DNT Oslo og omegn"). None: no limit.
+    may_areas: frozenset | None = None
+    may_maintainers: frozenset | None = None
+
+    @property
+    def limited(self) -> bool:
+        """Whether what this one may change is limited to some areas or some associations' routes."""
+        return self.may_areas is not None or self.may_maintainers is not None
 
     def has(self, feature: str) -> bool:
         """Whether this one may use a feature. Nobody in particular may use none."""
@@ -107,7 +116,11 @@ def resolved(conn, who: Person) -> Person:
     has = _live(states, mine) if who.name else frozenset()
     look = tuple((name, _live(states, bundle)) for name, bundle in sorted(roles.items(), key=lambda r: (len(r[1]), r[0]))
                  if _live(states, bundle) < has)
-    return replace(who, features=has, look_as=look)
+    limits = conn.execute("SELECT may_areas, may_maintainers FROM access.person WHERE email = %s",
+                          (who.email,)).fetchone() if who.email else None
+    areas, maintainers = limits or (None, None)
+    return replace(who, features=has, look_as=look, may_areas=frozenset(areas) if areas else None,
+                   may_maintainers=frozenset(maintainers) if maintainers else None)
 
 
 def _rows(conn, sql: str, params: dict) -> list[dict]:
@@ -147,7 +160,7 @@ def seen(conn, who: Person, token: str | None = None) -> None:
 
 def people(conn) -> list[dict]:
     return _rows(conn, """
-        SELECT p.email, p.name, p.role, p.added_at, p.added_by, p.last_seen_at,
+        SELECT p.email, p.name, p.role, p.added_at, p.added_by, p.last_seen_at, p.may_areas, p.may_maintainers,
                (SELECT coalesce(json_agg(json_build_object('feature', f.feature, 'given', f.given) ORDER BY f.feature), '[]')
                 FROM access.person_feature f WHERE f.email = p.email) AS own,
                (SELECT coalesce(json_agg(json_build_object('id', t.id, 'through', t.through, 'label', t.label,
@@ -227,6 +240,20 @@ def set_state(conn, key: str, state: str, by: str) -> None:
     conn.execute("""INSERT INTO access.feature (key, state, by) VALUES (%s, %s, %s)
                     ON CONFLICT (key) DO UPDATE SET state = EXCLUDED.state, by = EXCLUDED.by, at = now()""",
                  (key, state, by))
+
+
+def limit(conn, email: str, areas: list[str] | None, maintainers: list[str] | None) -> None:
+    """Limit what a person may change to some areas and to the routes of some associations; None for either is no
+    limit of that kind. What they may look at is not limited."""
+    email = (email or "").strip().lower()
+    if not conn.execute("SELECT 1 FROM access.person WHERE email = %s", (email,)).fetchone():
+        raise Refused(f"{email} is not listed")
+    areas = sorted({a.strip().lower() for a in areas or [] if a.strip()}) or None
+    if areas and any(len(a) != 3 or not a.isalpha() for a in areas):
+        raise Refused("an area is three letters")
+    maintainers = sorted({" ".join(m.split()) for m in maintainers or [] if m.strip()}) or None
+    conn.execute("UPDATE access.person SET may_areas = %s, may_maintainers = %s WHERE email = %s",
+                 (areas, maintainers, email))
 
 
 def grant(conn, email: str, key: str, given: bool | None, by: str) -> None:

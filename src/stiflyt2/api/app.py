@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
-from stiflyt2 import say, seasons
+from stiflyt2 import say, scope, seasons
 from stiflyt2.api import auth as auth_api
 from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
@@ -74,7 +74,8 @@ def create_app() -> FastAPI:
     )
 
     # Changes to owned data go through their own small pool, which may write.
-    writes = ConnectionPool(settings.api_dsn, min_size=0, max_size=2, open=False,
+    # Each change is checked, as it is about to be kept, against what the one asking may change (`stiflyt2.scope`).
+    writes = ConnectionPool(settings.api_dsn, min_size=0, max_size=2, open=False, connection_class=scope.Checked,
                             kwargs={"options": f"-c statement_timeout=15000 {QUICK}"})
 
     @asynccontextmanager
@@ -96,6 +97,10 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     # Outermost: whatever is said while a request is answered, also a refusal by the gate, is in its language.
     app.add_middleware(say.Language)
+
+    @app.exception_handler(scope.OutOfScope)
+    def outside(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=403)
 
     @app.exception_handler(psycopg.errors.QueryCanceled)
     def too_slow(request: Request, exc: Exception) -> JSONResponse:

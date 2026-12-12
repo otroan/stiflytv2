@@ -130,6 +130,15 @@ up to date, and the foot of the left side says who it was. A change to a
 stretch carries the revision the map had of it, and is refused when somebody
 has changed the stretch in the meantime.
 
+**What one may change** can be limited, person by person, to some areas and to
+the routes of some associations (ADR-010): `stiflyt2 access limit kari@…
+--areas bre,jot --maintainer "DNT | DNT Oslo og omegn"`, and `--none` to take
+the limit away; `stiflyt2 access list` shows it. Looking is not limited. Each
+change is checked as it is kept, from what it touched: one that reaches a route
+outside (a stretch shared with another association's route, a junction where
+another's routes meet) is refused, and nothing of it is kept. The foot of the
+pages says what one may change.
+
 **At night.** A copy of what is yours is written at 03:50 UTC
 (`deploy/backup-nightly.sh`, the newest 14 kept), and the viewer starts again
 after a reboot. The copy also leaves the server: the newest 14 of each kind go

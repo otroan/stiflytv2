@@ -787,5 +787,9 @@
 "{0} runs on {1} m of {2}'s {3} m, not on more than half of it: lay it on {2}'s line, or take {2} in as a piece of it": "{0} går på {1} m av {3} m av {2}, ikke på mer enn halvparten: legg den på linja til {2}, eller ta {2} inn som en del av den",
 "{0} could not be said to be made from {1}": "{0} kunne ikke kobles til {1}",
 "{0} is held by {1}, a route of yours made from Turrutebasen's {2}: withdraw {1} saying why, or take it into this route as a piece, first": "{0} holdes av {1}, en av dine ruter laget fra {2} i Turrutebasen: trekk tilbake {1} med begrunnelse, eller ta den inn i denne ruta som en del, først",
-"{0} is held by {1} too, a route of yours made from Turrutebasen's {2}: withdraw {1} saying why, or take it into {0} as a piece": "{0} holdes også av {1}, en av dine ruter laget fra {2} i Turrutebasen: trekk tilbake {1} med begrunnelse, eller ta den inn i {0} som en del"
+"{0} is held by {1} too, a route of yours made from Turrutebasen's {2}: withdraw {1} saying why, or take it into {0} as a piece": "{0} holdes også av {1}, en av dine ruter laget fra {2} i Turrutebasen: trekk tilbake {1} med begrunnelse, eller ta den inn i {0} som en del",
+"the routes in {0}": "rutene i {0}",
+"the routes in {0} that {1} maintains": "rutene i {0} som {1} vedlikeholder",
+"the routes {0} maintains": "rutene {0} vedlikeholder",
+"this reaches {0}, which you may not change: you may change {1}. Ask one who may change both to do it": "dette berører {0}, som du ikke kan endre: du kan endre {1}. Be en som kan endre begge, om å gjøre det"
 }

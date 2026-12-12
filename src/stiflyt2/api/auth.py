@@ -32,6 +32,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import HTTPConnection
 
 from stiflyt2 import access, field, oauth, practice
+from stiflyt2 import scope as limits
 from stiflyt2.config import settings
 from stiflyt2.features import FEATURES
 from stiflyt2.say import tx
@@ -157,6 +158,7 @@ class Gate:
         # A page may ask to be answered as one with a lesser role than its person holds (the role switch).
         person = access.looking_as(await self.who(conn), conn.headers.get("x-stiflyt-as"))
         scope["stiflyt2_person"] = person
+        limits.CURRENT.set(person)          # what is changed is checked against what this one may change
         if person is None and scope["path"] not in OPEN:
             if scope["path"].startswith(("/api/", "/practice/")) or scope["path"] == "/mcp":
                 # A program is asking, not a browser: told so, and how to come back. With a token that acts as a
@@ -176,6 +178,14 @@ class Gate:
             await answer(scope, receive, send)
             return
         await self.app(scope, receive, send)
+
+
+def may_change(who: access.Person) -> dict | None:
+    """What one may change, where it is limited (`stiflyt2.scope`): for the pages to say."""
+    if not who.limited:
+        return None
+    return {"areas": sorted(who.may_areas) if who.may_areas else None,
+            "maintainers": sorted(who.may_maintainers) if who.may_maintainers else None}
 
 
 def person_of(request: Request) -> access.Person:
@@ -275,6 +285,7 @@ def register(app: FastAPI, pool: ConnectionPool) -> None:
         return {"name": who.name, "email": who.email, "role": who.role, "edits": who.edits, "operates": who.operates,
                 "profile": mine,
                 "features": sorted(f for f in FEATURES if who.has(f)),
+                "may_change": may_change(who),
                 "through": who.through, "sign_in": signed_in(), "really": who.really,
                 # A practice copy says so, with the day it was made: nothing changed in it is real. The real one
                 # says whether this person has a copy to practise in.

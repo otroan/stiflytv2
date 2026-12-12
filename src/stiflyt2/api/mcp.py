@@ -34,6 +34,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from stiflyt2 import access, feedback, seasons, utno
+from stiflyt2 import scope as limits
 from stiflyt2.api import auth
 from stiflyt2.config import settings
 from stiflyt2.domain import (
@@ -58,7 +59,7 @@ PATH = "/mcp"
 SERVER = {"name": "stiflyt2", "title": "Stiflyt v2: hiking routes", "version": "0.1.0"}
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")       # newest first; what a client asks for, if it is here
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-REFUSALS = (places.Invalid, places.Conflict, places.NotFound, feedback.NotFound, utno.Unavailable)
+REFUSALS = (places.Invalid, places.Conflict, places.NotFound, feedback.NotFound, utno.Unavailable, limits.OutOfScope)
 
 PRACTICE = """\
 THIS IS A PRACTICE COPY, made from the real routes on {day}: a place to try things in. Nothing changed here \

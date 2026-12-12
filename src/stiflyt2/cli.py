@@ -702,6 +702,9 @@ def access_list() -> None:
             last = f"last here {_when(p['last_seen_at'])}" if p["last_seen_at"] else "not been here yet"
             own = "".join(f" {'+' if f['given'] else '-'}{f['feature']}" for f in p["own"])
             typer.echo(f"{p['name']:<24} {p['role'] + own:<16} {p['email']:<34} {last}")
+            if p["may_areas"] or p["may_maintainers"]:
+                typer.echo("    may change only the routes" + (f" in {', '.join(p['may_areas'])}" if p["may_areas"] else "")
+                           + (f" maintained by {'; '.join(p['may_maintainers'])}" if p["may_maintainers"] else ""))
             for t in p["tokens"]:
                 typer.echo(f"    token {t['id']} ({t['through']}): {t['label']}"
                            + (f", last used {t['last_used_at'][:16].replace('T', ' ')}" if t["last_used_at"] else ", not used yet"))
@@ -790,6 +793,27 @@ def access_feature(
 
     _access(lambda conn: access.set_state(conn, key, state, os.environ.get("USER", "?")))
     typer.echo(f"{key} is {state}")
+
+
+@access_app.command("limit")
+def access_limit(
+    email: str,
+    areas: Annotated[str | None, typer.Option(help="The areas, by their letters with commas between: bre,jot")] = None,
+    maintainer: Annotated[list[str] | None, typer.Option(help="An association, as routes name it ('DNT | DNT Oslo og "
+                                                                 "omegn'): only its routes. Given more than once, any of them")] = None,
+    none: Annotated[bool, typer.Option("--none", help="Take the limit away: the person may change everything")] = False,
+) -> None:
+    """Limit what one person may change to some areas, to the routes of some associations, or both. Looking is not
+    limited. Each change they make is checked as it is kept; one that reaches anything else is refused."""
+    from stiflyt2 import access
+
+    if none == bool(areas or maintainer):
+        typer.echo("give --areas, --maintainer or both; or --none", err=True)
+        raise typer.Exit(2)
+    _access(lambda conn: access.limit(conn, email, areas.split(",") if areas else None, maintainer or None))
+    typer.echo(f"{email} may change everything" if none else
+               f"{email} may change only the routes" + (f" in {areas}" if areas else "")
+               + (f" maintained by {'; '.join(maintainer)}" if maintainer else ""))
 
 
 @access_app.command("give")

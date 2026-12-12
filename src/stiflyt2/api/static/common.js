@@ -194,6 +194,14 @@ async function linesOf(season) {
   linesKept[season] = { marks, lines };
   return lines;
 }
+// What one may change, where it is limited to areas or to an association's routes (`stiflyt2.scope`): said at the
+// foot of the pages. A change that reaches anything else is refused, saying so.
+function mayChangeSaid(m) {
+  if (!m) return "";
+  const areas = m.areas ? m.areas.join(", ") : null, who = m.maintainers ? m.maintainers.join("; ") : null;
+  return areas && who ? tx`You may change the routes in ${areas} that ${who} maintains. `
+    : areas ? tx`You may change the routes in ${areas}. ` : tx`You may change the routes ${who} maintains. `;
+}
 // Not signed in any more (the session ran out, or you were taken off the list): to the sign-in, and back here.
 let leaving = false;
 function signIn() { if (!leaving) { leaving = true; location.href = new URL(`auth/login?next=${encodeURIComponent(location.pathname)}`, REAL_API).href; } }

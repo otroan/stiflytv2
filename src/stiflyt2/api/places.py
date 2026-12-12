@@ -71,7 +71,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                     **({"reader": who.name, "sign_in": True} if auth.signed_in() else {})}
         with read.connection() as conn:
             return {"editor": who.name, "changeset": places.changeset_status(conn, who.name, who.through),
-                    **({"sign_in": True} if auth.signed_in() else {})}
+                    "may_change": auth.may_change(who), **({"sign_in": True} if auth.signed_in() else {})}
 
     @app.post(f"{V1}/changeset/close", status_code=204)
     def close(author: Editor) -> Response:

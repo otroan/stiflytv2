@@ -312,7 +312,7 @@ disk, and with them the planner, the trips and who owns the ground; the
 address of the page saying that one is practising, so that a link says it
 too.
 
-## What one may change, limited to one's areas (asked 2026-11-23, not built)
+## What one may change, limited to one's areas (asked 2026-11-23, built 2026-12-12: ADR-010)
 
 The profile ([reference](reference/front-page.md), "Your areas") says what a person works with; it does not
 limit what they may change. Wanted: an area contact for Breheimen changes

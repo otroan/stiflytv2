@@ -1896,5 +1896,8 @@ const NB = {
 "says the wrong name or distance": "har feil navn eller avstand",
 "something else": "noe annet",
 "the site": "skiltstedet",
-"to be ordered": "skal bestilles"
+"to be ordered": "skal bestilles",
+"You may change the routes in {0} that {1} maintains.": "Du kan endre rutene i {0} som {1} vedlikeholder.",
+"You may change the routes in {0}.": "Du kan endre rutene i {0}.",
+"You may change the routes {0} maintains.": "Du kan endre rutene {0} vedlikeholder."
 };
