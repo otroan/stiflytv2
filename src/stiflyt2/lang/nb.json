@@ -780,5 +780,10 @@
 "green": "grønn",
 "maintained by {0}": "vedlikeholdes av {0}",
 "red": "rød",
-"{0} m up and {1} m down": "{0} m opp og {1} m ned"
+"{0} m up and {1} m down": "{0} m opp og {1} m ned",
+"{code} linked to its route in Turrutebasen": "{code} koblet til ruta si i Turrutebasen",
+"{0} is made from {1} already": "{0} er laget fra {1} allerede",
+"{0} is {1}'s: it was made from it": "{0} er {1} sin: den ble laget fra den",
+"{0} runs on {1} m of {2}'s {3} m, not on more than half of it: lay it on {2}'s line, or take {2} in as a piece of it": "{0} går på {1} m av {3} m av {2}, ikke på mer enn halvparten: legg den på linja til {2}, eller ta {2} inn som en del av den",
+"{0} could not be said to be made from {1}": "{0} kunne ikke kobles til {1}"
 }

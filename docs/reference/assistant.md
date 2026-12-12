@@ -133,10 +133,25 @@ The tools call the same domain functions as the map (`src/stiflyt2/api/mcp.py`):
 - **Looking**: `find`, `route` (with its stretches and their ids), `area`,
   `areas`, `checks`, `proposed`, `turrutebasen`, `what_is_here`, `mapped_way`,
   `shared_line`, `plan_way`, `corrections_for`, `changes`.
-- **Changing**: `make_yours`, `move_end`, `send_via`, `lay_out`,
+- **Changing**: `make_yours`, `made_from`, `move_end`, `send_via`, `lay_out`,
   `lay_out_again`, `take_stretch_out`, `set_stretch`, `divide_stretch`,
   `describe_route`, `lay_on_mapped`, `set_state`, `approve_proposal`,
   `make_place`.
+
+`made_from` says afterwards that a route of ours is a candidate of
+Turrutebasen's: one laid out anew (`lay_out`) over the candidate's own
+stretches, with its number or another, instead of being made from it. Its line
+is not changed. It is linked as a route made from the candidate is: the
+candidate is no longer listed as not ours, Kartverket is asked to change the
+route it has (its name, its line, who maintains it) instead of to make a new
+one with that number, and who maintains it and its grading are taken from
+Turrutebasen where the route says nothing. Dry, it says how much of the
+candidate the route runs on; it is refused where that is half or less (lay it
+on the candidate's line first, or take the candidate in as a piece), where the
+candidate is another route's, or of the other season. Over HTTP:
+`POST /api/v1/owned/routes/{id}/made-from` `{version, candidate_id, dry_run}`.
+Undo takes it back, the link with it (since domain migration `d0023` what a
+route or a stretch comes from is logged for undo).
 - **Taking back and telling**: `undo_last` (the assistant's own latest
   change), `redo_last` (what it took back last), `put_back` (a route, to
   before one of its changes), `report_gap`.

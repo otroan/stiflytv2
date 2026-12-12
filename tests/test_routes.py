@@ -1836,3 +1836,40 @@ def test_a_route_carried_on_beside_a_stretch_of_another_route_is_put_on_that_str
     shared = {e for (e,) in conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s", (first,))}
     assert legs & shared and new not in legs
     assert routes.detail(conn, first)["shape"] == "line"
+
+
+def test_a_route_laid_out_anew_over_a_candidate_is_said_afterwards_to_be_made_from_it(conn):
+    """nor5, nor8, nor10 and nor11 were laid out anew with Turrutebasen's numbers, over its stretches, and not made
+    from the candidates: the candidates were listed as not ours, and Kartverket was to be asked for new routes."""
+    from stiflyt2.domain import undo
+
+    bre18 = candidate(conn, "bre18")
+    with conn.transaction() as tried:                    # where the candidate's ends are, and then as if never made
+        made = routes.make(conn, bre18, AUTHOR)
+        ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, made)["ends"]]
+        raise psycopg.Rollback(tried)
+    laid = routes.lay_out(conn, AUTHOR, ends, "bre18")
+    assert routes.owner_of(conn, bre18) is None and routes.detail(conn, laid)["sources"] == []
+    version = routes.detail(conn, laid)["version"]
+    # Dry: how much of the candidate it runs on, and nothing changed.
+    dry = routes.made_from(conn, laid, version, bre18, AUTHOR, dry_run=True)
+    assert dry["route"] == "bre18" and dry["candidate"] == "bre18" and dry["held_m"] * 2 > dry["of_m"] and not dry["number_differs"]
+    assert routes.owner_of(conn, bre18) is None
+    # Done: the candidate is the route's, as if made from it, and what Turrutebasen says of it is taken.
+    told = routes.made_from(conn, laid, version, bre18, AUTHOR)
+    assert routes.owner_of(conn, bre18) == laid and told["maintainers"]
+    assert [s["code"] for s in routes.detail(conn, laid)["sources"]] == ["bre18"]
+    assert conn.execute("SELECT count(*) FROM history.event WHERE type = 'route.made_from' AND subject_id = %s", (laid,)).fetchone()[0] == 1
+    with conn.transaction(), pytest.raises(routes.Conflict, match="made from bre18 already"):
+        routes.made_from(conn, laid, routes.detail(conn, laid)["version"], bre18, AUTHOR)
+    # A route that runs on half of a candidate or less is not said to be made from it.
+    other = candidate(conn, "bre19")
+    with conn.transaction(), pytest.raises(routes.Invalid, match="not on more than half"):
+        routes.made_from(conn, laid, routes.detail(conn, laid)["version"], other, AUTHOR, dry_run=True)
+    # The link is logged for undo, and goes when the change is taken back (here with the laying out, which was made
+    # in the same transaction): the candidate is not the route's any more.
+    assert conn.execute("SELECT count(*) FROM core.undo_log WHERE tbl = 'source_reference' AND op = 'I'").fetchone()[0] >= 1
+    undo.undo(conn, AUTHOR)
+    assert conn.execute("SELECT count(*) FROM core.source_reference WHERE subject_type = 'route' AND subject_id = %s",
+                        (laid,)).fetchone()[0] == 0
+    assert routes.owner_of(conn, bre18) is None

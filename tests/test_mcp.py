@@ -179,3 +179,18 @@ def test_who_the_assistant_acts_for_decides_what_it_may_do(loaded, monkeypatch):
                 assert call(client, "undo_last", hers, dry_run=False)[0]["undone"] == "bre18 made yours"
         finally:
             owner.execute("DELETE FROM access.person WHERE email LIKE '%@example.org'")
+
+
+def test_an_assistant_says_a_route_is_made_from_a_candidate_and_is_told_where_it_is_already(client):
+    made, refused = call(client, "make_yours", turrutebasen="bre18")
+    assert not refused
+    try:
+        said, refused = call(client, "made_from", route="bre18", turrutebasen="bre18")
+        assert refused and "made from bre18 already" in said
+        said, refused = call(client, "made_from", route="bre18", turrutebasen="bre999")
+        assert refused and "no candidate labelled bre999" in said
+    finally:
+        # Its own changes taken back, as an assistant does: the route is not left withdrawn, with its number taken.
+        while call(client, "undo_last")[0]["would_take_back"] is not None:
+            call(client, "undo_last", dry_run=False)
+    assert client.get(f"/api/v1/owned/routes/{made['id']}").status_code == 404

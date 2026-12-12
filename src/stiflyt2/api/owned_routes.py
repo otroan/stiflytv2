@@ -70,6 +70,12 @@ class Piece(BaseModel):
     candidate_id: str = Field(max_length=40)
 
 
+class MadeFrom(BaseModel):
+    version: int
+    candidate_id: str = Field(max_length=40)
+    dry_run: bool = True
+
+
 class Crossing(BaseModel):
     version: int
     from_node: str
@@ -814,6 +820,18 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with write.connection() as conn:
             routes.set_leg(conn, route_id, body.version, edge_id, author, body.maintainers)
             return routes.detail(conn, route_id)
+
+    @app.post(f"{V1}/{{route_id}}/made-from")
+    def made_from(route_id: str, body: MadeFrom, author: Editor) -> dict:
+        """Say afterwards that the route is a candidate of Turrutebasen's: one laid out anew over the candidate's own
+        stretches, not made from it. Its line is not changed. Dry (the default), it says how much of the candidate
+        the route runs on, and whether it may."""
+        with write.connection() as conn:
+            told = routes.made_from(conn, route_id, body.version, body.candidate_id, author, dry_run=body.dry_run)
+            if body.dry_run:
+                conn.rollback()
+                return told
+            return {"told": told, "route": routes.detail(conn, route_id)}
 
     @app.post(f"{V1}/{{route_id}}/pieces", status_code=201)
     def add_piece(route_id: str, body: Piece, author: Editor) -> dict:

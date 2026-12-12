@@ -3154,6 +3154,68 @@ def add_piece(conn, route_id: str, version: int, candidate_id: str, author: str)
     _touch(conn, route_id, author)
 
 
+def _held(conn, route_id: str, candidate: dict) -> tuple[float, float]:
+    """How much of a candidate the route runs on (its stretches that are the candidate's own segments), and the
+    candidate's whole length: as `owner_of` measures it."""
+    t = seasons.CANDIDATES[candidate["season"]]
+    held, whole = conn.execute(f"""
+        SELECT coalesce(sum(s.length_m) FILTER (WHERE EXISTS (
+                   SELECT 1 FROM core.source_reference sr JOIN core.route_leg l ON l.edge_id = sr.subject_id
+                   WHERE sr.subject_type = 'edge' AND sr.source_key = 'turrutebasen' AND sr.external_id = s.id
+                     AND {_adopted(t.layer)} AND l.route_id = %(r)s)), 0),
+               coalesce(sum(s.length_m), 0)
+        FROM source_index.{t.route_segment} rs JOIN source_index.{t.segment} s ON s.id = rs.segment_id
+        WHERE rs.route_id = %(c)s""", {"r": route_id, "c": candidate["id"]}).fetchone()
+    return float(held), float(whole)
+
+
+def made_from(conn, route_id: str, version: int, candidate_id: str, author: str, dry_run: bool = False) -> dict:
+    """Say afterwards that a route of ours is a candidate of Turrutebasen's: one laid out anew over the
+    candidate's own stretches, with or without its number, that was not made from it.
+
+    Its line is not changed. It is linked to the candidate as a route made from it is: the candidate is no longer
+    listed as not ours, Kartverket is asked to change the route it has (its name, its line, who maintains it)
+    rather than to make a new one with that number, and who maintains it and its grading are taken from
+    Turrutebasen where the route says nothing, as when a route is made. Refused where the route runs on half the
+    candidate or less (by `owner_of`'s measure), the candidate is another route's, or of the other season.
+    """
+    route = _route(conn, route_id, version)
+    candidate = _candidate(conn, candidate_id)
+    if candidate["season"] != season_of(conn, route_id):
+        raise Invalid(tx("{0} is a {1} route's candidate: a route takes pieces of its own season only",
+                         candidate["label"], tx(candidate["season"])))
+    owner = owner_of(conn, candidate_id)
+    if owner == str(route_id):
+        raise Conflict(tx("{0} is made from {1} already", route["code"], candidate["label"]))
+    if owner:
+        theirs = conn.execute("SELECT code FROM core.route WHERE id = %s", (owner,)).fetchone()[0]
+        raise Conflict(tx("{0} is {1}'s: it was made from it", candidate["label"], theirs))
+    held, whole = _held(conn, route_id, candidate)
+    if held * 2 <= whole:
+        raise Invalid(tx("{0} runs on {1} m of {2}'s {3} m, not on more than half of it: lay it on {2}'s line, or "
+                         "take {2} in as a piece of it", route["code"], round(held), candidate["label"], round(whole)))
+    told = {"route": route["code"], "candidate": candidate["label"], "candidate_name": candidate["name"],
+            "held_m": round(held), "of_m": round(whole),
+            "number_differs": route["code"].lower() != (candidate["code"] or "").lower()}
+    if dry_run:
+        return told
+    others = conn.execute("SELECT count(*) FROM core.route_leg WHERE route_id = %s AND maintainers IS NOT NULL",
+                          (route_id,)).fetchone()[0]
+    _refer(conn, route_id, candidate)
+    _inherit(conn, route_id, candidate_id, author, tell=True)
+    if owner_of(conn, candidate_id) != str(route_id):         # what owner_of asks for is there, or nothing is kept
+        raise Invalid(tx("{0} could not be said to be made from {1}", route["code"], candidate["label"]))
+    after = _rows(conn, "SELECT maintainers, grading, special_type FROM core.route WHERE id = %(id)s", {"id": route_id})[0]
+    told.update(maintainers=after["maintainers"], grading=after["grading"],
+                stretches_maintained_otherwise=conn.execute(
+                    "SELECT count(*) FROM core.route_leg WHERE route_id = %s AND maintainers IS NOT NULL",
+                    (route_id,)).fetchone()[0] - others)
+    _event(conn, author, "route.made_from", route_id,
+           {"candidate": candidate["label"], "held_m": told["held_m"], "of_m": told["of_m"]})
+    _touch(conn, route_id, author)
+    return told
+
+
 def add_crossing(conn, route_id: str, version: int, from_node: str, to_node: str, kind: str,
                  author: str) -> str:
     """Join two nodes of the route with a crossing: a straight line to begin with.

@@ -58,6 +58,7 @@ _WHAT = {
     "route.laid_out_again": later("{code} laid out again"),
     "route.end_moved": later("an end of {code} moved"),
     "route.leg_swapped": later("{code} put on a stretch another route runs on"),
+    "route.made_from": later("{code} linked to its route in Turrutebasen"),
     "route.sent_via": later("{code} sent another way"),
     "route.code_changed": later("the code of {code} changed"),
     "route.renamed": later("{code} renamed"),

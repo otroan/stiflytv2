@@ -441,6 +441,32 @@ def make_yours(c: Call, a: Make) -> dict:
     return _told(c.conn, routes.make(c.conn, found[0], c.author))
 
 
+class MadeFrom(Args):
+    route: RouteRef
+    turrutebasen: str = Field(min_length=1, max_length=40, description="The label of the candidate in Turrutebasen "
+                                                                       "(from `find` or `turrutebasen`), e.g. nor5")
+    dry_run: DryRun = True
+
+
+@tool("Say a route is made from a candidate in Turrutebasen", changes=True)
+def made_from(c: Call, a: MadeFrom) -> dict:
+    """Say afterwards that a route of ours is Turrutebasen's route of that label: one laid out anew (`lay_out`) over
+    the candidate's own stretches, with or without its number, that was not made from it. Its line is not changed:
+    it is linked as a route made from the candidate is, so that the candidate is no longer listed as not ours,
+    Kartverket is asked to change the route it has rather than to make a new one with that number, and who
+    maintains it and its grading are taken from Turrutebasen where the route says nothing. Dry, it says how much of
+    the candidate the route runs on (`held_m` of `of_m`). Refused where that is half or less, where the candidate
+    is another route's, or of the other season. `undo_last` takes it back."""
+    rid = _route_id(c.conn, a.route)
+    label = a.turrutebasen.strip()
+    table = seasons.CANDIDATES[seasons.of_code(label.split("/")[0])].route
+    found = c.conn.execute(f"SELECT id FROM source_index.{table} WHERE lower(label) = lower(%s)", (label,)).fetchone()
+    if not found:
+        raise places.NotFound(f"Turrutebasen has no candidate labelled {a.turrutebasen}")
+    told = routes.made_from(c.conn, rid, routes.detail(c.conn, rid)["version"], found[0], c.author, dry_run=a.dry_run)
+    return told if a.dry_run else {"told": told, **_told(c.conn, rid)}
+
+
 class MoveEnd(Args):
     route: RouteRef
     end: str = Field(pattern=UUID.pattern, description="The junction id of the end to move, from `route` (ends)")
