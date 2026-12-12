@@ -132,17 +132,14 @@ has changed the stretch in the meantime.
 
 **At night.** A copy of what is yours is written at 03:50 UTC
 (`deploy/backup-nightly.sh`, the newest 14 kept), and the viewer starts again
-after a reboot. The copy also leaves the server: where `var/backup-repo` is a
-git repository with a remote, the newest copy of each kind is committed there
-as `overlay.dump` and `tool.dump` and pushed, so that the repository's history
-is the copies night by night (they are written uncompressed, so git keeps
-only what differs). That repository must be private: the copies hold names,
-e-mail addresses and who changed what. The key it pushes with is named in
-`var/backup-repo/.key`; make it a deploy key that can write to that one
-repository and nothing else. A push that fails is reported like a copy that
-fails. Putting a copy back is `stiflyt2 overlay restore <file> --database
-<name>`, for `overlay.dump` and `tool.dump` alike; tried from a fresh clone
-of the pushed copy into the test database on 2026-11-17, and the tool copy
+after a reboot. The copy also leaves the server: the newest 14 of each kind go
+to the bucket (`stiflyt2 files nightly`, under `backups/`), with the photos and
+tracks; a copy that does not get there is reported like a copy that fails.
+Until 2026-12-12 they were also pushed to a private git repository; it stopped
+taking them when the copy of what is yours grew past GitHub's 100 MB a file.
+Putting a copy back is `stiflyt2 overlay restore <file> --database <name>`, for
+`overlay.dump` and `tool.dump` alike; tried from a fresh clone of the pushed
+copy into the test database on 2026-11-17, and the tool copy
 of 2026-11-23 into the test database the same day. When the nightly check of the sources or the copy did not run
 or failed, the page says so to an editor (`GET /api/v1/health`, and `stiflyt2
 health` on the server).

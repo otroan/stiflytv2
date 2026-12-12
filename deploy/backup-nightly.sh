@@ -5,12 +5,9 @@
 # Copies go to var/backup; the newest 14 of each kind are kept. Appends to
 # var/log/backup.log. A failure is kept with the feedback, and the page says so.
 #
-# Off the server too, when var/backup-repo is a git repository with a remote:
-# the newest copy of each kind is committed there under one name and pushed, so
-# that the repository's history is the copies night by night. The key to push
-# with is named in var/backup-repo/.key (a path), and can do nothing else.
-#
-# Where a bucket is set up, the photos and tracks people have added go there too, with the newest copies.
+# Off the server, the copies go to the bucket (`stiflyt2 files nightly`): the newest 14 of each kind, with the photos
+# and tracks people have added. (Until 2026-12-12 they were also pushed to a git repository on GitHub, which stopped
+# taking them when the copy of what is yours grew past its 100 MB a file.)
 #
 # Last, what the page would warn of is sent, where a way to send is set up: so a
 # nightly check that has stopped is told by the copy, and a copy that has stopped
@@ -38,26 +35,4 @@ echo "files exit $fstatus"
 if [ $fstatus -ne 0 ]; then
     .venv/bin/stiflyt2 feedback failed "nightly copy to the bucket" "$(echo "$files" | tail -3 | tr '\n' ' ')"
 fi
-
-repo=var/backup-repo
-[ -d "$repo/.git" ] || exit 0
-pushed=$(
-    set -e
-    for kind in overlay tool; do
-        newest=$(ls -t var/backup/"$kind"-*.dump | head -1)
-        cp "$newest" "$repo/$kind.dump"
-    done
-    [ -f "$repo/.key" ] && export GIT_SSH_COMMAND="ssh -i $(cat "$repo/.key") -o IdentitiesOnly=yes -o BatchMode=yes"
-    git -C "$repo" add overlay.dump tool.dump
-    git -C "$repo" diff --cached --quiet || git -C "$repo" -c user.name="stiflyt2 nightly copy" -c user.email="noreply@localhost" \
-        commit -q -m "Copy of $(date -u +%FT%TZ)"
-    git -C "$repo" push -q origin HEAD:main
-    echo "pushed $(git -C "$repo" rev-parse --short HEAD)"
-) 2>&1
-status=$?
-echo "$pushed"
-echo "push exit $status"
-if [ $status -ne 0 ]; then
-    .venv/bin/stiflyt2 feedback failed "nightly copy off the server" "$(echo "$pushed" | tail -3 | tr '\n' ' ')"
-fi
-exit $status
+exit $fstatus
