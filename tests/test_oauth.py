@@ -282,8 +282,17 @@ def test_only_a_client_of_a_host_that_is_named_is_let_ask_and_only_back_to_where
     # She says no: the client is told so, and gets nothing.
     _, to, back = answer(signed, asking(), say="deny")
     assert to == CLAUDE_BACK and back["error"] == "access_denied" and "code" not in back
-    # An answer that did not come from the page she was shown is not taken.
+    # An answer that did not come from the page she was shown is not taken: without its key, or from another site.
     assert signed.post(oauth.AUTHORIZE, data={**asking(), "key": "guessed", "answer": "allow"}).status_code == 400
+    page = signed.get(oauth.AUTHORIZE, params=asking(), headers=BROWSER)
+    key = re.search(r"name=key value='([^']+)'", page.text).group(1)
+    assert signed.post(oauth.AUTHORIZE, data={**asking(), "key": key, "answer": "deny"},
+                       headers={"Origin": "https://evil.example"}).status_code == 400
+    # A browser that says its answer comes from "null" (Chrome, from a page that sends no referrer) is answered: the
+    # key decides. And the page sends a referrer to itself only, so that a browser says where an answer comes from.
+    assert page.headers["referrer-policy"] == "same-origin"
+    sent = signed.post(oauth.AUTHORIZE, data={**asking(), "key": key, "answer": "deny"}, headers={"Origin": "null"})
+    assert sent.status_code == 303 and "access_denied" in sent.headers["location"]
     assert not owner.execute("SELECT count(*) FROM access.oauth_grant").fetchone()[0]
 
 
@@ -359,3 +368,29 @@ def test_a_connection_is_withdrawn_by_its_person_or_from_the_command_line(signed
     assert CliRunner().invoke(cli, ["access", "disconnect", number]).output.strip() == f"connection {number} is withdrawn"
     assert program.post("/mcp", json=HELLO, headers=bearer(again["access_token"])).status_code == 401
     assert CliRunner().invoke(cli, ["access", "disconnect", number]).exit_code == 1
+
+
+def test_a_client_that_can_do_without_a_secret_is_let_in_where_its_host_is_named(signed, owner, monkeypatch):
+    """ChatGPT describes itself with private_key_jwt first, and none among what it can do."""
+    chatgpt, back = "https://chatgpt.com/oauth/client.json", "https://chatgpt.com/connector_platform_oauth_redirect"
+    said = {"client_id": chatgpt, "client_name": "ChatGPT", "redirect_uris": [back], "token_endpoint_auth_method": "private_key_jwt",
+            "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"], "grant_types": ["authorization_code", "refresh_token"]}
+    monkeypatch.setitem(SAID, chatgpt, said)
+    access.add(owner, KARI, "Kari Nordmann", "reader", "test")
+    access.grant(owner, KARI, "assistant", True, "test")
+    sign_in(signed, monkeypatch, KARI)
+    ask = asking(client_id=chatgpt, redirect_uri=back)
+    # Its host not named: not let in, and not read.
+    no = signed.get(oauth.AUTHORIZE, params=ask, headers=BROWSER)
+    assert no.status_code == 400 and "oauth_client_hosts" in no.text and chatgpt not in signed.read
+    # Named: let in, and it gets its tokens without a secret, with the proof it asked with.
+    monkeypatch.setattr(settings, "oauth_client_hosts", "claude.ai, chatgpt.com")
+    page, to, got = answer(signed, ask)
+    assert "ChatGPT" in page.text and to == back and got["state"] == "st-1"
+    program = TestClient(signed.app, base_url=HOME, follow_redirects=False)
+    tokens = exchange(program, got["code"], client_id=chatgpt, redirect_uri=back)
+    assert tokens.status_code == 200, tokens.text
+    assert program.post("/mcp", json=HELLO, headers=bearer(tokens.json()["access_token"])).status_code == 200
+    # One that can only sign in with a key of its own is not let in.
+    with pytest.raises(oauth.Problem, match="keep no secret"):
+        oauth._described(chatgpt, {**said, "token_endpoint_auth_methods_supported": ["private_key_jwt"]})

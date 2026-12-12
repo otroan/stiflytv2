@@ -24,7 +24,8 @@ from stiflyt2.say import day, language, tx
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 A_WHILE = {"Cache-Control": "public, max-age=300"}
 ALONE = {"Cache-Control": "no-store", "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'",
-         "Referrer-Policy": "no-referrer"}
+         "Referrer-Policy": "same-origin"}       # nothing of these pages' addresses to the client's site; and a browser
+                                                 # then says where a form was sent from (with no-referrer it says "null")
 ASKED = ("response_type", "client_id", "redirect_uri", "state", "scope", "resource", "code_challenge",
          "code_challenge_method")
 PAGE = ("<!doctype html><html lang={lang}><meta charset=utf-8><meta name=viewport content='width=device-width'>"
@@ -69,9 +70,12 @@ def _key(request: Request) -> str:
 
 
 def _own_form(request: Request, form: dict) -> bool:
+    """A form this browser was shown: it carries the key kept in this browser's session, and comes from no other site.
+    A browser that will not say where it comes from says "null" (a page that sends no referrer, as these did until
+    2026-12-12): that is no other site, and the key decides."""
     origin = request.headers.get("origin")
     return (secrets.compare_digest(form.get("key") or "", request.session.get("oauth_key") or "-")
-            and not (origin and urlparse(origin).netloc != request.headers.get("host")))
+            and not (origin and origin != "null" and urlparse(origin).netloc != request.headers.get("host")))
 
 
 def _may_do(who: access.Person) -> str:

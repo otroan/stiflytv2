@@ -45,7 +45,7 @@ sign-in), the endpoint needs neither and acts as the editor of the settings.
 How a person connects their client is below, in "Connecting Claude"; why the
 tools are what they are is in [An MCP server](../architecture/mcp.md).
 
-## Connecting Claude
+## Connecting Claude (or ChatGPT)
 
 A person needs one thing: the address of the service with `/mcp` at the end.
 The assistant sends them to the service to sign in, as they do for the pages,
@@ -60,8 +60,16 @@ person's Claude account, so it is there on every device. On a Team or
 Enterprise plan an owner adds the connector once and each member connects with
 their own sign-in. The calls come from Anthropic's servers and not from the
 person's machine, so the service has to be public over HTTPS, as it is behind
-its proxy. Built to Anthropic's documentation (read 2026-12-01); not yet tried
-from these apps.
+its proxy. Built to Anthropic's documentation (read 2026-12-01). The first
+tries from these apps (2026-12-12) came to the page that asks and were refused
+at "Allow": the page sent no referrer, so Chrome said the answer came from
+"null", and that was taken for another site. Put right the same day.
+
+**ChatGPT** (let in from 2026-12-12, `chatgpt.com` named among the hosts): in
+ChatGPT's settings for connectors, a new connector with the address
+`https://stiflyt.example.org/mcp` and OAuth as its authentication; it describes
+itself at `https://chatgpt.com/oauth/client.json`, and signs in here with no
+secret of its own (it can do either). The rest is as for Claude.
 
 **Claude Code** (tried 2026-12-01, version 2.1.330). Once, in a terminal:
 
@@ -96,7 +104,10 @@ sees everybody's in `stiflyt2 access list` and withdraws one with
 switched as any other (`stiflyt2 access feature assistant all`, or
 `stiflyt2 access give kari@… assistant`). Which clients are let ask is said in
 the settings: those whose own description of themselves is at a host named in
-`STIFLYT2_OAUTH_CLIENT_HOSTS` (`claude.ai` unless said otherwise).
+`STIFLYT2_OAUTH_CLIENT_HOSTS` (`claude.ai` unless said otherwise; on the server
+`claude.ai,chatgpt.com`). A client is let in where it keeps no secret of its
+own, or can do without one (ChatGPT names `private_key_jwt` first and `none`
+among what it can do).
 
 ### With a token instead
 

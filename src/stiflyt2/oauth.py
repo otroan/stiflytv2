@@ -159,7 +159,10 @@ def _described(url: str, said: dict) -> tuple[str, list[str]]:
     """The name and the return addresses a client's description gives, if it is one we can let in."""
     if said.get("client_id") != url:
         raise Problem("invalid_client", "the client's description of itself is of another client")
-    if said.get("token_endpoint_auth_method") not in (None, "none"):
+    # A client that keeps no secret of its own, or that can do without one where none is asked for (ChatGPT says
+    # private_key_jwt first, and none among what it can do): here it does without.
+    able = said.get("token_endpoint_auth_methods_supported")
+    if said.get("token_endpoint_auth_method") not in (None, "none") and not (isinstance(able, list) and "none" in able):
         raise Problem("invalid_client", "only clients that keep no secret of their own are let in here")
     uris = [u for u in said.get("redirect_uris") or [] if isinstance(u, str) and "#" not in u
             and (u.startswith("https://") or _loopback(u))][:10]

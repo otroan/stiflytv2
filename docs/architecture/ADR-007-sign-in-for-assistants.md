@@ -95,7 +95,11 @@ and its answer is taken only from the form this browser was shown.
   description of itself and its return address were read from the server and
   are let in; the round trip itself is tried with Claude Code only.
 - Other clients than Claude's. Each is a host to name; one that can only
-  register itself (the way not offered here) would need that built.
+  register itself (the way not offered here) would need that built. ChatGPT
+  describes itself as Claude does (at `chatgpt.com/oauth/client.json`), with
+  `private_key_jwt` first and `none` among what it can do: a client that can
+  do without a secret is let in since 2026-12-12, and `chatgpt.com` is named
+  on the server at the route responsible's asking.
 - A token can be handed back by the client when it is removed there (RFC
   7009). Not built: Claude Code does not do it, and a connection is withdrawn
   here.
