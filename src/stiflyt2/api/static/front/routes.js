@@ -33,7 +33,7 @@ function showRoute(code) {
   visit({ view: ROUTE_VIEWS.includes(view) ? view : "routes", route: code, entry: null, report: null, site: null });
   document.getElementById("scroll").scrollTop = 0;
   const r = routeCalled(code);
-  if (r) fitTo(runsOn(r), 14);
+  if (r) fitTo({ route: r.id }, 14);
 }
 // The areas: yours first (your profile says which, in the order you chose them), then the others. "Your areas…" says
 // which are yours; the first is the one the front page opens with.
@@ -82,7 +82,7 @@ function addedRoutes() {
   const code = el("input", { type: "text", placeholder: tx("Its code, as sun27"), maxlength: 20, style: "width:9em", "aria-label": tx("The code of a route of another area") });
   const change = async request => {
     // What the area's routes are changes its lists: its routes, and its issues, reports and photos, are asked for again.
-    try { await request(); problem = null; areas = await get("owned/areas", { season }); if (rawLines) lines = inUse(rawLines); whenLoaded(() => map.getSource("routes").setData(lines));
+    try { await request(); problem = null; areas = await get("owned/areas", { season }); await showLines();
           await Promise.all([loadArea(), loadEntries(), loadPhotos(), loadReports()]); }
     catch (err) { problem = err.message; render(); }
   };

@@ -42,7 +42,7 @@ function searchTake(hit) { searchClose(); searchBox.value = ""; searchBox.blur()
 function searchRoute(r) {
   const lens = ROUTE_VIEWS.includes(view) ? view : ROUTE_VIEWS.includes(lastOf("routes")) ? lastOf("routes") : "routes";
   visit({ view: lens, area: r.area, route: r.code, site: null, entry: null, report: null })
-    .then(() => fitTo(runsOn(r), 14));
+    .then(() => fitTo({ route: r.id }, 14));
 }
 // A place: the map goes there, and says what it is; in the planner, where the walk may begin or end.
 function searchPlace(p) {

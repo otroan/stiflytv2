@@ -20,14 +20,15 @@ const map = new maplibregl.Map({
     version: 8, glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     sources: {
       ...baseSources(),
-      routes: { type: "geojson", data: empty }, sites: { type: "geojson", data: empty }, rays: { type: "geojson", data: empty },
+      // The routes of ours, as tiles made for the season (`/api/v1/tiles/owned`): the page holds none of the lines.
+      routes: { type: "vector", tiles: [linesUrl(seasonAsked(), "")], maxzoom: 14 }, sites: { type: "geojson", data: empty }, rays: { type: "geojson", data: empty },
       places: { type: "geojson", data: empty }, entries: { type: "geojson", data: empty }, "entry-lines": { type: "geojson", data: empty }, "entry-pick": { type: "geojson", data: empty }, since: { type: "geojson", data: empty }, owned: { type: "geojson", data: empty },
       // The property map, from zoom 13: drawn among the owners, where a click asks who owns the ground.
       parcels: { type: "vector", minzoom: 13, maxzoom: 15, tiles: [`${API}tiles/parcels/{z}/{x}/{y}.mvt`] }, photos: { type: "geojson", data: empty, cluster: true, clusterRadius: 42, clusterMaxZoom: 17 },
     },
     layers: [
       ...baseLayers(),
-      { id: "route-hot", type: "line", source: "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#f5c400", "line-width": 9 } },
+      { id: "route-hot", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#f5c400", "line-width": 9 } },
       // An issue along a stretch is a band under the route (the feature `issues`): red for a notice to walkers.
       { id: "entry-lines", type: "line", source: "entry-lines", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ["case", ["!", ["get", "open"]], ISSUE_DONE, ["get", "notice"], NOTICE_RED, ISSUE_AMBER],
@@ -45,21 +46,21 @@ const map = new maplibregl.Map({
       // Over a glacier a route is blue round dots: there is no path there, and it is crossed as the ice lies.
       // Over water it is dark blue dashes: a boat, or a crossing.
       // A winter route on a white edge: apart from the rivers.
-      { id: "routes-edge", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-cap": "round", "line-join": "round" },
+      { id: "routes-edge", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#fff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
-      { id: "routes", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
-      { id: "routes-ice", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]], layout: { "line-cap": "round", "line-join": "round" },
+      { id: "routes", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
+      { id: "routes-ice", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "line-dasharray": [0, 2], "line-opacity": 0.75 } },
-      { id: "routes-water", type: "line", source: "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "water"]], layout: { "line-join": "round" },
+      { id: "routes-water", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "water"]], layout: { "line-join": "round" },
         paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 15, 4], "line-dasharray": [2.5, 1.5], "line-opacity": 0.8 } },
       // How long since each stretch was inspected, or had a work party (the feature `reports`): the latest on top.
       { id: "since", type: "line", source: "since", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "t"] },
         paint: { "line-color": ["get", "colour"], "line-width": SINCE_WIDTH } },
-      { id: "route-open", type: "line", source: "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" },
+      { id: "route-open", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": css("--sign"), "line-width": OPEN_WIDTH } },
-      { id: "route-open-ice", type: "line", source: "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" },
+      { id: "route-open-ice", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 8], "line-dasharray": [0, 1.8] } },
-      { id: "route-open-water", type: "line", source: "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-join": "round" },
+      { id: "route-open-water", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-join": "round" },
         paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7], "line-dasharray": [2.5, 1.2] } },
       // Where the route open crosses the property pointed at in its list.
       { id: "owned-along", type: "line", source: "owned", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round" },
@@ -357,45 +358,41 @@ map.on("mousemove", e => {
   const ray = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ["rays"] })[0];
   point(ray ? ray.properties.post : null, ray ? ray.properties.bearing : null);
 });
-// The map moves to what is chosen: a route, the routes of the area, or with no area all there are.
-function fitTo(wanted, maxZoom) {
-  if (!lines) return false;
-  let w = 180, s = 90, e = -180, n = -90;
-  for (const f of lines.features) {
-    if (!wanted(f)) continue;
-    for (const [x, y] of f.geometry.type === "LineString" ? f.geometry.coordinates : f.geometry.coordinates.flat()) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
-  }
-  if (w > e) return false;
-  map.fitBounds([[w, s], [e, n]], { padding: 60, maxZoom, animate: !calm });
-  return true;
+// The map moves to what is chosen: a route ({ route: id }), the routes of an area ({ area }), or with no area all there
+// are ({}). Where they are is asked of the server: the page holds only the tiles it shows.
+async function fitTo(wanted, maxZoom) {
+  try {
+    const { bbox } = await get("owned/bounds", { season, area: wanted.area || null, route: wanted.route || null });
+    if (!bbox) return false;
+    map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], { padding: 60, maxZoom, animate: !calm });
+    return true;
+  } catch { return false; }
 }
-// Whether a line is one a route runs over: a route in use, or one that is discontinued and kept.
-const runsOn = r => f => f.properties[r.discontinued ? "gone_ids" : "ids"].includes(`|${r.id}|`);
-function fit() {
-  if (fitTo(f => !area || f.properties.areas.includes(`|${area}|`), 13)) return;
+async function fit() {
+  if (await fitTo(area ? { area } : {}, 13)) return;
   if (!found || !found.sites.length) return;
   const lons = found.sites.map(s => s.lon), lats = found.sites.map(s => s.lat);
   map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, maxZoom: 13, animate: !calm });
 }
-// What is in use is drawn, and a discontinued route when it is the one open. Each stretch says whose it is in a form the map can be asked about: its routes, and
-// the areas they are of, by their codes and as routes added to an area from another.
-let rawLines = null;
-function inUse(all) {
-  rawLines = all;
-  const addedTo = new Map();
-  for (const a of areas || []) for (const id of a.added || []) addedTo.set(id, [...(addedTo.get(id) || []), a.area]);
-  const features = [];
-  for (const f of all.features) {
-    const on = f.properties.routes || [], of = on.filter(r => r.in_use), gone = on.filter(r => r.discontinued && !r.unpublished);
-    if (!of.length && !gone.length) continue;
-    // The discontinued routes that run here, for the one of them that is open. Where no route in use does, the
-    // line is drawn for nothing else.
-    f.properties.gone_ids = `|${gone.map(r => r.id).join("|")}|`;
-    f.properties.unused = !of.length;
-    f.properties.ids = `|${of.map(r => r.id).join("|")}|`;
-    f.properties.codes_in_use = `|${of.map(r => r.code).join("|")}|`;
-    f.properties.areas = `|${[...new Set(of.flatMap(r => [r.code.slice(0, 3).toLowerCase(), ...(addedTo.get(r.id) || [])]))].join("|")}|`;
-    features.push(f);
+// The routes' tiles, of a season, asked for with the mark the server gives what it shows (`owned/routes.version`):
+// the browser keeps them until something changes. Put together as text: URL() would write the braces as %7B.
+function linesUrl(of, mark) { return `${API}tiles/owned/{z}/{x}/{y}.mvt?season=${of}${mark ? `&v=${mark}` : ""}`; }
+let linesShown = null;            // the season and mark of the tiles on the map
+async function showLines(of = season) {
+  const { v } = await get("owned/routes.version");
+  if (linesShown === `${of}/${v}`) return;
+  linesShown = `${of}/${v}`;
+  whenLoaded(() => map.getSource("routes").setTiles([linesUrl(of, v)]));
+}
+// Others change the routes too: once a minute the page asks whether the map shows them as they are.
+setInterval(() => { if (document.visibilityState === "visible") showLines().catch(() => {}); }, 60000);
+// The stretches drawn on the map just now (of the tiles loaded), as GeoJSON, each once: what the page knows of the
+// lines, for whoever asks (the browser walk-through).
+function shownLines() {
+  const seen = new Map();
+  for (const f of map.querySourceFeatures("routes", { sourceLayer: "routes" })) {
+    const key = f.properties.edge_id || `${f.properties.ids}${f.properties.kind}${seen.size}`;
+    if (!seen.has(key)) seen.set(key, { type: "Feature", properties: f.properties, geometry: f.geometry });
   }
-  return { type: "FeatureCollection", features };
+  return { type: "FeatureCollection", features: [...seen.values()] };
 }

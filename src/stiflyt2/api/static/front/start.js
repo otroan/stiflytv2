@@ -40,7 +40,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     const field = (me.features || []).includes("field") ? el("a", { href: "/felt", title: tx("Stiflyt on a phone in the field: open this on the phone and put it on the home screen") }, tx("On the phone")) : "";
     document.getElementById("who").replaceChildren(me.name ? (me.operates ? tx`Signed in as ${me.name}. What you decide about signs is kept under that name. ` : tx`Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : tx("Read-only. "), mayChangeSaid(me.may_change), out, assistants ? " \u00b7 " : "", assistants, field ? " \u00b7 " : "", field);
     areas = areasKept[season] = await get("owned/areas", { season });
-    const drawn = linesOf(season).then(all => { lines = inUse(all); whenLoaded(() => map.getSource("routes").setData(lines)); }).catch(() => {});
+    const drawn = showLines().catch(() => {});
     get("places.geojson").then(all => whenLoaded(() => map.getSource("places").setData({ type: "FeatureCollection", features: all.features.filter(f => f.properties.type === "place") }))).catch(() => {});
     // The address says where to start. With none, the area last looked at; with no such, the areas.
     const at = here();

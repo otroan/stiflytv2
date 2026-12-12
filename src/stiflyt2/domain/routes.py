@@ -11,6 +11,7 @@ author's changeset and record events. The caller commits.
 from __future__ import annotations
 
 import bisect
+import hashlib
 import heapq
 import itertools
 import json
@@ -3725,6 +3726,85 @@ def collection(conn, edges: list[str] | None = None, *, season: str = seasons.SU
         {"e": edges, "season": seasons.known(season)}).fetchall()
     return {"type": "FeatureCollection",
             "features": [{"type": "Feature", "geometry": g, "properties": p} for _, g, p in rows]}
+
+
+WEB_MERCATOR_WIDTH = 40075016.68557849
+
+
+OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes are drawn as one line, simpler
+
+
+def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes:
+    """The routes of ours of a season on one map tile (a Mapbox vector tile, layer "routes"), with what the front
+    page asks of each line: the routes in use that run there (`ids`, `codes_in_use`), the discontinued ones
+    (`gone_ids`), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
+    an area (`areas`), and the kind of ground (`kind`). Lists are written `|a|b|`, for the map to ask with `in`.
+    From OVERVIEW_BELOW each stretch is a line of its own with its id (`edge_id`); below it the stretches that say
+    the same are one line, simplified to what shows."""
+    width = WEB_MERCATOR_WIDTH / 2 ** z
+    overview = z < OVERVIEW_BELOW
+    drawn = ("""SELECT ST_AsMVTGeom(ST_Simplify(ST_LineMerge(ST_Collect(ST_Transform(l.geom, 3857))), %(tolerance)s * 4),
+                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.unused, l.areas
+                FROM lines l, b WHERE ST_Length(l.geom) > %(pixel)s
+                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.unused, l.areas, b.tile""" if overview else
+             """SELECT ST_AsMVTGeom(ST_Simplify(ST_Transform(l.geom, 3857), %(tolerance)s), b.tile, 4096, 64, true) AS geom,
+                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.unused, l.areas
+                FROM lines l, b""")
+    row = conn.execute(f"""
+        WITH b AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS tile,
+                          ST_Transform(ST_TileEnvelope(%(z)s, %(x)s, %(y)s, margin => 0.02), 25833) AS area),
+        legs AS (
+            SELECT e.id AS edge, r.geom, r.kind, rt.id AS route, rt.code,
+                   rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL AS in_use,
+                   rt.discontinued_since IS NOT NULL AND rt.unpublished_why IS NULL AS gone
+            FROM b, core.edge_revision r
+            JOIN core.edge e ON e.current_revision_id = r.id
+            JOIN core.route_leg l ON l.edge_id = e.id
+            JOIN core.route rt ON rt.id = l.route_id AND rt.status = 'active' AND rt.season = %(season)s
+            WHERE r.geom && b.area),
+        each AS (
+            SELECT edge, geom, kind,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS ids,
+                   '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS codes_in_use,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE gone), '') || '|' AS gone_ids,
+                   NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use) AS used
+            FROM legs GROUP BY edge, geom, kind HAVING bool_or(in_use) OR bool_or(gone)),
+        lines AS (
+            SELECT e.*, '|' || coalesce((SELECT string_agg(a, '|' ORDER BY a) FROM (
+                       SELECT lower(left(rt.code, 3)) AS a FROM core.route rt WHERE rt.id = ANY(e.used)
+                       UNION SELECT ar.area FROM ops.area_route ar WHERE ar.route_id = ANY(e.used)) x), '') || '|' AS areas
+            FROM each e),
+        f AS ({drawn})
+        SELECT ST_AsMVT(f, 'routes', 4096, 'geom') FROM f WHERE geom IS NOT NULL""",
+        {"z": z, "x": x, "y": y, "season": seasons.known(season), "tolerance": width / 4096,
+         "pixel": width / 256 / 2}).fetchone()
+    return bytes(row[0] or b"")
+
+
+def lines_version(conn) -> str:
+    """A mark that is another whenever anything the map shows of the routes may have changed: a change to the routes,
+    the stretches or the junctions, one taken back, or a route added to an area. The page asks for its tiles with it,
+    so that the browser may keep them until it changes."""
+    core = conn.execute("SELECT coalesce(max(id), 0), coalesce(max(undone_at)::text, '') FROM core.undo_log").fetchone()
+    ops = conn.execute("SELECT coalesce(max(id), 0) FROM ops.undo_log WHERE tbl = 'area_route'").fetchone()
+    return hashlib.md5(f"{core[0]}|{core[1]}|{ops[0]}".encode()).hexdigest()[:12]
+
+
+def bounds(conn, *, season: str = seasons.SUMMER, area: str | None = None, route: str | None = None) -> list[float] | None:
+    """Where on the map the routes in use of an area are, or one route (in use or discontinued): west, south, east,
+    north. None where there are none."""
+    row = conn.execute("""
+        SELECT ST_XMin(b), ST_YMin(b), ST_XMax(b), ST_YMax(b) FROM (
+            SELECT ST_Transform(ST_SetSRID(ST_Extent(v.geom)::geometry, 25833), 4326) AS b
+            FROM core.route rt JOIN core.route_leg l ON l.route_id = rt.id JOIN core.edge e ON e.id = l.edge_id
+            JOIN core.edge_revision v ON v.id = e.current_revision_id
+            WHERE rt.status = 'active' AND rt.season = %(season)s
+              AND (%(route)s::text IS NULL OR rt.id::text = %(route)s)
+              AND (%(area)s::text IS NULL OR (rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL
+                   AND (lower(left(rt.code, 3)) = %(area)s OR EXISTS (SELECT 1 FROM ops.area_route ar
+                                                                     WHERE ar.route_id = rt.id AND ar.area = %(area)s))))) x
+        WHERE b IS NOT NULL""", {"season": seasons.known(season), "route": route, "area": (area or "").lower() or None}).fetchone()
+    return [round(v, 6) for v in row] if row else None
 
 
 def marks(conn, *, season: str = seasons.SUMMER) -> dict[str, str]:

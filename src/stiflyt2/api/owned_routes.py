@@ -714,6 +714,20 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return routes.collection(conn, wanted, season=season)
 
+    @app.get(f"{V1}.version")
+    def lines_version() -> dict:
+        """A mark that changes whenever what the map shows of the routes may have: the front page asks for its tiles
+        (`/api/v1/tiles/owned/…`) with it."""
+        with read.connection() as conn:
+            return {"v": routes.lines_version(conn)}
+
+    @app.get("/api/v1/owned/bounds")
+    def where_they_are(season: Season = seasons.SUMMER, area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+                       route: Annotated[str | None, Query(max_length=40)] = None) -> dict:
+        """Where on the map an area's routes in use are, or one route: [west, south, east, north], or null."""
+        with read.connection() as conn:
+            return {"bbox": routes.bounds(conn, season=season, area=area, route=route)}
+
     @app.get(f"{V1}.marks")
     def marks(season: Season = seasons.SUMMER) -> dict[str, str]:
         """A mark per stretch on the map that changes when anything the map says of it does."""

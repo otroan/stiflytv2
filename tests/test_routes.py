@@ -1873,3 +1873,30 @@ def test_a_route_laid_out_anew_over_a_candidate_is_said_afterwards_to_be_made_fr
     assert conn.execute("SELECT count(*) FROM core.source_reference WHERE subject_type = 'route' AND subject_id = %s",
                         (laid,)).fetchone()[0] == 0
     assert routes.owner_of(conn, bre18) is None
+
+
+def test_the_routes_are_drawn_from_tiles_with_what_the_page_asks_of_them_and_a_mark_that_changes(conn):
+    """The front page holds none of the lines: it draws the tiles it shows, asks where an area or a route is, and
+    asks for the tiles anew when the mark changes."""
+    import math
+
+    def tile_at(lon, lat, z):
+        n = 2 ** z
+        return z, int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+
+    before = routes.lines_version(conn)
+    made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    assert routes.lines_version(conn) != before                       # a change: the tiles are asked for anew
+    w, s, e, n = routes.bounds(conn, route=made)
+    assert w < e and s < n and routes.bounds(conn, area="bre") is not None and routes.bounds(conn, area="xyz") is None
+    middle = ((w + e) / 2, (s + n) / 2)
+    for z in (5, 9, 12):                                              # the overview, and stretch by stretch
+        body = routes.tile(conn, *tile_at(*middle, z))
+        assert made.encode() in body and b"|bre|" in body and b"|bre18|" in body, z
+    assert (b"edge_id" in routes.tile(conn, *tile_at(*middle, 12))) and (b"edge_id" not in routes.tile(conn, *tile_at(*middle, 5)))
+    assert routes.tile(conn, *tile_at(20.0, 69.5, 12)) == b""          # nothing of ours there
+    # A discontinued route is drawn for when it is opened, as gone, and not as in use.
+    routes.discontinue(conn, made, routes.detail(conn, made)["version"], AUTHOR, "for the test", "2020-01-01")
+    body = routes.tile(conn, *tile_at(*middle, 12))
+    assert made.encode() in body and b"|bre18|" not in body
+    assert routes.bounds(conn, route=made) is not None                # opened, the map goes to it

@@ -12,7 +12,6 @@ const ROUTE_VIEWS = ["routes", "reports", "issues", "landowners"];
 let routeFrom = null;            // the issue or the report the open route was opened from: where its back button goes
 let over = null;                 // the area as a whole: its routes, and what they add up to
 let overProblem = null, foundProblem = null;
-let lines = null;                // every stretch of the routes in use, as the map draws them
 let seek = "";                   // what is typed to find a route
 let shownRoute = null;           // the open route as it was fetched: { id, detail, height, problem }
 let several = null;              // the box on the map that asks which of several routes at a spot
@@ -72,14 +71,13 @@ async function seasonLoaded(to) {
     return list;
   });
   if (kept) reading.catch(() => {});
-  const [list, all] = await Promise.all([kept || reading, linesOf(to)]);
+  const list = await (kept || reading);
   // The season is the new one only once its areas and lines are here: what is asked meanwhile is of the one shown.
   season = to;
   seasonChosen(season);
   area = null;
   areas = list;
-  lines = inUse(all);
-  whenLoaded(() => map.getSource("routes").setData(lines));
+  await showLines(to);
 }
 function arriveAt(to, fitting) {
   // The planner is of no area: anywhere in Norway. The area one was in is remembered, for the other parts.
@@ -105,7 +103,7 @@ function arriveAt(to, fitting) {
   tracksAll = trackLines = tracksFor = trackShown = null;
   if (area) localStorage.setItem("stiflyt2.area", area); else if (to.view !== "planner") localStorage.removeItem("stiflyt2.area");
   render();
-  return (area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks()]) : Promise.resolve()).then(() => { if (fitting && view !== "planner") fit(); });
+  return (area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks()]) : Promise.resolve()).then(() => fitting && view !== "planner" ? fit() : null);
 }
 async function loadArea() {
   const asked = area;

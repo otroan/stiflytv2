@@ -93,7 +93,7 @@ check("the front page lists the areas", await until(`document.querySelectorAll("
 // The photos on the map are out of the way of the clicks on routes and sign sites, until the photos are tried.
 await js(`(() => { if (typeof photosShown !== "undefined") { photosShown = false; drawPhotos(); } })()`);
 check("routes is the part that is open, and the basket is out of the way", await js(`document.getElementById("tab-routes").getAttribute("aria-current") === "page" && getComputedStyle(document.getElementById("basket")).display === "none"`));
-check("the routes are on the map", await until(`Boolean(lines) && lines.features.length > 0 && styled`));
+check("the routes are on the map", await until(`shownLines().features.length > 0 && styled`));
 // The search: a route by its code, opened where it is; and a place, the map gone there.
 {
   const type = q => js(`(() => { const s = document.getElementById("search"); s.focus(); s.value = ${JSON.stringify(q)}; s.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -131,9 +131,9 @@ if (EDIT) {
   await open("");
   check("the front page opens with the first of your areas", await until(`typeof area !== "undefined" && area === ${JSON.stringify(mine)} && Boolean(over)`, 20), await js("location.search"));
   const lent = await js(`over.routes[0].code`);
-  await js(`(async () => { await send("POST", "areas/xyz/added", { code: ${JSON.stringify(lent)} }); areas = await get("owned/areas"); lines = inUse(rawLines); })()`);
+  await js(`(async () => { await send("POST", "areas/xyz/added", { code: ${JSON.stringify(lent)} }); areas = await get("owned/areas"); await showLines(); })()`);
   check("a route added to another area counts there, in the areas and on the map", await until(`areas.some(a => a.area === "xyz" && a.routes === 1)
-    && lines.features.some(f => f.properties.codes_in_use.includes("|" + ${JSON.stringify(lent)} + "|") && f.properties.areas.includes("|xyz|"))`, 10));
+    && shownLines().features.some(f => f.properties.codes_in_use.includes("|" + ${JSON.stringify(lent)} + "|") && f.properties.areas.includes("|xyz|"))`, 10));
   // In that area its reports list has it; taken out in the page, every list of the area follows at once.
   await js(`visit({ area: "xyz", view: "reports", route: null, site: null })`);
   check("the area it was added to lists it among its routes to report on", await until(`reportsFor === "xyz" && upkeep.some(r => r.code === ${JSON.stringify(lent)})`, 15));
@@ -152,7 +152,7 @@ if (EDIT) {
   const at = await centre(`document.querySelector("#panel li.hit.area")`), which = await js(`document.querySelector("#panel li.hit.area .code").textContent`);
   await mouse("mouseMoved", at.x, at.y);
   check("an area pointed at has its routes stand out on the map", await until(`JSON.stringify(map.getFilter("route-hot")).includes("|${which}|")
-    && map.querySourceFeatures("routes").some(f => f.properties.areas.includes("|${which}|"))`, 10), await js(`JSON.stringify(map.getFilter("route-hot"))`));
+    && map.querySourceFeatures("routes", { sourceLayer: "routes" }).some(f => f.properties.areas.includes("|${which}|"))`, 10), await js(`JSON.stringify(map.getFilter("route-hot"))`));
   await mouse("mouseMoved", 1200, 500);          // out over the map
   check("and no longer when it is left", await until(`JSON.stringify(map.getFilter("route-hot")).includes("|none|")`, 10));
 }
@@ -208,7 +208,7 @@ await js("history.back()");
 check("the browser's back goes back to the area", await until(`route === null && document.querySelectorAll("#panel dl.facts dt").length >= 4`), await js("location.search"));
 
 // A click on a route on the map.
-const alone = await onMap(`(() => { const f = lines.features.filter(f => f.properties.areas.includes("|" + area + "|") && f.properties.ids.split("|").filter(Boolean).length === 1)
+const alone = await onMap(`(() => { const f = shownLines().features.filter(f => f.properties.areas.includes("|" + area + "|") && f.properties.ids.split("|").filter(Boolean).length === 1)
   .sort((a, b) => b.geometry.coordinates.length - a.geometry.coordinates.length)[0]; if (!f) return null; map.jumpTo({ center: f.geometry.coordinates[Math.floor(f.geometry.coordinates.length / 2)], zoom: 13 }); return f.geometry.coordinates[Math.floor(f.geometry.coordinates.length / 2)]; })()`);
 if (alone) {
   await sleep(1500);
@@ -408,7 +408,7 @@ if (await js(`hasIssues()`)) {
   check("the issues tab lists what is open in the area", await until(`view === "issues" && Array.isArray(entries) && /Issues in/.test(document.querySelector("#panel h2").textContent)`, 20), await text("#panel h2"));
   check("the address says the issues are open", (await js("location.search")).includes("view=issues"));
   await js("arriving.then(() => true)");                // the area fitted to when it came, not over the spot below
-  const spot = EDIT && await onMap(`(() => { const f = lines.features.find(f => f.properties.areas.includes("|" + area + "|") && f.properties.ids.split("|").filter(Boolean).length === 1); if (!f) return null;
+  const spot = EDIT && await onMap(`(() => { const f = shownLines().features.find(f => f.properties.areas.includes("|" + area + "|") && f.properties.ids.split("|").filter(Boolean).length === 1); if (!f) return null;
     window.trialLine = f.geometry.coordinates; const c = f.geometry.coordinates[Math.floor(f.geometry.coordinates.length / 2)]; map.jumpTo({ center: c, zoom: 14 }); return c; })()`);
   if (spot) {
     editing = true;
@@ -587,7 +587,8 @@ if (await js(`hasTracks()`)) {
     editing = true;
     check("and offers to add GPX files", await js(`/Choose GPX files/.test(document.querySelector("#panel .photo-drop").textContent)`));
     // Along the middle of a line of the area: a point every 3 seconds, 4 metres apart, and one that jumps 300 m away.
-    await js(`(async () => { const f = lines.features.find(f => f.properties.areas.includes("|" + area + "|") && f.geometry.coordinates.length > 20), c = f.geometry.coordinates;
+    // (A whole line, not one cut to a tile: the route lines as the route editor reads them.)
+    await js(`(async () => { const f = (await get("owned/routes.geojson", { season })).features.find(f => f.properties.codes.split(", ").some(c => c.startsWith(area)) && f.geometry.type === "LineString" && f.geometry.coordinates.length > 20), c = f.geometry.coordinates;
       const at = c.slice(Math.floor(c.length / 4), Math.floor(c.length * 3 / 4)), pts = [];
       // A point every 4 m along the line, as one walks it.
       const m = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos(a[1] * Math.PI / 180), (b[1] - a[1]) * 110540);
@@ -663,12 +664,13 @@ if (await js(`hasReports()`)) {
     }
     await clickOn(`document.querySelector("#panel .backbar .btn")`);
     check("back, the reports list is there again", await until(`view === "reports" && route === null && Boolean(document.querySelector("#panel .since-legend"))`, 10), await text("#panel h2"));
-    const ours = await js(`(() => { const mine = new Set(upkeepListed().rows.map(r => r.id)); const f = lines.features.filter(f => { const ids = f.properties.ids.split("|").filter(Boolean); return ids.length === 1 && mine.has(ids[0]); })
+    const ours = await js(`(() => { const mine = new Set(upkeepListed().rows.map(r => r.id)); const f = shownLines().features.filter(f => { const ids = f.properties.ids.split("|").filter(Boolean); return ids.length === 1 && mine.has(ids[0]); })
       .sort((a, b) => b.geometry.coordinates.length - a.geometry.coordinates.length)[0]; if (!f) return null; const c = f.geometry.coordinates[Math.floor(f.geometry.coordinates.length / 2)]; map.jumpTo({ center: c, zoom: 13 }); return JSON.stringify(c); })()`);
     if (ours) {
       const shown = await js(`typeof photosShown !== "undefined" && photosShown`);
       await js(`(() => { if (typeof photosShown !== "undefined") { photosShown = false; drawPhotos(); } })()`);       // a photo there would take the click
-      await sleep(1500);
+      // The route's tiles at this zoom are fetched first: the click lands on the line drawn from them.
+      await until(`map.areTilesLoaded() && routesAt(map.project(${ours})).length > 0`, 15);
       await click(await onMap(ours));
       check("a click on a route on the map opens it among the reports", await until(`view === "reports" && Boolean(route)`, 10), `${await js("view")} ${await js("route")}`);
       await js(`visit({ route: null }); if (typeof photosShown !== "undefined") { photosShown = ${shown}; drawPhotos(); }`);
@@ -771,7 +773,7 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
   check("chosen, the winter: the address says so, and the areas and the lines are the winter's",
     await until(`season === "winter" && location.search.includes("season=winter") && document.body.classList.contains("winter") && Array.isArray(areas) && !document.querySelector(".season-switch button.coming")
       && areas.every(a => a.routes >= 0) && /Areas, in the winter/.test(document.querySelector("#panel h2").textContent)`, 20), await text("#panel"));
-  check("and the winter's lines on the map are none of the summer's", await js(`lines.features.every(f => !/(^|, )bre1[89]\\b/.test(f.properties.codes || ""))`));
+  check("and the winter's lines on the map are none of the summer's", await js(`shownLines().features.every(f => !/\\|bre1[89]\\|/.test(f.properties.codes_in_use || ""))`));
   check("and they are blue, thicker, on a wider white edge", await until(`map.getPaintProperty("routes", "line-color") === WINTER_COLOUR
     && JSON.stringify(map.getPaintProperty("routes", "line-width")) === JSON.stringify(ROUTE_WIDTH.winter) && map.getLayoutProperty("routes-edge", "visibility") !== "none"
     && JSON.stringify(map.getPaintProperty("routes-edge", "line-width")) === JSON.stringify(ROUTE_EDGE.winter)`, 10),
@@ -796,7 +798,7 @@ if (await js(`Boolean(over && over.discontinued && over.discontinued.length)`)) 
   check("it opens, and says first that it is discontinued, since when and why", await until(`route === ${JSON.stringify(gone)} && /^Discontinued\\. Since \\d+ \\w+ \\d{4}: \\S/.test((document.getElementById("gone-said") || {}).textContent || "")
     && Boolean(shownRoute && shownRoute.detail)`, 20), await text("#panel"));
   check("and is drawn grey and dotted, over the lines it ran", await until(`map.getPaintProperty("route-open", "line-color") === GONE_GREY && Array.isArray(map.getPaintProperty("route-open", "line-dasharray"))
-    && JSON.stringify(map.getFilter("route-open")).includes("gone_ids") && lines.features.some(f => f.properties.gone_ids.includes("|" + over.discontinued[0].id + "|"))`, 10),
+    && JSON.stringify(map.getFilter("route-open")).includes("gone_ids") && shownLines().features.some(f => f.properties.gone_ids.includes("|" + over.discontinued[0].id + "|"))`, 10),
     await js(`JSON.stringify([map.getPaintProperty("route-open", "line-color"), map.getFilter("route-open")])`));
   await js(`seek = ""; visit({ route: null })`);
   check("back in the area, a route in use is drawn whole again", await until(`route === null && !map.getPaintProperty("route-open", "line-dasharray") && Boolean(document.getElementById("gone"))`, 10));

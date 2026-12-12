@@ -190,11 +190,19 @@ def create_app() -> FastAPI:
         return found
 
     @app.get(f"{V1}/tiles/{{layer}}/{{z}}/{{x}}/{{y}}.mvt")
-    def tile(layer: str, z: int, x: int, y: int) -> Response:
-        if layer not in query.TILE_LAYERS:
+    def tile(layer: str, z: int, x: int, y: int, season: Season = seasons.SUMMER,
+             v: Annotated[str | None, Query(max_length=40)] = None) -> Response:
+        """A vector tile of a layer. `owned`: the routes of ours of a season, as the front page draws them; asked for
+        with the mark of `owned/routes.version` (`v`), it is kept by the browser until that changes."""
+        if layer not in query.TILE_LAYERS and layer != "owned":
             raise HTTPException(404, tx("no such layer"))
         if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
             raise HTTPException(404, tx("no such tile"))
+        if layer == "owned":
+            with pool.connection() as conn:
+                body = owned_routes.tile(conn, z, x, y, season=season)
+            return Response(body, media_type="application/vnd.mapbox-vector-tile",
+                            headers={"Cache-Control": "private, max-age=604800, immutable" if v else "no-cache"})
         with pool.connection() as conn:
             body = query.tile(conn, layer, z, x, y)
         return Response(body, media_type="application/vnd.mapbox-vector-tile",

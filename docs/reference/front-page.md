@@ -88,6 +88,23 @@ assistant gets in only with a token made for the person
 (`stiflyt2 access token`); with a reader's token it can look things up, and
 every tool that changes something is refused, so is telling what is missing.
 
+## How the routes come to the map
+
+The front page holds none of the routes' lines. It draws the routes of the
+season from vector tiles (`GET /api/v1/tiles/owned/{z}/{x}/{y}.mvt?season=&v=`,
+layer `routes`): each stretch with the routes in use that run there (`ids`,
+`codes_in_use`), the discontinued ones (`gone_ids`), whether none in use does
+(`unused`), the areas they are of, also as routes added to an area (`areas`),
+and the kind of ground; below zoom 10 the stretches that say the same are one
+line, simplified. The tiles are asked for with the mark of
+`GET /api/v1/owned/routes.version`, which changes with any change to the routes:
+the browser keeps them until it does, and the page asks for the mark once a
+minute, so what others change shows. Where an area's routes or a route are
+(`GET /api/v1/owned/bounds?season=&area=&route=`) is asked of the server when the
+map moves to them. For the whole country a tile of the overview is 20 to 50 kB,
+where the lines read whole were 4.3 MB (2026-12-12). The route editor and the
+field page still read the lines whole (`owned/routes.geojson`).
+
 ## English or Norwegian
 
 The pages are in the browser's language to begin with: Norwegian for a
