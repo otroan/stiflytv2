@@ -328,7 +328,16 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                     JOIN core.route_leg l ON l.edge_id = ad.subject_id
                     JOIN core.route y ON y.id = l.route_id AND y.status = 'active' AND y.season = %(season)s
                     WHERE ad.subject_type = 'edge' AND ad.source_key = 'turrutebasen'
-                      AND ad.ref_type = 'adopted_from' AND ad.external_id = t.id) AS others
+                      AND ad.ref_type = 'adopted_from' AND ad.external_id = t.id) AS others,
+                   -- A route of yours in use with that very number runs here (ble3 over a withdrawn piece of
+                   -- itself, ble3/1): the number is right where it is.
+                   EXISTS (SELECT 1 FROM core.source_reference ad
+                           JOIN core.route_leg l ON l.edge_id = ad.subject_id
+                           JOIN core.route y ON y.id = l.route_id AND y.status = 'active' AND y.season = %(season)s
+                                AND y.discontinued_since IS NULL AND y.unpublished_why IS NULL
+                                AND lower(y.code) = lower(g.code)
+                           WHERE ad.subject_type = 'edge' AND ad.source_key = 'turrutebasen'
+                             AND ad.ref_type = 'adopted_from' AND ad.external_id = t.id) AS its_number_runs_here
             FROM gone g JOIN source_index.{T.route_segment} rs ON rs.route_id = g.id
             JOIN source_index.{T.segment} t ON t.id = rs.segment_id AND g.code = ANY(t.codes),
                  LATERAL (SELECT ST_Transform(ST_LineInterpolatePoint(ST_GeometryN(t.geom, 1), 0.5), 4326) AS p) p
@@ -341,7 +350,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         if not why and covered < COVERED and whole >= STRAY_M:
             continue
         for s in segments:
-            if s["lokalid"] in gone:
+            if s["lokalid"] in gone or s["its_number_runs_here"]:
                 continue
             others = [o for o in (s["others"] or []) if o.lower() != code.lower()]
             runs = (tx(", and {0} runs here", others[0]) if len(others) == 1

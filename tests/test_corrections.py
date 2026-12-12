@@ -166,6 +166,12 @@ def test_a_withdrawn_route_that_others_run_over_has_its_number_taken_off_the_seg
     rows = {r["code"]: r for r in worklist.worklist(conn, "bre")["all"] if r.get("withdrawn")}
     assert "Kartverket is asked to take the number off" in rows["bre62"]["problems"][0]
     assert rows["bre14"]["problems"] == ["You withdrew it: it is left as a candidate"]
+    # Where a route in use has that very number, the number is right where it is: ble3 over ble3/1, a withdrawn
+    # piece of itself. (The register would not give the number; here it is given behind its back.)
+    conn.execute("UPDATE core.route SET code = 'bre62' WHERE id = %s", (kept,))
+    assert about("bre62") == []
+    conn.execute("UPDATE core.route SET code = 'bre21' WHERE id = %s", (kept,))
+    assert len(about("bre62")) == 3
     # Made yours again, it is a route after all.
     routes.make(conn, candidate(conn, "bre62"), AUTHOR)
     assert about("bre62") == []
