@@ -111,3 +111,17 @@ def test_a_withdrawn_piece_of_turrutebasens_does_not_hold_its_number(conn):
     piece = routes.make(conn, candidate(conn, "bre49"), AUTHOR, code=numbers.next_free(conn, "bre"))
     routes.retire(conn, piece, AUTHOR, "a stray bit")
     assert not numbers._turrutebasen(conn, "bre49", made)
+
+
+def test_a_number_held_by_a_piece_that_is_a_route_of_yours_says_so_and_what_to_do(conn):
+    """ble3 in three pieces, made as ble3/1, ble3/2 and ble3/3: ble3/3 could not be given ble3 while the others held
+    it, and the refusal said only that Turrutebasen had ble3 for another line."""
+    piece = routes.make(conn, candidate(conn, "bre62"), AUTHOR)
+    conn.execute("UPDATE core.route SET code = 'bre62/2', code_provisional = true WHERE id = %s", (piece,))
+    other = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    said = numbers.why_taken(conn, "bre62", route_id=other)
+    assert said == ("bre62 is held by bre62/2, a route of yours made from Turrutebasen's bre62: withdraw bre62/2 "
+                    "saying why, or take it into this route as a piece, first")
+    # Withdrawn, the piece holds it no more.
+    routes.retire(conn, piece, AUTHOR, "a stray piece")
+    assert numbers.why_taken(conn, "bre62", route_id=other) is None

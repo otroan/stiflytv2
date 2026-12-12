@@ -83,7 +83,12 @@ def _turrutebasen(conn, code: str, route_id: str | None) -> list[dict]:
     for season in seasons.SEASONS:
         T = seasons.CANDIDATES[season]
         found += _rows(conn, f"""
-            SELECT c.id, c.label, c.maintainers, round(c.length_m)::int AS metres, %(season)s AS season
+            SELECT c.id, c.label, c.maintainers, round(c.length_m)::int AS metres, %(season)s AS season,
+                   -- a route of ours in use made from it: a piece of Turrutebasen's number, made a route of its own
+                   (SELECT y.code FROM core.source_reference sr JOIN core.route y ON y.id = sr.subject_id AND y.status = 'active'
+                    WHERE sr.subject_type = 'route' AND sr.source_key = 'turrutebasen'
+                      AND (sr.detail->>'candidate_id' = c.id OR sr.detail->>'label' = c.label)
+                    ORDER BY y.code LIMIT 1) AS ours
             FROM source_index.{T.route} c
             WHERE lower(c.code) = lower(%(c)s)
               AND NOT EXISTS (SELECT 1 FROM core.source_reference sr JOIN core.route y ON y.id = sr.subject_id
@@ -125,6 +130,11 @@ def why_taken(conn, code: str, *, route_id: str | None = None, made_from: str | 
             return tx("{0} was the number of a route that is withdrawn: a number is not given out again", code)
         return tx("the code {0} is already used by another of your routes", code)
     theirs = _turrutebasen(conn, code, route_id)
+    mine = [t for t in theirs if t["ours"]]
+    if mine:
+        # A piece of the same number that is a route of yours (ble3/2 beside ble3/3): yours to clear away first.
+        return tx("{0} is held by {1}, a route of yours made from Turrutebasen's {2}: withdraw {1} saying why, or take "
+                  "it into this route as a piece, first", code, mine[0]["ours"], mine[0]["label"])
     if theirs:
         who = sorted({m for t in theirs for m in t["maintainers"] or []})
         return tx("Turrutebasen has {0} for another line ({1}, maintained by {2}): a number is given once",

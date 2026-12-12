@@ -410,6 +410,11 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
             if numbers.parse(r["code"]) is None:
                 tell("number", tx("{0} is no route number: an area's three letters and a number, with a letter for a "
                                   "real alternative", r['code']), about, lonlat(*parts[0][0][:2]))
+            elif any(t["ours"] for t in theirs):
+                mine = next(t for t in theirs if t["ours"])
+                tell("number", tx("{0} is held by {1} too, a route of yours made from Turrutebasen's {2}: withdraw {1} "
+                                  "saying why, or take it into {0} as a piece", r['code'], mine["ours"], mine["label"]),
+                     about, lonlat(*parts[0][0][:2]))
             elif theirs:
                 tell("number", tx("Turrutebasen has {0} for another line too ({1}): one of them needs another number",
                                   r['code'], ", ".join(t["label"] for t in theirs)), about, lonlat(*parts[0][0][:2]))
