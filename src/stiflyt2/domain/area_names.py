@@ -32,6 +32,7 @@ NAMES = {
     "syl": "Sylan",
     "tnm": "Trollheimen",
     "tro": "Troms",
+    "ves": "Vestfold, Skrim og Telemark",
     "vsb": "Vossefjellene, Stølsheimen og Bergsdalen",
 }
 
