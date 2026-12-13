@@ -22,6 +22,7 @@ NAMES = {
     "lil": "Lillehammer",
     "nar": "Narvik",
     "nor": "Norefjell",
+    "ntr": "Nord-Trøndelag",
     "osl": "Oslomarka",
     "ost": "Østfold",
     "ron": "Rondane",
