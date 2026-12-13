@@ -3,7 +3,7 @@ import psycopg
 import pytest
 from conftest import role_dsn
 
-from stiflyt2.domain import places, report, routes, whose
+from stiflyt2.domain import area_names, places, report, routes, whose
 
 
 def test_names_are_compared_without_case_or_the_dnt_in_front():
@@ -71,3 +71,31 @@ def test_an_area_is_made_yours_for_one_maintainer_only(conn):
     every = report.areas(conn)["all"]["turrutebasen"]["ground_m"]
     home = report.areas(conn, "DNT | DNT Oslo og omegn")["all"]["turrutebasen"]["ground_m"]
     assert 0 < home <= every and report.areas(conn, "dnt oslo og omegn")["all"]["turrutebasen"]["ground_m"] == home
+
+
+def test_a_route_that_says_only_dnt_in_an_area_that_is_one_associations_is_that_associations(loaded, monkeypatch):
+    """With Breheimen taken to be Luster Turlag's for the test, bre14 saying only "DNT" is Luster Turlag's: in the
+    lists, as a route made from it, and as a route of ours that says only "DNT"."""
+    monkeypatch.setattr(area_names, "ASSOCIATIONS", {"bre": "DNT | Luster Turlag"})
+    with psycopg.connect(role_dsn("stiflyt2_import")) as c:
+        bre14 = c.execute("SELECT id, maintainers FROM source_index.route WHERE label = 'bre14'").fetchone()
+        legs = c.execute("SELECT segment_id, maintainers FROM source_index.route_segment WHERE route_id = %s", (bre14[0],)).fetchall()
+        c.execute("UPDATE source_index.route SET maintainers = '{DNT}' WHERE id = %s", (bre14[0],))
+        c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT}' WHERE route_id = %s", (bre14[0],))
+        c.commit()
+        try:
+            assert bre14[0] in whose.params(c, "Luster  turlag")["home"] and bre14[0] not in whose.params(c, "DNT | Somebody")["home"]
+            with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+                made = routes.make(conn, bre14[0], "Whose Test")
+                assert routes.detail(conn, made)["maintained_by"] == ["DNT | Luster Turlag"]
+                routes.update(conn, made, None, "Whose Test", maintainers=["DNT"], everywhere=True)
+                assert whose.looks_after(conn, [made], "Luster Turlag")[made]["ours"]
+                assert not whose.looks_after(conn, [made], "DNT | Somebody")[made]["ours"]
+                conn.rollback()
+        finally:
+            c.execute("UPDATE source_index.route SET maintainers = %s WHERE id = %s", (bre14[1], bre14[0]))
+            for segment, said in legs:
+                c.execute("UPDATE source_index.route_segment SET maintainers = %s WHERE route_id = %s AND segment_id = %s",
+                          (said, bre14[0], segment))
+            c.commit()
+            whose._kept.clear()

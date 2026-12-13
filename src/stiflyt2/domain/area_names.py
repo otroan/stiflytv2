@@ -38,3 +38,20 @@ NAMES = {
 def name(area: str | None) -> str | None:
     """The area's name, where it is known."""
     return NAMES.get((area or "").strip().lower())
+
+
+# The association an area is, where it is one association's: a route there that says only "DNT" is that association's
+# (2026-12-13: "hvis en rute ligger i en forenings område velg det området om den er merket DNT. F.eks ryf65"). Put
+# here when it is known: ryf as said; nor and ble as their routes have it (every route in nor, ten of thirteen in
+# ble). Not an area several share (har), nor one whose other associations are not in yet. DNT Oslo og omegn's areas
+# are not here: there "DNT" alone is as `whose.home_dnt` has it.
+ASSOCIATIONS = {
+    "ble": "DNT | Kongsberg og Omegns Turistforening",
+    "nor": "DNT | DNT Drammen og Omegn",
+    "ryf": "DNT | Stavanger Turistforening",
+}
+
+
+def association(area: str | None) -> str | None:
+    """The association the area is, where it is one association's."""
+    return ASSOCIATIONS.get((area or "").strip().lower()[:3])

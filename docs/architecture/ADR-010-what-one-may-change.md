@@ -57,9 +57,16 @@ made the first step on 2026-12-12, before the rest of DNT's routes are taken in.
    omegn's; "DNT Oslo og omegn, Nannestad Turlag" is both. One change, taken
    back with one undo. A route made from Turrutebasen afterwards spells each
    association as the routes do (`routes.spelling`), and the corrections for
-   Kartverket compare associations, not spellings. Left as they were: ryf65
-   (Mostøl), in Stavanger Turistforening's area, and the "DNT" stretches of
-   other associations' routes (in ble, har, nor and ryf; 36 routes in all).
+   Kartverket compare associations, not spellings.
+9. **"DNT" alone, in an area that is one association's, is that association**
+   (2026-12-13, at the route responsible's word, ryf65 his example): on a
+   route and on a stretch, in the data, as a route is made from Turrutebasen,
+   and in the lists of an association's routes (`whose.dnt_of`). Which area
+   is whose is kept beside the areas' names (`area_names.ASSOCIATIONS`): ryf
+   Stavanger Turistforening, nor DNT Drammen og Omegn, ble Kongsberg og
+   Omegns Turistforening. Hardangervidda is shared, and its "DNT" stretches
+   (99, on 13 routes of DNT Drammen og Omegn, DNT Telemark and Bergen og
+   Hordaland Turlag) are left as they are.
 
 ## Only the route responsible gives access, for now
 
@@ -85,9 +92,8 @@ administrator; what they do is recorded under their name.
 
 - A page where each association's own administrator lists its people and their
   limits: the command line only, for now (above).
-- Whose ryf65 and the "DNT" stretches of other associations' routes are
-  (point 8): as they are, only one limited to areas alone, or to "DNT", may
-  change them.
+- Whose the "DNT" stretches on Hardangervidda are (point 9): as they are,
+  only one limited to areas alone, or to "DNT", may change them.
 - Whether the pages should hide what one may not change, rather than refuse it.
 - Places that no route reaches (a hut not yet on a route) are anybody's.
 - Sign orders and the hand-over to Kartverket and UT.no per association.

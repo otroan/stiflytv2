@@ -20,7 +20,7 @@ import math
 from psycopg.rows import dict_row
 
 from stiflyt2 import height, seasons
-from stiflyt2.domain import identity, numbers, whose
+from stiflyt2.domain import area_names, identity, numbers, whose
 from stiflyt2.domain.places import (
     AUTOMATIC,
     Conflict,
@@ -395,7 +395,8 @@ def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = F
 
     The route gets what holds for most of its length, if it says nothing yet.
     A leg gets a value of its own only where Turrutebasen says otherwise for it.
-    Each association is spelt as the routes already spell it.
+    Each association is spelt as the routes already spell it; "DNT" alone, in an
+    area that is one association's, is that association.
     """
     candidate = _candidate(conn, candidate_id)
     t = seasons.CANDIDATES[candidate["season"]]
@@ -407,11 +408,11 @@ def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = F
              AND sr.ref_type = 'adopted_from' AND sr.external_id = rs.segment_id AND {_adopted(t.layer)}
         JOIN core.route_leg l ON l.edge_id = sr.subject_id AND l.route_id = %(route)s
         WHERE rs.route_id = %(c)s""", {"route": route_id, "c": candidate_id})
-    spelt = spelling(conn)
-    for leg in legs:
-        leg["maintainers"] = spelt(leg["maintainers"])
-    route = _rows(conn, "SELECT maintainers, grading, special_type FROM core.route WHERE id = %(id)s",
+    route = _rows(conn, "SELECT code, maintainers, grading, special_type FROM core.route WHERE id = %(id)s",
                   {"id": route_id})[0]
+    spelt, its = spelling(conn), area_names.association(route["code"])
+    for leg in legs:
+        leg["maintainers"] = spelt([its if its and whose.norm(m) == whose.BARE else m for m in leg["maintainers"]])
     whole = sorted(route["maintainers"])
     if not whole and legs:
         length: dict[tuple, float] = {}
