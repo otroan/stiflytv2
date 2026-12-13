@@ -26,6 +26,7 @@ from contextvars import ContextVar
 import psycopg
 from psycopg.rows import dict_row
 
+from stiflyt2.domain import whose
 from stiflyt2.say import listed, tx
 
 CURRENT: ContextVar = ContextVar("stiflyt2_person", default=None)        # who the request in hand is for
@@ -122,15 +123,9 @@ def touched(conn) -> tuple[set[str], set[str]]:
 
 
 def association(name: str) -> str:
-    """An association as routes name it, to be compared: without regard to case or spacing, or to "DNT | " before
-    it. The routes spell one association several ways ("DNT | DNT Oslo og omegn", "DNT | DNT Oslo og Omegn",
-    "DNT Oslo og Omegn"), and every spelling is it."""
-    return " ".join((name or "").split()).lower().removeprefix("dnt | ")
-
-
-def association_sql(expr: str) -> str:
-    """`association` in SQL, of the text `expr`."""
-    return f"regexp_replace(lower(regexp_replace(btrim({expr}), '\\s+', ' ', 'g')), '^dnt \\| ', '')"
+    """An association as routes name it, to be compared (`whose.norm`): without regard to case or spacing, or to
+    "DNT | " before it. The routes spell one association several ways, and every spelling is it."""
+    return whose.norm(name)
 
 
 def _route_may(person, code: str, maintainers: set[str], added: set[str]) -> bool:

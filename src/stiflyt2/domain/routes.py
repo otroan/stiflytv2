@@ -19,8 +19,8 @@ import math
 
 from psycopg.rows import dict_row
 
-from stiflyt2 import height, scope, seasons
-from stiflyt2.domain import identity, numbers
+from stiflyt2 import height, seasons
+from stiflyt2.domain import identity, numbers, whose
 from stiflyt2.domain.places import (
     AUTOMATIC,
     Conflict,
@@ -384,10 +384,10 @@ def spelling(conn):
     most: dict[str, tuple[int, str]] = {}
     for name, n in conn.execute("""SELECT m, count(*) FROM core.route r, unnest(r.maintainers) m
                                    WHERE r.status = 'active' GROUP BY m"""):
-        key = scope.association(name)
+        key = whose.norm(name)
         if (n, name) > most.get(key, (0, "")):
             most[key] = (n, name)
-    return lambda names: sorted({most.get(scope.association(m), (0, m))[1] for m in names or []})
+    return lambda names: sorted({most.get(whose.norm(m), (0, m))[1] for m in names or []})
 
 
 def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = False) -> None:
@@ -641,8 +641,6 @@ def make_default(conn, area: str, maintainer: str | None = None) -> dict:
     route that was made from them. Given a maintainer, only the candidates
     Turrutebasen says that maintainer looks after, as `whose` compares names.
     """
-    from stiflyt2.domain import whose
-
     candidates = _rows(conn, f"""
         SELECT r.id, r.label FROM source_index.route r
         JOIN source_index.route_shape s ON s.route_id = r.id

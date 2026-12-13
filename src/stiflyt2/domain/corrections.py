@@ -12,8 +12,8 @@ import re
 
 from psycopg.rows import dict_row
 
-from stiflyt2 import height, scope, seasons
-from stiflyt2.domain import routes
+from stiflyt2 import height, seasons
+from stiflyt2.domain import routes, whose
 from stiflyt2.say import later, listed, tx
 
 OFFSET_M = 1.0    # a line that has moved less than this is not reported
@@ -42,7 +42,7 @@ def _loop(metres, place) -> str:
                metres, place) if place else
             tx("Remove the segment: it is {0} m long and it begins and ends at the same junction", metres))
 _YES = {True: "JA", False: "NEI"}
-_ASSOCIATION = scope.association_sql("x")       # an association, however it is spelt
+_ASSOCIATION = whose.NORM_SQL.format(m="x")    # an association, however it is spelt
 
 
 def _merking(marked: bool, marks: tuple[str, ...]) -> str:

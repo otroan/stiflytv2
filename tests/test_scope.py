@@ -177,11 +177,3 @@ def test_a_route_taken_from_turrutebasen_spells_each_association_as_the_routes_d
         assert spelt(["LUSTER TURLAG", "DNT", "DNT | Somebody New"]) == ["DNT", "DNT | Luster Turlag", "DNT | Somebody New"]
         conn.rollback()
 
-
-def test_an_association_is_the_same_in_sql_as_in_python(loaded):
-    names = ["DNT | DNT Oslo og Omegn", " DNT Oslo  og omegn ", "DNT", "dnt | Luster Turlag", "Trolltunga as"]
-    with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
-        said = conn.execute(f"SELECT {scope.association_sql('x')} FROM unnest(%s::text[]) WITH ORDINALITY u(x, n) ORDER BY n",
-                            (names,)).fetchall()
-    assert [s for (s,) in said] == [scope.association(n) for n in names] == [
-        "dnt oslo og omegn", "dnt oslo og omegn", "dnt", "luster turlag", "trolltunga as"]

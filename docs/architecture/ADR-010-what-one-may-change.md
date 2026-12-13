@@ -43,7 +43,8 @@ made the first step on 2026-12-12, before the rest of DNT's routes are taken in.
    says what one may change (`may_change` in `/api/v1/auth/me` and
    `/api/v1/editing`).
 7. **An association is one however the routes spell it** (added 2026-12-12):
-   compared without regard to case, spacing or "DNT | " before it. The routes
+   compared without regard to case, spacing or "DNT | " before it, as the
+   lists of who maintains have compared them since 2026-11-20 (`whose.norm`). The routes
    spell DNT Oslo og omegn three ways (335, 50 and 5 routes), Stavanger
    Turistforening and DNT Drammen og Omegn two. `stiflyt2 access associations`
    lists them, with their spellings, their routes by area and who is limited to
