@@ -421,6 +421,8 @@ def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = F
             key = tuple(sorted(leg["maintainers"]))
             length[key] = length.get(key, 0) + leg["length_m"]
         whole = list(max(length, key=lambda k: (length[k], k)))
+        named = [m for m in whole if whose.norm(m) != whose.BARE]
+        whole = named if len(named) == 1 else whole         # "DNT" beside one association is that association
         conn.execute("UPDATE core.route SET maintainers = %s WHERE id = %s", (whole, route_id))
         if whole and tell:
             _event(conn, author, "route.maintainers_changed", route_id,

@@ -103,7 +103,8 @@ def test_a_route_that_says_only_dnt_in_an_area_that_is_one_associations_is_that_
 
 def test_a_stretch_that_says_only_dnt_on_a_route_of_one_association_is_that_associations(loaded, monkeypatch):
     """Where the area is nobody's in particular, bre18 maintained by Luster Turlag but for one segment that says only
-    "DNT": made, the route is Luster Turlag's, the stretch too, and no stretch says otherwise."""
+    "DNT": made, the route is Luster Turlag's, the stretch too, and no stretch says otherwise. So too where every
+    segment says "DNT" beside Luster Turlag."""
     monkeypatch.setattr(area_names, "ASSOCIATIONS", {})
     with psycopg.connect(role_dsn("stiflyt2_import")) as c:
         bre18 = c.execute("SELECT id FROM source_index.route WHERE label = 'bre18'").fetchone()[0]
@@ -116,6 +117,16 @@ def test_a_stretch_that_says_only_dnt_on_a_route_of_one_association_is_that_asso
                   (bre18, legs[0][0]))
         c.commit()
         try:
+            with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+                made = routes.make(conn, bre18, "Whose Test")
+                assert routes.detail(conn, made)["maintained_by"] == ["DNT | Luster Turlag"]
+                assert conn.execute("SELECT count(*) FROM core.route_leg WHERE route_id = %s AND maintainers IS NOT NULL",
+                                    (made,)).fetchone()[0] == 0
+                conn.rollback()
+            # Said "DNT" beside Luster Turlag all along, the route is Luster Turlag's.
+            c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT,DNT | Luster Turlag}' WHERE route_id = %s",
+                      (bre18,))
+            c.commit()
             with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
                 made = routes.make(conn, bre18, "Whose Test")
                 assert routes.detail(conn, made)["maintained_by"] == ["DNT | Luster Turlag"]
