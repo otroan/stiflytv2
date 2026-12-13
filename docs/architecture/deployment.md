@@ -30,7 +30,9 @@ makes the Turrutebasen file between 04:40 and 06:25 UTC, so the earlier run
 always fetched the file of the day before). It checks every loaded source and
 imports what changed, logging to `var/log/refresh.log` and to
 `import_control.check_log`. Original delivery files are kept for the newest
-14 snapshots per source and scope; the database keeps every version. Nothing
+3 snapshots per source and scope on the server (`STIFLYT2_KEEP_ARTIFACTS=3`
+since 2026-12-13, to make room for the rest of DNT's areas; 14 before, and
+the default); the database keeps every version. Nothing
 alerts on a failed night yet: `stiflyt2 sources list` shows the latest check.
 
 ## Opening it under its own name, with sign-in (2026-11-16)

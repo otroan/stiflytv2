@@ -138,7 +138,7 @@ build --force` rebuilds all of it from the stored snapshots.
 On the server `deploy/refresh-nightly.sh` runs `refresh` from cron at 07:00
 UTC, after Kartverket has made the day's Turrutebasen file. An OpenStreetMap box checked within the last seven days is left alone
 unless `refresh osm` asks for it by name. `refresh` also removes the original files of all but the newest 14
-snapshots per source and scope (`STIFLYT2_KEEP_ARTIFACTS`; 0 keeps all). The
+snapshots per source and scope (`STIFLYT2_KEEP_ARTIFACTS`; 0 keeps all; 3 on the server). The
 database keeps every snapshot in full.
 
 ## Starting over
