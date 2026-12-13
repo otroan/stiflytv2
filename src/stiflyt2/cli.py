@@ -144,7 +144,8 @@ def area(
     """The map data an area needs: mapped paths, roads and properties for its municipalities, and OpenStreetMap.
 
     The area is where Turrutebasen's routes with that prefix lie, with 2 km to
-    spare. What is already fetched for it is left alone unless --all is given.
+    spare: one box, or several (area-1, area-2, ...) where its routes lie apart.
+    What is already fetched for it is left alone unless --all is given.
     """
     from stiflyt2.domain import mapdata
     from stiflyt2.importer.adapters import fkb_wfs, teig, vegnett
@@ -152,10 +153,16 @@ def area(
     from stiflyt2.index import build as index
 
     with psycopg.connect(settings.import_dsn) as conn:
-        bbox, have = mapdata.box(conn, prefix), mapdata.status(conn, prefix)
-    if bbox is None:
+        parts, have = mapdata.boxes(conn, prefix), mapdata.status(conn, prefix)
+        named = [(prefix.lower(), parts[0])] if len(parts) == 1 else [
+            (f"{prefix.lower()}-{n}", b) for n, b in enumerate(parts, 1)]
+        need = {kind: [(name, b) for name, b in named
+                       if everything or mapdata.covered(conn, prefix, b, table) < 0.999]
+                for kind, table in (("paths", "path_box"), ("osm", "osm_box"))}
+    if not parts:
         raise typer.BadParameter(f"Turrutebasen has no routes with the prefix {prefix}")
-    typer.echo(f"{prefix}: box {','.join(map(str, bbox))}, "
+    typer.echo(f"{prefix}: {len(parts)} {'box' if len(parts) == 1 else 'boxes'} "
+               f"({sum((b[2] - b[0]) * (b[3] - b[1]) for b in parts) / 1e6:.0f} km²), "
                f"{len(have['roads']['municipalities'])} municipalities")
     refused = 0
 
@@ -167,16 +174,16 @@ def area(
         except typer.Exit:      # one source refused is no reason to leave the others unfetched
             refused += 1
 
-    if everything or have["paths"]["share"] < 0.999:
-        fetch("mapped paths:", fkb_wfs.run, prefix.lower(), bbox)
+    for name, b in need["paths"]:
+        fetch(f"mapped paths ({name}):", fkb_wfs.run, name, b)
     for m in have["roads"]["municipalities"]:
         if everything or not m["loaded"]:
             fetch(f"roads for {m['name']} ({m['no']}):", vegnett.run, m["no"])
     for m in have["properties"]["municipalities"]:
         if everything or not m["loaded"]:
             fetch(f"property map for {m['name']} ({m['no']}):", teig.run, m["no"])
-    if everything or have["osm"]["share"] < 0.999:
-        fetch("OpenStreetMap:", osm_adapter.run, prefix.lower(), bbox)
+    for name, b in need["osm"]:
+        fetch(f"OpenStreetMap ({name}):", osm_adapter.run, name, b)
     for b in index.build():
         typer.echo(f"index: rebuilt {b.source} in {b.seconds:.0f} s")
     if refused:

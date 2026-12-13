@@ -10,6 +10,7 @@ from __future__ import annotations
 from psycopg.rows import dict_row
 
 MARGIN_M = 2000       # map data is fetched this far beyond the area's routes
+APART_M = 5000        # routes whose boxes lie further apart than this are fetched in boxes of their own
 NEAR_M = 1000         # a municipality counts for an area when one of its place names lies this near a route
 
 
@@ -39,6 +40,43 @@ def box(conn, area: str) -> tuple[int, int, int, int] | None:
         FROM (SELECT ST_Extent(geom) AS e FROM source_index.route WHERE area_prefix = %(a)s) x
         WHERE e IS NOT NULL""", {"a": area.lower(), "m": MARGIN_M}).fetchone()
     return tuple(int(v) for v in found) if found else None
+
+
+def boxes(conn, area: str) -> list[tuple[int, int, int, int]]:
+    """The boxes to fetch for the area, in EPSG:25833, on whole kilometres: a box around each route, joined where
+    they lie within APART_M of each other. One box where the routes lie together; several where they lie apart
+    (Troms, Finnmark, a route whose code is another area's), so that the land between is not fetched."""
+    parts = [[x0 - MARGIN_M, y0 - MARGIN_M, x1 + MARGIN_M, y1 + MARGIN_M] for x0, y0, x1, y1 in conn.execute(
+        """SELECT ST_XMin(geom), ST_YMin(geom), ST_XMax(geom), ST_YMax(geom) FROM source_index.route
+           WHERE area_prefix = %s AND geom IS NOT NULL""", (area.lower(),))]
+    joined = True
+    while joined:
+        joined = False
+        for i in range(len(parts)):
+            for j in range(i + 1, len(parts)):
+                a, b = parts[i], parts[j]
+                if (a[0] - APART_M <= b[2] and b[0] - APART_M <= a[2]
+                        and a[1] - APART_M <= b[3] and b[1] - APART_M <= a[3]):
+                    parts[i] = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+                    del parts[j]
+                    joined = True
+                    break
+            if joined:
+                break
+    return sorted((int(x0 // 1000 * 1000), int(y0 // 1000 * 1000), int(-(-x1 // 1000) * 1000), int(-(-y1 // 1000) * 1000))
+                  for x0, y0, x1, y1 in parts)
+
+
+def covered(conn, area: str, bbox: tuple[int, int, int, int], table: str) -> float:
+    """How much of the area's routes within a box the boxes fetched already cover (`path_box`, `osm_box`)."""
+    if not _has(conn, table):
+        return 0.0
+    share = conn.execute(f"""
+        SELECT coalesce(sum(ST_Length(ST_Intersection(r.geom, b.geom))) / nullif(sum(ST_Length(r.geom)), 0), 0)
+        FROM source_index.route r, (SELECT ST_Union(geom) AS geom FROM source_index.{table}) b
+        WHERE r.area_prefix = %(a)s AND r.geom && ST_MakeEnvelope(%(x0)s, %(y0)s, %(x1)s, %(y1)s, 25833)""",
+        {"a": area.lower(), "x0": bbox[0], "y0": bbox[1], "x1": bbox[2], "y1": bbox[3]}).fetchone()[0]
+    return round(float(share or 0), 3)
 
 
 def _checked(conn, source: str, scopes: list[str]) -> object:

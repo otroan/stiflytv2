@@ -221,6 +221,11 @@ def test_an_area_says_what_map_data_it_rests_on(loaded):
         x0, y0, x1, y1 = mapdata.box(conn, "bre")
         assert x0 % 1000 == y0 % 1000 == 0 and x1 - x0 > 4000 and y1 - y0 > 4000
         assert mapdata.box(conn, "xyz") is None
+        # Fetched in boxes round groups of routes: here they lie together, one box within the area's; none for none.
+        parts = mapdata.boxes(conn, "bre")
+        assert parts and all(x0 <= b[0] and y0 <= b[1] and b[2] <= x1 and b[3] <= y1 for b in parts)
+        assert all(b[0] % 1000 == b[3] % 1000 == 0 for b in parts) and mapdata.boxes(conn, "xyz") == []
+        assert mapdata.covered(conn, "bre", parts[0], "path_box") > 0
         # An area nothing has been fetched for says so.
         nothing = {"share": 0.0, "fetched": None, "checked": None}
         assert mapdata.status(conn, "xyz") == {"paths": nothing, "osm": nothing, "roads": {
