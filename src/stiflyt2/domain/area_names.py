@@ -11,6 +11,7 @@ NAMES = {
     "ble": "Blefjell",
     "bre": "Breheimen",
     "dov": "Dovrefjell",
+    "etn": "Etne-, Saudafjellene og Folgefonna",
     "fem": "Femundsmarka",
     "fin": "Finnmark",
     "fsk": "Finnskogen",
