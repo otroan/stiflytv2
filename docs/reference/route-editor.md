@@ -230,9 +230,12 @@ that say nothing what Turrutebasen has for them.
 An area rests on mapped paths and roads to lay routes on, and OpenStreetMap
 to compare with. Paths and OpenStreetMap are fetched per bounding box, roads
 per municipality. The area section says how much of the area each covers.
-`stiflyt2 import area ron` fetches what an area lacks: it works out the box
-from where Turrutebasen's routes with that prefix lie (2 km to spare) and the
-municipalities from the place names along them. What is fetched once is
+`stiflyt2 import area ron` fetches what an area lacks: it works out the boxes
+from where Turrutebasen's routes with that prefix lie (2 km to spare round each
+route, joined where they lie within 5 km of each other: one box where the
+routes lie together, `tro-1`, `tro-2`, ... where they lie apart, so that the
+land between is not fetched) and the municipalities from the place names along
+them. A box the boxes fetched already cover is left alone. What is fetched once is
 checked again every night; OpenStreetMap once a week, every box together: it
 is cut from Geofabrik's extract of Norway (1.4 GB, made every night), which is
 fetched when its checksum says it is new. A service that does not answer is
