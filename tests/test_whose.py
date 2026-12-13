@@ -123,6 +123,15 @@ def test_a_stretch_that_says_only_dnt_on_a_route_of_one_association_is_that_asso
                 assert conn.execute("SELECT count(*) FROM core.route_leg WHERE route_id = %s AND maintainers IS NOT NULL",
                                     (made,)).fetchone()[0] == 0
                 conn.rollback()
+            # Said "DNT" for most of its length and Luster Turlag only for the shortest bit, it is Luster Turlag's.
+            c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT}' WHERE route_id = %s", (bre18,))
+            c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT | Luster Turlag}' WHERE route_id = %s "
+                      "AND segment_id = %s", (bre18, legs[0][0]))
+            c.commit()
+            with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+                made = routes.make(conn, bre18, "Whose Test")
+                assert routes.detail(conn, made)["maintained_by"] == ["DNT | Luster Turlag"]
+                conn.rollback()
             # Said "DNT" beside Luster Turlag all along, the route is Luster Turlag's.
             c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT,DNT | Luster Turlag}' WHERE route_id = %s",
                       (bre18,))
