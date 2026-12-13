@@ -25,6 +25,7 @@ NAMES = {
     "ost": "Østfold",
     "ron": "Rondane",
     "ryf": "Ryfylkeheiane",
+    "sal": "Saltfjellet – Svartisen",
     "set": "Setesdalsheiane",
     "ska": "Skarvheimen",
     "sul": "Sulitjelma",
