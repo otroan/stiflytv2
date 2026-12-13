@@ -49,6 +49,16 @@ made the first step on 2026-12-12, before the rest of DNT's routes are taken in.
    lists them, with their spellings, their routes by area and who is limited to
    them; `access limit` says which association it is given that no route names
    yet (one whose routes are not in yet, or a slip of the pen), and keeps it.
+8. **The routes spell each association one way** (2026-12-13, at the route
+   responsible's word): DNT Oslo og omegn as "DNT | DNT Oslo og omegn",
+   the others with "DNT | " before them; the routes that named only "DNT", and
+   "DNT" stretches of DNT Oslo og omegn's routes, are taken to be DNT Oslo og
+   omegn's; "DNT Oslo og omegn, Nannestad Turlag" is both. One change, taken
+   back with one undo. A route made from Turrutebasen afterwards spells each
+   association as the routes do (`routes.spelling`), and the corrections for
+   Kartverket compare associations, not spellings. Left as they were: ryf65
+   (Mostøl), in Stavanger Turistforening's area, and the "DNT" stretches of
+   other associations' routes (in ble, har, nor and ryf; 36 routes in all).
 
 ## Only the route responsible gives access, for now
 
@@ -74,10 +84,9 @@ administrator; what they do is recorded under their name.
 
 - A page where each association's own administrator lists its people and their
   limits: the command line only, for now (above).
-- What the routes that name only "DNT" (186 on 2026-12-12) belong to, and the
-  route that names "DNT Oslo og omegn, Nannestad Turlag": as they are, only one
-  limited to areas alone, or to "DNT", may change them. Whether the spellings
-  are to be made one in the routes is the route responsible's to say.
+- Whose ryf65 and the "DNT" stretches of other associations' routes are
+  (point 8): as they are, only one limited to areas alone, or to "DNT", may
+  change them.
 - Whether the pages should hide what one may not change, rather than refuse it.
 - Places that no route reaches (a hut not yet on a route) are anybody's.
 - Sign orders and the hand-over to Kartverket and UT.no per association.

@@ -26,7 +26,9 @@ staked, and the ski trails keep no `gradering`:
   Where you say that nobody maintains a route or a stretch of it and
   Turrutebasen names somebody, Kartverket is asked to take them off: a
   route made from Turrutebasen starts with who Turrutebasen has, so nobody
-  is something a person has said;
+  is something a person has said. An association spelt otherwise
+  ("DNT | DNT Oslo og Omegn" for "DNT | DNT Oslo og omegn") is the same
+  association, and is not told;
 - a segment that is no stretch at all: a few metres that begin and end at
   the same junction;
 - a `rutenummer` to take off a segment the route no longer uses, or to add

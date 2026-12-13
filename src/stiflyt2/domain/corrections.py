@@ -12,7 +12,7 @@ import re
 
 from psycopg.rows import dict_row
 
-from stiflyt2 import height, seasons
+from stiflyt2 import height, scope, seasons
 from stiflyt2.domain import routes
 from stiflyt2.say import later, listed, tx
 
@@ -42,6 +42,7 @@ def _loop(metres, place) -> str:
                metres, place) if place else
             tx("Remove the segment: it is {0} m long and it begins and ends at the same junction", metres))
 _YES = {True: "JA", False: "NEI"}
+_ASSOCIATION = scope.association_sql("x")       # an association, however it is spelt
 
 
 def _merking(marked: bool, marks: tuple[str, ...]) -> str:
@@ -366,7 +367,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     # Who maintains: Turrutebasen keeps it per route on each segment. A change is told once for
     # all the segments of a route it holds for. Where you say nobody and Turrutebasen names somebody,
     # that is a change too: a route made from Turrutebasen starts with who Turrutebasen has, so nobody
-    # is what a person has said.
+    # is what a person has said. An association spelt otherwise is the same association: not told.
     for change in _rows(conn, f"""
             SELECT sr.external_id AS rutenummer, rs.maintainers AS was,
                    coalesce(l.maintainers, r.maintainers) AS now,
@@ -384,8 +385,8 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             JOIN source_index.{T.route_segment} rs ON rs.route_id = c.id AND rs.segment_id = ad.external_id
             JOIN source_index.{T.segment} t ON t.id = rs.segment_id
             WHERE r.id = ANY(%(ids)s::uuid[])
-              AND (SELECT array_agg(x ORDER BY x) FROM unnest(rs.maintainers) x)
-                  IS DISTINCT FROM (SELECT array_agg(x ORDER BY x)
+              AND (SELECT array_agg(DISTINCT {_ASSOCIATION} ORDER BY {_ASSOCIATION}) FROM unnest(rs.maintainers) x)
+                  IS DISTINCT FROM (SELECT array_agg(DISTINCT {_ASSOCIATION} ORDER BY {_ASSOCIATION})
                                     FROM unnest(coalesce(l.maintainers, r.maintainers)) x)
             GROUP BY sr.external_id, rs.maintainers, coalesce(l.maintainers, r.maintainers), r.id
             ORDER BY 1""", {**params, "ids": ids}):

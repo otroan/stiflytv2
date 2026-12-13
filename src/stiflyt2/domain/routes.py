@@ -19,7 +19,7 @@ import math
 
 from psycopg.rows import dict_row
 
-from stiflyt2 import height, seasons
+from stiflyt2 import height, scope, seasons
 from stiflyt2.domain import identity, numbers
 from stiflyt2.domain.places import (
     AUTOMATIC,
@@ -377,11 +377,25 @@ def _refer(conn, route_id: str, candidate: dict) -> None:
             "name": candidate["name"], "maintainer": candidate["maintainer"], "season": candidate["season"]})))
 
 
+def spelling(conn):
+    """Who maintains, each association spelt as the routes in use spell it most: Turrutebasen spells one association
+    several ways ("DNT | DNT Oslo og Omegn", "DNT Oslo og omegn"), and the routes say it one way. Returns what spells
+    a list of names so."""
+    most: dict[str, tuple[int, str]] = {}
+    for name, n in conn.execute("""SELECT m, count(*) FROM core.route r, unnest(r.maintainers) m
+                                   WHERE r.status = 'active' GROUP BY m"""):
+        key = scope.association(name)
+        if (n, name) > most.get(key, (0, "")):
+            most[key] = (n, name)
+    return lambda names: sorted({most.get(scope.association(m), (0, m))[1] for m in names or []})
+
+
 def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = False) -> None:
     """Take over who maintains the route from Turrutebasen, for the legs that came from a candidate.
 
     The route gets what holds for most of its length, if it says nothing yet.
     A leg gets a value of its own only where Turrutebasen says otherwise for it.
+    Each association is spelt as the routes already spell it.
     """
     candidate = _candidate(conn, candidate_id)
     t = seasons.CANDIDATES[candidate["season"]]
@@ -393,6 +407,9 @@ def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = F
              AND sr.ref_type = 'adopted_from' AND sr.external_id = rs.segment_id AND {_adopted(t.layer)}
         JOIN core.route_leg l ON l.edge_id = sr.subject_id AND l.route_id = %(route)s
         WHERE rs.route_id = %(c)s""", {"route": route_id, "c": candidate_id})
+    spelt = spelling(conn)
+    for leg in legs:
+        leg["maintainers"] = spelt(leg["maintainers"])
     route = _rows(conn, "SELECT maintainers, grading, special_type FROM core.route WHERE id = %(id)s",
                   {"id": route_id})[0]
     whole = sorted(route["maintainers"])

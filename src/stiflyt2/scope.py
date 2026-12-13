@@ -128,6 +128,11 @@ def association(name: str) -> str:
     return " ".join((name or "").split()).lower().removeprefix("dnt | ")
 
 
+def association_sql(expr: str) -> str:
+    """`association` in SQL, of the text `expr`."""
+    return f"regexp_replace(lower(regexp_replace(btrim({expr}), '\\s+', ' ', 'g')), '^dnt \\| ', '')"
+
+
 def _route_may(person, code: str, maintainers: set[str], added: set[str]) -> bool:
     mine = {(code or "")[:3].lower()} | added
     if person.may_areas is not None and not mine & person.may_areas:

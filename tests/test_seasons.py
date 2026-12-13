@@ -47,7 +47,8 @@ def test_a_winter_route_is_made_from_the_winter_candidate_of_stretches_of_its_ow
     made = routes.detail(conn, winter)
     assert (made["code"], made["season"], routes.detail(conn, summer)["season"]) == ("bre8v", "winter", "summer")
     assert season_of_edges(conn, winter) == {"winter"} and season_of_edges(conn, summer) == {"summer"}
-    assert made["length"]["legs"] >= 1 and made["maintained_by"] == ["DNT | DNT Oslo og Omegn"]
+    # Turrutebasen spells it "DNT | DNT Oslo og Omegn" here; the routes (bre18) spell it "omegn", and so does it.
+    assert made["length"]["legs"] >= 1 and made["maintained_by"] == ["DNT | DNT Oslo og omegn"]
     # What it was made of is said, with the layer of Turrutebasen it came from.
     assert {r for (r,) in conn.execute("""
         SELECT DISTINCT sr.detail->>'layer' FROM core.route_leg l JOIN core.source_reference sr

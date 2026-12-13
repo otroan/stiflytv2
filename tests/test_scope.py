@@ -166,3 +166,22 @@ def test_the_associations_are_listed_however_the_routes_spell_them_and_a_name_no
             while undo.last(setup, undo.whose(SETUP)):
                 undo.undo(setup, SETUP)
                 setup.commit()
+
+
+def test_a_route_taken_from_turrutebasen_spells_each_association_as_the_routes_do(loaded):
+    with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+        for label, said in (("bre21", "DNT | Luster Turlag"), ("bre62", "DNT | Luster Turlag"), ("bre18", "Luster  turlag")):
+            made = routes.make(conn, candidate(conn, label), SETUP)
+            routes.update(conn, made, None, SETUP, maintainers=[said], everywhere=True)
+        spelt = routes.spelling(conn)
+        assert spelt(["LUSTER TURLAG", "DNT", "DNT | Somebody New"]) == ["DNT", "DNT | Luster Turlag", "DNT | Somebody New"]
+        conn.rollback()
+
+
+def test_an_association_is_the_same_in_sql_as_in_python(loaded):
+    names = ["DNT | DNT Oslo og Omegn", " DNT Oslo  og omegn ", "DNT", "dnt | Luster Turlag", "Trolltunga as"]
+    with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+        said = conn.execute(f"SELECT {scope.association_sql('x')} FROM unnest(%s::text[]) WITH ORDINALITY u(x, n) ORDER BY n",
+                            (names,)).fetchall()
+    assert [s for (s,) in said] == [scope.association(n) for n in names] == [
+        "dnt oslo og omegn", "dnt oslo og omegn", "dnt", "luster turlag", "trolltunga as"]
