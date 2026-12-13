@@ -401,9 +401,13 @@ def test_kartverket_is_asked_to_take_a_maintainer_off_where_a_person_says_nobody
 def test_the_winters_routes_are_told_against_turrutebasens_ski_trails(conn):
     summer = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     winter = routes.make(conn, conn.execute("SELECT id FROM source_index.winter_route WHERE label = 'bre8v'").fetchone()[0], AUTHOR)
-    # Made ours and left alone, a winter route asks for nothing: staked for the season (SM) is marked.
+    # Made ours and left alone, a winter route asks for nothing: staked for the season (SM) is marked. Only where
+    # Turrutebasen says "DNT" beside the route's association is "DNT" asked off: on a stretch of a route of one
+    # association it is that association (2026-12-13).
     told = corrections.corrections(conn, "bre", season="winter")
-    assert [c for c in told if c["change"] not in ("route name",)] == []
+    asked_of = [c for c in told if c["change"] not in ("route name",)]
+    assert all(c["change"] == "route attribute" and "DNT" in c["was"]["vedlikeholdsansvarlig"]
+               and c["now"]["vedlikeholdsansvarlig"] == ["DNT | DNT Oslo og omegn"] for c in asked_of)
     assert not [c for c in corrections.corrections(conn, "bre") if "bre8v" in c["rutenummer"]]
 
     legs = conn.execute("""

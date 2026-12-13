@@ -99,3 +99,32 @@ def test_a_route_that_says_only_dnt_in_an_area_that_is_one_associations_is_that_
                           (said, bre14[0], segment))
             c.commit()
             whose._kept.clear()
+
+
+def test_a_stretch_that_says_only_dnt_on_a_route_of_one_association_is_that_associations(loaded, monkeypatch):
+    """Where the area is nobody's in particular, bre18 maintained by Luster Turlag but for one segment that says only
+    "DNT": made, the route is Luster Turlag's, the stretch too, and no stretch says otherwise."""
+    monkeypatch.setattr(area_names, "ASSOCIATIONS", {})
+    with psycopg.connect(role_dsn("stiflyt2_import")) as c:
+        bre18 = c.execute("SELECT id FROM source_index.route WHERE label = 'bre18'").fetchone()[0]
+        legs = c.execute("""SELECT rs.segment_id, rs.maintainers FROM source_index.route_segment rs
+                            JOIN source_index.trail_segment t ON t.id = rs.segment_id
+                            WHERE rs.route_id = %s ORDER BY t.length_m""", (bre18,)).fetchall()      # the shortest first
+        assert len(legs) >= 2
+        c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT | Luster Turlag}' WHERE route_id = %s", (bre18,))
+        c.execute("UPDATE source_index.route_segment SET maintainers = '{DNT}' WHERE route_id = %s AND segment_id = %s",
+                  (bre18, legs[0][0]))
+        c.commit()
+        try:
+            with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+                made = routes.make(conn, bre18, "Whose Test")
+                assert routes.detail(conn, made)["maintained_by"] == ["DNT | Luster Turlag"]
+                assert conn.execute("SELECT count(*) FROM core.route_leg WHERE route_id = %s AND maintainers IS NOT NULL",
+                                    (made,)).fetchone()[0] == 0
+                conn.rollback()
+        finally:
+            for segment, said in legs:
+                c.execute("UPDATE source_index.route_segment SET maintainers = %s WHERE route_id = %s AND segment_id = %s",
+                          (said, bre18, segment))
+            c.commit()
+            whose._kept.clear()

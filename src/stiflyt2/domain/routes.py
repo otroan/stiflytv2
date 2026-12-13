@@ -396,7 +396,8 @@ def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = F
     The route gets what holds for most of its length, if it says nothing yet.
     A leg gets a value of its own only where Turrutebasen says otherwise for it.
     Each association is spelt as the routes already spell it; "DNT" alone, in an
-    area that is one association's, is that association.
+    area that is one association's, is that association, and elsewhere, on a
+    stretch of a route of one association, that association.
     """
     candidate = _candidate(conn, candidate_id)
     t = seasons.CANDIDATES[candidate["season"]]
@@ -424,10 +425,12 @@ def _inherit(conn, route_id: str, candidate_id: str, author: str, tell: bool = F
         if whole and tell:
             _event(conn, author, "route.maintainers_changed", route_id,
                    {"from": [], "to": whole, "as": "Turrutebasen has it"})
+    one = whole[0] if len(whole) == 1 and whose.norm(whole[0]) != whose.BARE else None
     for leg in legs:
-        if sorted(leg["maintainers"]) != whole:
+        said = sorted({one if one and whose.norm(m) == whose.BARE else m for m in leg["maintainers"]})
+        if said != whole:
             conn.execute("UPDATE core.route_leg SET maintainers = %s WHERE route_id = %s AND edge_id = %s",
-                         (sorted(leg["maintainers"]), route_id, leg["edge"]))
+                         (said, route_id, leg["edge"]))
     conn.execute("""UPDATE core.route SET grading = coalesce(grading, %s),
                            special_type = coalesce(special_type, %s) WHERE id = %s""",
                  (candidate["grading"], candidate["special_type"], route_id))

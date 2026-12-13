@@ -64,9 +64,11 @@ made the first step on 2026-12-12, before the rest of DNT's routes are taken in.
    and in the lists of an association's routes (`whose.dnt_of`). Which area
    is whose is kept beside the areas' names (`area_names.ASSOCIATIONS`): ryf
    Stavanger Turistforening, nor DNT Drammen og Omegn, ble Kongsberg og
-   Omegns Turistforening. Hardangervidda is shared, and its "DNT" stretches
-   (99, on 13 routes of DNT Drammen og Omegn, DNT Telemark and Bergen og
-   Hordaland Turlag) are left as they are.
+   Omegns Turistforening. Elsewhere (Hardangervidda is shared) "DNT" alone
+   on a stretch of a route of one association is that association: 99
+   stretches of DNT Drammen og Omegn's, DNT Telemark's and Bergen og
+   Hordaland Turlag's routes were changed so, and a route made from
+   Turrutebasen takes it so. No route or stretch of ours says only "DNT" now.
 
 ## Only the route responsible gives access, for now
 
@@ -92,8 +94,6 @@ administrator; what they do is recorded under their name.
 
 - A page where each association's own administrator lists its people and their
   limits: the command line only, for now (above).
-- Whose the "DNT" stretches on Hardangervidda are (point 9): as they are,
-  only one limited to areas alone, or to "DNT", may change them.
 - Whether the pages should hide what one may not change, rather than refuse it.
 - Places that no route reaches (a hut not yet on a route) are anybody's.
 - Sign orders and the hand-over to Kartverket and UT.no per association.
