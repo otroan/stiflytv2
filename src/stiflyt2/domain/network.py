@@ -17,11 +17,13 @@ TOUCH_M = 1   # as near as two points may be and still count as the same spot
 APART_M = 1000   # a part of the network further than this from the rest is told as a whole, not as a spot
 
 # Every stretch in use: on an active route of the season (%(season)s), or a connector of a place, whatever its season.
+# The stretches of the network: those the routes of the season run over, and the links at places. A sketch (laid out
+# roughly by a script, not looked at) is no part of it: what it crosses or touches is not said.
 _USED = """(SELECT e.id, r.a_node, r.b_node, r.kind, r.geom
             FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
             WHERE e.status = 'active' AND (r.kind = 'connector' OR EXISTS (
                 SELECT 1 FROM core.route_leg l JOIN core.route t ON t.id = l.route_id
-                WHERE l.edge_id = e.id AND t.status = 'active' AND t.season = %(season)s)))"""
+                WHERE l.edge_id = e.id AND t.status = 'active' AND t.season = %(season)s AND t.sketch IS NULL)))"""
 
 
 def _listed(codes) -> str:
@@ -55,6 +57,7 @@ def validate(conn, route_ids: list[str], *, season: str = seasons.SUMMER) -> dic
             SELECT u.id::text, u.a_node::text, u.b_node::text, u.kind, ST_Length(u.geom),
                    (SELECT array_agg(t.code) FROM core.route_leg l
                     JOIN core.route t ON t.id = l.route_id AND t.status = 'active' AND t.season = %(season)s
+                                     AND t.sketch IS NULL
                     WHERE l.edge_id = u.id)
             FROM {_USED} u""", {"season": season}):
         edges[edge] = (a, b, kind, metres, codes or [])

@@ -107,6 +107,14 @@ def test_ends_that_stop_short_touch_or_cross_are_found(conn):
         assert extra(found) == ["crossing", "dead end", "dead end", "island"]
         assert "Two stretches of bre18 cross without a junction" in [f["text"] for f in found["findings"]]
 
+    # The same across a sketch, a route laid out roughly by a script: no part of the network, so nothing is said.
+    with conn.transaction(force_rollback=True):
+        rough = str(conn.execute("INSERT INTO core.route (code, code_provisional, reviewed) "
+                                 "VALUES ('rough-test', false, false) RETURNING id").fetchone()[0])
+        drawn(conn, rough, longest, -100, 100)
+        routes.sketch(conn, rough, None, AUTHOR, "laid out by a script")
+        assert extra(network.validate(conn, [route])) == []
+
     # Two loose ends 10 m apart, facing each other: said once, not from each side.
     with conn.transaction(force_rollback=True):
         drawn(conn, route, longest, 60, 90)
