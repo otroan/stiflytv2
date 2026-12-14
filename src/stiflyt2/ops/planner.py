@@ -84,6 +84,7 @@ GREAT = 1000                # a piece of the network with as many junctions as t
 GREAT_SNAP_M = 30_000       # and is looked for this far off, straight over the ground (the plateaus of Finnmark)
 HIGH_LESS = 0.4             # at the most, a metre up in the mountains (or down in the valleys) counts this much less
 FIELD = 2.0                 # a metre across country counts as two on a path
+ICE = 1.5                   # and over a glacier, where it may be walked, as more again (less, to keep to the ice)
 BOG = 1.4                   # and over a bog as more again
 FIELD_CLIMB = 4.0           # a metre climbed or gone down across country, as many metres walked
 FIELD_NEAR_M = 250          # across country, a point is put on a path this near rather than on the lattice
@@ -96,9 +97,13 @@ class Options:
     """What the person said about how to go."""
 
     def __init__(self, prefer: float = PREFER, ferries: bool = True, ice: bool = False, alpine: bool = False,
-                 mountains: float = 0.0, across: bool = False, wade: bool = False, fords: bool = True):
+                 mountains: float = 0.0, across: bool = False, wade: bool = False, fords: bool = True,
+                 ice_cost: float = ICE):
         if not 0 <= prefer <= 1:
             raise Invalid(tx("how much DNT's routes are preferred is from 0 to 1"))
+        if not 0.25 <= ice_cost <= 4:
+            raise Invalid(tx("what a metre over a glacier counts is from 0.25 to 4"))
+        self.ice_cost = float(ice_cost)
         if not -1 <= mountains <= 1:
             raise Invalid(tx("how much the mountains (1) or the valleys (-1) are preferred is from -1 to 1"))
         self.prefer, self.ferries, self.ice, self.alpine = float(prefer), ferries, ice, alpine
@@ -115,7 +120,7 @@ class Options:
     def field(self) -> str:
         """What a stretch across country counts, as SQL: twice a path, more over bog and glacier, and what it
         climbs and goes down."""
-        return f"""((length_m * {FIELD} * (CASE WHEN wet THEN {BOG} ELSE 1 END) * (CASE WHEN ice THEN 1.5 ELSE 1 END)
+        return f"""((length_m * {FIELD} * (CASE WHEN wet THEN {BOG} ELSE 1 END) * (CASE WHEN ice THEN {self.ice_cost} ELSE 1 END)
                      + (up_m + down_m) * {FIELD_CLIMB}) * {self.height()} + (CASE WHEN wade THEN {WADE_M} ELSE 0 END))"""
 
     def field_allowed(self, ties: bool = False, on: str = "") -> str:
@@ -148,7 +153,7 @@ class Options:
                                  WHEN 'demanding_alpine_hiking' THEN 2.5 WHEN 'difficult_alpine_hiking' THEN 3 ELSE 1 END)
                      * (CASE WHEN visibility IN ('bad', 'horrible', 'no') THEN 1.4 ELSE 1 END)
                      * (CASE WHEN private THEN 1.3 ELSE 1 END) * (CASE WHEN tunnel THEN 3 ELSE 1 END)
-                     * (CASE WHEN discouraged THEN 2 ELSE 1 END) * (CASE WHEN ice THEN 1.5 ELSE 1 END)
+                     * (CASE WHEN discouraged THEN 2 ELSE 1 END) * (CASE WHEN ice THEN {self.ice_cost} ELSE 1 END)
                      * {self.height()} END
                    + (CASE WHEN ford THEN {FORD_M if self.fords else AVOID_FORD_M} ELSE 0 END))"""
 
@@ -158,6 +163,8 @@ class Options:
         least = min(1 - DNT_LESS * self.prefer, *KIND.values())
         if self.ferries:
             least = min(least, FERRY)
+        if self.ice:
+            least = min(least, self.ice_cost)
         return least * (1 - HIGH_LESS * abs(self.mountains)) * 0.95
 
 

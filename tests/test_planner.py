@@ -599,3 +599,11 @@ def test_the_way_across_country_turns_back_nowhere(field_network, field_conn):
         v = ((C[k + 1][0] - C[k][0]) * f, C[k + 1][1] - C[k][1])
         nu, nv = math.hypot(*u), math.hypot(*v)
         assert nu == 0 or nv == 0 or (u[0] * v[0] + u[1] * v[1]) / (nu * nv) >= -planner.SPIKE, k
+
+
+def test_what_a_metre_over_a_glacier_counts_can_be_said_to_keep_a_way_to_the_ice():
+    """A glacier route of the book keeps to the ice where the trip planner keeps off it."""
+    assert "1.5" in planner.Options(ice=True).field() and "0.6" in planner.Options(ice=True, ice_cost=0.6).field()
+    assert planner.Options(ice=True, ice_cost=0.6).least() <= 0.6
+    with pytest.raises(Invalid, match="from 0.25 to 4"):
+        planner.Options(ice_cost=0.1)
