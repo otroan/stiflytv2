@@ -129,6 +129,18 @@ def test_api_role_reads_the_index(loaded):
         assert conn.execute("SELECT count(*) FROM source_index.index_state").fetchone()[0] == 8
 
 
+def test_a_parking_place_is_named_after_where_it_is_not_after_what_its_board_says(loaded):
+    """Turrutebasen's text for a parking place is a name, or what the board there says."""
+    said = [("Skjeggedal", "Tyssedal"), ("Parkering Sørdalen", "Sørdalsbrua"), ("Turrute til Skolehytta", "Rognli"),
+            ("Offentlig parkering", "Myrvang"), ("Parkering", "Storlia"), ("Start for turløype E6 til Sarveshytta", "Sarves"),
+            ("Turruter Hamsehytta, Hamserunda, Hamseviki-Danskehytta og Reindalseter", "Hamseviki"),
+            ("Parkering", None), ("Startsiden", "Noko")]
+    names = q(f"""SELECT {tables.parking_name('v.info', 'v.near')} FROM (VALUES {", ".join(["(%s, %s, %s)"] * len(said))})
+                  v(n, info, near) ORDER BY v.n""", *[x for i, (a, b) in enumerate(said) for x in (i, a, b)])
+    assert [n for (n,) in names] == ["Skjeggedal", "Sørdalen", "Rognli", "Myrvang", "Storlia", "Sarves", "Hamseviki",
+                                     "Parkering", "Startsiden"]
+
+
 def test_route_ends_are_gathered_at_anchors(loaded):
     # bre18 runs between two huts. Each end belongs to the hut it stops near.
     assert q("""SELECT a.name, a.kind, a.named, round(e.offset_m) BETWEEN 1 AND 100

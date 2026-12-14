@@ -430,11 +430,27 @@ TEIG = Group(
 # point within 100 m, else the other route ends within 30 m of it.
 _HUT_M, _PARKING_M, _JOIN_M, _SPOT_M = 300, 100, 30, 5
 _INDEX = "source_index"
+# A parking info point's text is its name where it is a name ("Skjeggedal"), and with "Parkering" before it the
+# name after it ("Parkering Sørdalen"). Where it is what a board says ("Turrute til Skolehytta", "Offentlig
+# parkering", "Start for turløype E6 til Sarveshytta"), the place is named after the nearest place name, as a hut
+# info point is. (PostgreSQL's word boundary is \y.)
+_BOARD = r"^\s*(turrute|turruter|turløype|turstart|start|sykkelrute|offentlig|plass for|parkering|parking|p-plass)\y"
+_NAME_LONG = 40
+_PARKING_NEAR_M = 500
+
+
+def parking_name(info: str, near: str) -> str:
+    """SQL for the name of a parking info point whose text is `info`, with `near` the nearest place name."""
+    return (f"CASE WHEN {info} ~* '^\\s*(parkering|p-plass)\\s+[[:upper:]]' AND length({info}) <= {_NAME_LONG} "
+            f"THEN regexp_replace({info}, '^\\s*(parkering|p-plass)\\s+', '', 'i') "
+            f"WHEN {info} ~* '{_BOARD}' OR length({info}) > {_NAME_LONG} THEN coalesce({near}, left({info}, 60)) "
+            f"ELSE left({info}, 60) END")
+
 
 ANCHORS = Group(
     source="anchors",
     depends=("turrutebasen", "stedsnavn"),
-    version=2,
+    version=3,
     tables=("anchor", "route_end", "route_shape"),
     statements=(
         f"""CREATE TEMP TABLE seg_end ON COMMIT DROP AS
@@ -473,14 +489,15 @@ ANCHORS = Group(
             info AS (
                 SELECT 'info:' || i.id AS id,
                        CASE WHEN i.facility = 22 THEN 'parking' ELSE 'hut' END AS kind,
-                       CASE WHEN i.facility = 22 THEN left(i.info, 60)
+                       CASE WHEN i.facility = 22 THEN {parking_name('i.info', 'near.name')}
                             ELSE coalesce(near.name, left(i.info, 60)) END AS name,
                        i.geom
                 FROM {_INDEX}.info_point i
                 LEFT JOIN LATERAL (
                     SELECT pl.name FROM {_INDEX}.place pl
-                    WHERE NOT pl.alternative AND ST_DWithin(pl.geom, i.geom, 200)
-                    ORDER BY pl.geom <-> i.geom LIMIT 1) near ON i.facility <> 22
+                    WHERE NOT pl.alternative
+                      AND ST_DWithin(pl.geom, i.geom, CASE WHEN i.facility = 22 THEN {_PARKING_NEAR_M} ELSE 200 END)
+                    ORDER BY pl.geom <-> i.geom LIMIT 1) near ON true
                 WHERE i.facility IN (22, 42, 43, 44))
             SELECT id, kind, name, geom FROM hut
             UNION ALL
