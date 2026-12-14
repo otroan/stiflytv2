@@ -86,9 +86,10 @@ def facts(conn) -> dict:
         version = metadata.version("stiflyt2")
     except metadata.PackageNotFoundError:
         version = None
-    database = dict(zip(("postgresql", "postgis", "geos", "proj"), conn.execute(
+    # Each as its version alone: PROJ says where its files are too, PostgreSQL what it was built on.
+    database = {k: (v or "").split()[0].split("-")[0] for k, v in zip(("postgresql", "postgis", "geos", "proj"), conn.execute(
         """SELECT current_setting('server_version'), postgis_lib_version(), postgis_geos_version(),
-                  postgis_proj_version()""").fetchone(), strict=True))
+                  postgis_proj_version()""").fetchone(), strict=True)}
     built = {s["source"]: s["built_at"] for s in query.index_state(conn)}
     return {
         "name": "Stiflyt v2", "version": version, "build": _build(), "running_since": STARTED.isoformat(),
