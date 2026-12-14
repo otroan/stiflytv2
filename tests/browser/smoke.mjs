@@ -30,6 +30,7 @@ await new Promise(r => ws.addEventListener("open", r));
 let seq = 0;
 const waiting = new Map(), thrown = [], refused = [], stopped = [], failed = [], asked = [], said = [];
 let pretend = null;         // what the service is made to say about who else is here
+let hutRefused = false;     // a second place beside a hut was tried, and refused as it should be
 let holdBack = null;        // requests to the service that are let through only after a moment
 const send = (method, params = {}) => new Promise(r => { waiting.set(++seq, r); ws.send(JSON.stringify({ id: seq, method, params })); });
 ws.addEventListener("message", m => {
@@ -90,10 +91,14 @@ if (profiled) {
   await js(`visit({ area: null, route: null, site: null })`);
 }
 check("the front page lists the areas", await until(`document.querySelectorAll("#panel li.hit.area").length > 0`), await text("#panel"));
-check("the areas are listed by the associations that maintain them, one open",
-  await until(`areas.every(a => !(a.associations || []).length) || (byAssociation().length > 0
-    && [...document.querySelectorAll("#panel h2.next")].some(h => byAssociation().some(g => g.name === h.textContent)))`, 10),
-  await js(`JSON.stringify(byAssociation().map(g => [g.name, g.areas.length]))`));
+check("the areas are listed by the associations that maintain them, the ten with most kilometres first, one open, the rest folded under one",
+  await until(`areas.every(a => !(a.associations || []).length) || (() => {
+    const g = byAssociation(), shown = [...document.querySelectorAll("#panel > details.association")];
+    return g.length > 0 && shown.length >= Math.min(LARGEST, g.length) && shown.length <= LARGEST + 1
+      && shown.some(d => d.open) && g.every((x, i) => i === 0 || g[i - 1].m >= x.m)
+      && (g.length <= shown.length || Boolean(document.querySelector("#panel > details.associations")));
+  })()`, 10),
+  await js(`JSON.stringify(byAssociation().map(g => [g.name, g.areas.length, Math.round(g.m / 1000)]))`));
 // The photos on the map are out of the way of the clicks on routes and sign sites, until the photos are tried.
 await js(`(() => { if (typeof photosShown !== "undefined") { photosShown = false; drawPhotos(); } })()`);
 check("routes is the part that is open, and the basket is out of the way", await js(`document.getElementById("tab-routes").getAttribute("aria-current") === "page" && getComputedStyle(document.getElementById("basket")).display === "none"`));
@@ -1089,13 +1094,23 @@ if (EDIT) {
   } else console.log("    (no route of a few stretches in one line was found: dragging an end is not tried)");
   // Two places that are one: a place made where the route ends and one at the junction before it, by the
   // same name. From the panel of the first, the other is taken in; Undo takes that back, and then the two.
+  // Two junctions beside a hut that is a place already are that hut: the second is refused, saying so, and the
+  // first taken away again, and the next two nearest each other are tried.
   const twice = await js(`(async () => { const taken = new Set(openRoute.ends.filter(e => e.place).map(e => e.id)), free = openRoute.nodes.filter(n => !taken.has(n.id));
-    const apart = (p, q) => metresOf([[p.lon, p.lat], [q.lon, q.lat]]);       // the two junctions of the route that lie nearest each other
-    const [end, inner] = free.flatMap((p, i) => free.slice(i + 1).map(q => [p, q])).sort((x, y) => apart(...x) - apart(...y))[0] || [];
-    if (!end || !inner || apart(end, inner) > 2800) return null;
-    const name = "Trial hut " + Date.now() % 100000, a = await send("POST", "places/at-junction", { node_id: end.id, name }), b = await send("POST", "places/at-junction", { node_id: inner.id, name });
-    await refreshOwned(); await refreshUndo(); await openPlace(a.id); return JSON.stringify({ a: a.id, b: b.id }); })()`);
-  if (twice && !twice.startsWith("EXCEPTION")) {
+    const apart = (p, q) => metresOf([[p.lon, p.lat], [q.lon, q.lat]]);       // the two junctions of the route that lie nearest each other first
+    const pairs = free.flatMap((p, i) => free.slice(i + 1).map(q => [p, q])).filter(x => apart(...x) <= 2800).sort((x, y) => apart(...x) - apart(...y));
+    let refused = null;
+    for (const [end, inner] of pairs.slice(0, 8)) {
+      const name = "Trial hut " + Date.now() % 100000, a = await send("POST", "places/at-junction", { node_id: end.id, name });
+      try {
+        const b = await send("POST", "places/at-junction", { node_id: inner.id, name });
+        await refreshOwned(); await refreshUndo(); await openPlace(a.id); return JSON.stringify({ a: a.id, b: b.id, refused });
+      } catch (err) { refused = err.message; await send("DELETE", "places/" + a.id); }
+    }
+    return refused && "REFUSED " + refused; })()`);
+  hutRefused = /is a place already: make this junction one of its arrival points|er allerede et sted: gjør heller dette krysset/.test(twice || "");
+  if (twice && /^REFUSED|"refused":"/.test(twice)) check("a junction beside a hut that is a place already is not made a second place, and the refusal says what to do instead", hutRefused, twice);
+  if (twice && !twice.startsWith("EXCEPTION") && !twice.startsWith("REFUSED")) {
     const { a, b } = JSON.parse(twice), take = `[...document.querySelectorAll("#place button")].find(x => x.textContent === "They are one place: take it in")`;
     check("the panel of a place lists another of the same name near it", await until(`/Round this place/.test(document.getElementById("place").textContent) && Boolean(${take})`, 20), (await text("#place")).slice(250, 700));
     await clickOn(take);
@@ -1227,6 +1242,7 @@ check("the pages threw nothing", thrown.length === 0, thrown.join(" | "));
 const boxes = said.filter(s => !/^Take .* into |^Take this (issue|photo|report) away/.test(s));       // those ask before two places are made one, or an issue is taken away, and are answered yes
 check("and put up no box to say that something went wrong", boxes.length === 0, boxes.join(" | "));
 const unasked = refused.filter(r => !r.startsWith("403 /api/v1/signs/undo") && !(EDIT && /^404 \/api\/v1\/places\/[0-9a-f-]{36}$/.test(r))      // that one was asked for as a reader, to be refused
+  && !(hutRefused && r === "409 /api/v1/places/at-junction")      // a second place beside a hut, tried and refused
   && !(TOKEN && r === "403 /api/v1/here"));            // and a script is not somebody at work in the pages
 check("the service answered every request of its own", unasked.length === 0, unasked.join(" | "));
 check("nothing was changed", stopped.length === 0, stopped.join(" | "));
