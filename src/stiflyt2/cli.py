@@ -147,10 +147,23 @@ def area(
     spare: one box, or several (area-1, area-2, ...) where its routes lie apart.
     What is already fetched for it is left alone unless --all is given.
     """
+    import fcntl
+
     from stiflyt2.domain import mapdata
     from stiflyt2.importer.adapters import fkb_wfs, teig, vegnett
     from stiflyt2.importer.adapters import osm as osm_adapter
     from stiflyt2.index import build as index
+
+    # Not while the nightly refresh runs: both fetch Geofabrik's extract to the same file (deploy/refresh-nightly.sh
+    # holds the same lock).
+    held = (settings.data_dir.parent / "log" / "refresh.lock")
+    held.parent.mkdir(parents=True, exist_ok=True)
+    lock = held.open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        typer.echo("the nightly refresh is running: try again when it is done", err=True)
+        raise typer.Exit(1) from None
 
     with psycopg.connect(settings.import_dsn) as conn:
         parts, have = mapdata.boxes(conn, prefix), mapdata.status(conn, prefix)
