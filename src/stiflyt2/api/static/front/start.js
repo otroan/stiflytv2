@@ -38,7 +38,10 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     const assistants = me.sign_in && (me.features || []).includes("assistant") ? el("a", { href: "/oauth/connections", title: tx("The assistants that work as you, and how one is connected") }, tx("Assistants")) : "";
     // One who has the field page: where it is, to open on the phone and put on its home screen.
     const field = (me.features || []).includes("field") ? el("a", { href: "/felt", title: tx("Stiflyt on a phone in the field: open this on the phone and put it on the home screen") }, tx("On the phone")) : "";
-    document.getElementById("who").replaceChildren(me.name ? (me.operates ? tx`Signed in as ${me.name}. What you decide about signs is kept under that name. ` : tx`Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : tx("Read-only. "), mayChangeSaid(me.may_change), out, assistants ? " \u00b7 " : "", assistants, field ? " \u00b7 " : "", field);
+    // Help and About for everybody: what the pages are for, and what is running and where the map comes from.
+    const help = el("a", { href: "/hjelp", title: tx("What the pages are for, and answers to what people ask") }, tx("Help"));
+    const about = el("a", { href: "/om", title: tx("The version that is running, who made it, and the sources the map is made from") }, tx("About Stiflyt"));
+    document.getElementById("who").replaceChildren(me.name ? (me.operates ? tx`Signed in as ${me.name}. What you decide about signs is kept under that name. ` : tx`Signed in as ${me.name}, to look. Changing signs needs the operations role. `) : tx("Read-only. "), mayChangeSaid(me.may_change), out, assistants ? " \u00b7 " : "", assistants, field ? " \u00b7 " : "", field, " \u00b7 ", help, " \u00b7 ", about);
     areas = areasKept[season] = await get("owned/areas", { season });
     const drawn = showLines().catch(() => {});
     get("places.geojson").then(all => whenLoaded(() => map.getSource("places").setData({ type: "FeatureCollection", features: all.features.filter(f => f.properties.type === "place") }))).catch(() => {});

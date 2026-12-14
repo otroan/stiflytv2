@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
 from stiflyt2 import say, scope, seasons
+from stiflyt2.api import about as about_api
 from stiflyt2.api import auth as auth_api
 from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
@@ -120,6 +121,18 @@ def create_app() -> FastAPI:
     def guide() -> FileResponse:
         """How to use it, for someone new: in the language the pages were last shown in."""
         return FileResponse(STATIC / ("guide.nb.html" if say.language() == "nb" else "guide.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/om", include_in_schema=False)
+    def about_page() -> FileResponse:
+        """About Stiflyt: what is running, who made it, and the sources and their licences."""
+        return FileResponse(STATIC / ("about.nb.html" if say.language() == "nb" else "about.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/hjelp", include_in_schema=False)
+    def help_page() -> FileResponse:
+        """Help: what Stiflyt is, its pages, and questions people ask."""
+        return FileResponse(STATIC / ("help.nb.html" if say.language() == "nb" else "help.html"), headers={"Cache-Control": "no-cache"})
+
+    about_api.install(app, pool)
 
     @app.get(f"{V1}/status")
     def status() -> list[dict]:

@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # Who is recorded as the author of changes to owned data. While this is
     # empty the API accepts no changes at all.
     editor: str = ""
+    # Who made it, as the About page says (`stiflyt2.api.about`): set on the server, not in the code.
+    about_made_by: str = ""
     # Sign-in with Google, as v1 has it. With a client id set, nobody gets in without signing
     # in and being listed in access.person, and `editor` above is not used. Without one, the
     # service answers only on localhost, as the one editor named above.

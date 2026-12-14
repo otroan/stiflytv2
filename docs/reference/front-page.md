@@ -141,6 +141,22 @@ is told, and the command line. The words are those
 of the [glossary](norwegian-glossary.md); how a text is marked is in
 [development](development.md), "The language of the pages".
 
+## Help and About
+
+At the foot of the front page, and in the route editor's footer, **Help**
+(`/hjelp`) says what Stiflyt is, what each page is for, what the roles may do,
+and answers what people ask (why a change is refused, what "done" and a
+sketch are, how the signs and walking times are worked out, how to report
+something wrong in the terrain). **About Stiflyt** (`/om`) says what is
+running: the version and the commit it was built from (`deploy/stamp.sh`
+writes `src/stiflyt2/build.json` when the code is copied to the server), since
+when, who made it (`STIFLYT2_ABOUT_MADE_BY` in the server's `.env`), the
+source code and its licence, the sources the map is made from with their
+licences and when each was last fetched, and what it runs on: PostgreSQL,
+PostGIS, GEOS, PROJ, Python, the libraries the pages load in the browser, and
+every Python package installed, those Stiflyt asks for itself first
+(`GET /api/v1/about`). Both are in English and Norwegian, as the guide is.
+
 ## The front page's parts
 
 At the top, three parts: **Routes**, **Signs** and **Plan**. Under Routes, the
