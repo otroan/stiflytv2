@@ -90,6 +90,10 @@ if (profiled) {
   await js(`visit({ area: null, route: null, site: null })`);
 }
 check("the front page lists the areas", await until(`document.querySelectorAll("#panel li.hit.area").length > 0`), await text("#panel"));
+check("the areas are listed by the associations that maintain them, one open",
+  await until(`areas.every(a => !(a.associations || []).length) || (byAssociation().length > 0
+    && [...document.querySelectorAll("#panel h2.next")].some(h => byAssociation().some(g => g.name === h.textContent)))`, 10),
+  await js(`JSON.stringify(byAssociation().map(g => [g.name, g.areas.length]))`));
 // The photos on the map are out of the way of the clicks on routes and sign sites, until the photos are tried.
 await js(`(() => { if (typeof photosShown !== "undefined") { photosShown = false; drawPhotos(); } })()`);
 check("routes is the part that is open, and the basket is out of the way", await js(`document.getElementById("tab-routes").getAttribute("aria-current") === "page" && getComputedStyle(document.getElementById("basket")).display === "none"`));

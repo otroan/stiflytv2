@@ -1791,6 +1791,7 @@ const ROUTE_EVENT = {
   "route.retired": () => tx("Route withdrawn"),
   "route.described": p => p.taken_from === "ut.no" ? tx("Description taken from UT.no") : p.to ? (p.from ? tx("Description changed") : tx("Description written")) : tx("Description taken away"),
   "route.on_utno": p => p.to ? tx("Its page on UT.no noted") : tx("Its page on UT.no forgotten"),
+  "route.in_the_book": p => tx`What Til fots i Norge (${p.edition}) says of it kept`,
   "route.leads_on": p => p.to ? tx`Leads on to ${p.to.to}, ${p.to.metres} m on` : tx("Leads nowhere on past its ends"),
   "route.discontinued": p => tx`Said to be discontinued since ${p.since}: ${p.why}`,
   "route.unpublished": p => tx`Said not to be published: ${p.why}`,

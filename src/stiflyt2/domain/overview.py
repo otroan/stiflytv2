@@ -7,7 +7,7 @@ from collections import Counter
 from psycopg.rows import dict_row
 
 from stiflyt2 import height, seasons
-from stiflyt2.domain import area_names, routes
+from stiflyt2.domain import area_names, routes, whose
 from stiflyt2.ops import areas as areas_of
 
 # In use, and of the season asked for (%(season)s).
@@ -47,9 +47,27 @@ def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:
         FROM member m JOIN core.route t ON t.id = m.id LEFT JOIN core.route_leg l ON l.route_id = t.id
         LEFT JOIN core.edge e ON e.id = l.edge_id LEFT JOIN core.edge_revision v ON v.id = e.current_revision_id
         GROUP BY 1 ORDER BY 2 DESC, 1""", {"a": [a for a, _ in pairs], "r": [r for _, r in pairs], "season": season})
+    # Who maintains the routes of each area: each association once however it is spelt, with how many of the area's
+    # routes it maintains, the whole route or a stretch of it. "DNT" alone is said as it is.
+    named = conn.execute(f"""
+        WITH member AS (
+            SELECT lower(left(t.code, 3)) AS area, t.id FROM core.route t WHERE {_IN_USE} AND t.code ~* '^[a-z]{{3}}'
+            UNION SELECT m.area, m.id FROM unnest(%(a)s::text[], %(r)s::uuid[]) m(area, id))
+        SELECT m.area, t.id, t.maintainers || coalesce((SELECT array_agg(DISTINCT x) FROM core.route_leg l,
+                                                         unnest(l.maintainers) x WHERE l.route_id = t.id), '{{}}')
+        FROM member m JOIN core.route t ON t.id = m.id""",
+        {"a": [a for a, _ in pairs], "r": [r for _, r in pairs], "season": season}).fetchall()
+    spelt: dict[str, Counter] = {}
+    of: dict[str, dict[str, set]] = {}
+    for area, route, names in named:
+        for n in names or []:
+            spelt.setdefault(whose.norm(n), Counter())[n] += 1
+            of.setdefault(area, {}).setdefault(whose.norm(n), set()).add(route)
     for a in told:
         a["added"] = more.get(a["area"], [])
         a["name"] = area_names.name(a["area"])
+        a["associations"] = sorted(({"name": spelt[k].most_common(1)[0][0], "routes": len(ids)}
+                                    for k, ids in of.get(a["area"], {}).items()), key=lambda x: (-x["routes"], x["name"]))
     return told
 
 

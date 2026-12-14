@@ -10,7 +10,15 @@ It shows what there is and changes nothing about a route; the
 
 - **The areas** that have routes of yours in use, each with how many routes
   and how far they go. In use means not discontinued and not kept back from
-  publishing. A click on a route on the map opens its area. Pointing at an
+  publishing. Your areas (the profile) come first; then the areas by the
+  associations that maintain their routes, your association open (the one in
+  your profile, else the one with most routes in your areas, else the
+  largest), the other associations folded under "Other associations": an
+  association with one area is one line, one with several a group of its own,
+  and an area several share (Hardangervidda) is under each, with how many of
+  its routes each has there ("59 of 99 routes"). `owned/areas` says, per
+  area, the associations (`associations`, each once however the routes spell
+  it, with how many routes). A click on a route on the map opens its area. Pointing at an
   area in the list (with the mouse, or the keyboard) makes its routes stand
   out on the map in yellow, as pointing at a route does, the routes added to
   it from another area's letters too.
@@ -164,11 +172,12 @@ migration `0022`).
 Each person has a profile: the areas they work with, the first of them the
 one the front page and the route editor open with, and whose routes are
 theirs (none said: the home maintainer, DNT Oslo og omegn). "Your areas…"
-on the list of areas chooses them; they are listed first. Reports lists the
+on the list of areas chooses them, and your association; they are listed
+first. Reports lists the
 routes of that maintainer, and others' apart. Kept in `access.profile`, by
 e-mail address. `GET|PUT /api/v1/profile`, `GET /api/v1/areas/added`,
 `POST /api/v1/areas/{area}/added`, `DELETE /api/v1/areas/{area}/added/{route}`.
 
-Not yet: what one may change limited to one's areas or routes (a scope on a
-grant, `docs/TODO.md`); the signs of a route added from another area are
-still among its own area's.
+What one may change can be limited to areas and associations (ADR-010). Not
+yet: the signs of a route added from another area are still among its own
+area's.

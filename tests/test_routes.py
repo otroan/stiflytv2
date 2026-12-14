@@ -3,7 +3,7 @@ import psycopg
 import pytest
 from conftest import FIXTURES, later_delivery, role_dsn
 
-from stiflyt2.domain import places, proposals, routes
+from stiflyt2.domain import numbers, places, proposals, routes
 from stiflyt2.index import build
 
 AUTHOR = "Test Editor"
@@ -1873,6 +1873,23 @@ def test_a_route_laid_out_anew_over_a_candidate_is_said_afterwards_to_be_made_fr
     assert conn.execute("SELECT count(*) FROM core.source_reference WHERE subject_type = 'route' AND subject_id = %s",
                         (laid,)).fetchone()[0] == 0
     assert routes.owner_of(conn, bre18) is None
+
+
+def test_what_til_fots_i_norge_says_of_a_route_is_kept_beside_its_description_and_replaced_when_read_again(conn):
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    assert routes.detail(conn, route)["in_the_book"] is None
+    said = {"edition": 2005, "page": 212, "no": "18", "title": "Arentzbu–Sota sæter", "time": "5 t.", "text": "Tydelig sti."}
+    routes.from_the_book(conn, route, AUTHOR, {**said, "stray": "not kept"})
+    shown = routes.detail(conn, route)
+    assert shown["in_the_book"] == said and shown["description"] is None        # beside the description, never it
+    routes.from_the_book(conn, route, AUTHOR, {**said, "text": "Read again."})
+    assert routes.detail(conn, route)["in_the_book"]["text"] == "Read again."
+    assert conn.execute("""SELECT count(*) FROM core.source_reference WHERE subject_id = %s AND source_key = %s""",
+                        (route, routes.BOOK)).fetchone()[0] == 1
+    with conn.transaction(), pytest.raises(routes.Invalid, match="which edition"):
+        routes.from_the_book(conn, route, AUTHOR, {"edition": 2005, "no": "18"})
+    # Neither the number register nor the corrections take it for a number of Turrutebasen's.
+    assert not numbers.why_taken(conn, "bre18", route_id=route)
 
 
 def test_the_routes_are_drawn_from_tiles_with_what_the_page_asks_of_them_and_a_mark_that_changes(conn):

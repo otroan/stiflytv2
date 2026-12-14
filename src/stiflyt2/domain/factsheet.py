@@ -297,6 +297,8 @@ def of_route(conn, route_id: str) -> dict:
                   "unpublished": route["unpublished"], "description": route["description"],
                   "description_back": route.get("description_back"),
                   "utno_id": route["utno_id"]},
+        # What «Til fots i Norge» said of it, read from a scan: perhaps misread, perhaps out of date.
+        "in_the_book": route.get("in_the_book"),
         "order": ("walked from its first end to its last" if route["shape"] in ("line", "loop") else
                   f"the route is {route['shape']}, not one line: the order below is the order its stretches are "
                   "kept in, and need not be a walk from one end to the other"),

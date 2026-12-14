@@ -3595,6 +3595,35 @@ def _twigs(conn, route_id: str) -> list[dict]:
     return sorted(twigs, key=lambda t: t["metres"])
 
 
+BOOK = "til_fots_i_norge"     # what «Til fots i Norge» says of a route, kept beside its description (2026-12-14)
+
+
+def in_the_book(conn, route_id: str) -> dict | None:
+    """What «Til fots i Norge» said of the route, where it is kept: the edition, its page, the number, the heading,
+    the time and the text, read from a scan of the book. Beside the route's own description, never it."""
+    found = conn.execute("""SELECT detail FROM core.source_reference WHERE subject_type = 'route' AND subject_id = %s
+                            AND source_key = %s AND ref_type = 'claim' ORDER BY id DESC LIMIT 1""",
+                         (route_id, BOOK)).fetchone()
+    return found[0] if found else None
+
+
+def from_the_book(conn, route_id: str, author: str, said: dict) -> None:
+    """Keep what «Til fots i Norge» says of the route (`edition`, `page`, `no`, `title`, `time`, `text`), in place of
+    what was kept from it before. Not the route's description: one who knows the route takes from it what is right
+    (the book may be out of date, and is read from a scan)."""
+    _route(conn, route_id)
+    kept = {k: said.get(k) for k in ("edition", "page", "no", "title", "time", "text")}
+    if not kept["edition"] or not kept["no"] or not (kept["title"] or "").strip():
+        raise Invalid(tx("say which edition of the book, the route's number in it and its heading"))
+    _event(conn, author, "route.in_the_book", route_id, {"edition": kept["edition"], "no": kept["no"]})
+    conn.execute("""DELETE FROM core.source_reference WHERE subject_type = 'route' AND subject_id = %s
+                    AND source_key = %s AND ref_type = 'claim'""", (route_id, BOOK))
+    conn.execute("""INSERT INTO core.source_reference (subject_type, subject_id, source_key, external_id, ref_type, detail)
+                    VALUES ('route', %s, %s, %s, 'claim', %s)""",
+                 (route_id, BOOK, f"{kept['edition']}:{kept['no']}", json.dumps(kept, ensure_ascii=False)))
+    _touch(conn, route_id, author)
+
+
 def detail(conn, route_id: str) -> dict:
     found = _rows(conn, """SELECT r.id, r.code, r.code_provisional, r.name, r.version, r.reviewed, r.season,
                                   r.maintainers AS maintained_by, r.grading, r.special_type,
@@ -3615,6 +3644,7 @@ def detail(conn, route_id: str) -> dict:
     route["discontinued"] = {"since": since, "why": why} if since else None
     kept_back = route.pop("unpublished_why")
     route["unpublished"] = {"why": kept_back} if kept_back else None
+    route["in_the_book"] = in_the_book(conn, route_id)
     graph = _graph(conn, route_id)
     # Water is travelled, not walked: it joins the route but is not in its walking distance.
     route["length"] = _rows(conn, f"""

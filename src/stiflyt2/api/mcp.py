@@ -388,7 +388,11 @@ def route_facts(c: Call, a: RouteOnly) -> dict:
     When you write a description from this: write only what the facts say, in Norwegian, as it is walked from
     `route.from`; do not make up what `not_known` lists (what the path is like underfoot, exposure, fords,
     bridges the data lacks), ask the person about it instead. Show the person the text as a draft, and set it
-    with `describe_route` only when they have said it is right."""
+    with `describe_route` only when they have said it is right.
+
+    `in_the_book`, where there is one, is what «Til fots i Norge» said of the route (edition, page, heading, time,
+    text), read from a scan of the book: it may be misread or out of date. You may draw on it for what the path is
+    like, saying that it comes from the book, and where it and the facts disagree, say so."""
     return factsheet.of_route(c.conn, _route_id(c.conn, a.route))
 
 

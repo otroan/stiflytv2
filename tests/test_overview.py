@@ -40,6 +40,11 @@ def test_an_area_is_its_routes_in_use_and_what_they_add_up_to(conn):
 
     now = of(overview.areas(conn), "bre")
     assert now["routes"] - before["routes"] == 2 and now["route_m"] - before["route_m"] == pytest.approx(la + lb, abs=3)
+    # Who maintains the area's routes: each association once however it is spelt, with how many routes it has there.
+    routes.update(conn, a, None, AUTHOR, maintainers=["DNT | Luster Turlag"], everywhere=True)
+    routes.update(conn, b, None, AUTHOR, maintainers=["Luster  turlag"], everywhere=True)
+    luster = [s for s in of(overview.areas(conn), "bre")["associations"] if s["name"] in ("DNT | Luster Turlag", "Luster  turlag")]
+    assert len(luster) == 1 and luster[0]["routes"] >= 2
 
     found = overview.area(conn, "bre")
     listed = {r["code"]: r for r in found["routes"]}

@@ -51,9 +51,26 @@ function renderAreas() {
                  onmouseenter: () => pointArea(a.area), onmouseleave: () => pointArea(null), onfocus: () => pointArea(a.area), onblur: () => pointArea(null) },
         el("span", { class: "code" }, a.area), el("span", { class: "grow" }, a.name || ""), el("span", { class: "far" }, many(a.routes, "route", "routes")),
         el("span", { class: "far", style: "min-width:62px;text-align:right" }, `${whole(a.route_m / 1000)} km`));
-  const yours = mine.map(m => areas.find(a => a.area === m)).filter(Boolean), others = areas.filter(a => !mine.includes(a.area));
+  const yours = mine.map(m => areas.find(a => a.area === m)).filter(Boolean);
+  // The other areas by the associations that maintain their routes: one's own association open, the others folded.
+  // An area several share (har) is under each; an association with one area is one line.
+  const groups = byAssociation(), ownKey = assocKey(me.profile && me.profile.maintainer);
+  const open = new Set(ownKey ? [ownKey] : groups.filter(g => g.areas.some(a => mine.includes(a.area))).slice(0, 1).map(g => g.key));
+  if (!open.size && groups.length) open.add(groups[0].key);
+  const inGroup = a => {
+    const li = row(a);
+    if (a.theirs < a.routes) li.querySelector(".far").textContent = tx`${a.theirs} of ${a.routes} routes`;
+    return li;
+  };
+  const group = g => el("details", { class: "association", open: open.has(g.key) ? "" : false },
+    el("summary", {}, el("b", {}, g.name), el("span", { class: "sub" }, ` ${many(g.areas.length, "area", "areas")}, ${many(g.routes, "route", "routes")}`)),
+    el("ul", {}, ...g.areas.map(inGroup)));
+  const single = g => { const li = inGroup(g.areas[0]); li.prepend(el("span", { class: "who" }, g.name)); return li; };
+  const others = groups.filter(g => !open.has(g.key));
+  const asked = el("select", { "aria-label": tx("Your association") }, el("option", { value: "" }, tx("No association chosen")),
+    ...groups.map(g => el("option", { value: g.full, selected: g.key === ownKey ? "" : false }, g.name)));
   const save = async () => {
-    try { me.profile = await send("PUT", "profile", { areas: choosingAreas, maintainer: (me.profile && me.profile.maintainer) || null }); choosingAreas = null; problem = null; }
+    try { me.profile = await send("PUT", "profile", { areas: choosingAreas, maintainer: asked.value || null }); choosingAreas = null; problem = null; }
     catch (err) { problem = err.message; }
     renderAreas();
   };
@@ -66,13 +83,35 @@ function renderAreas() {
     problem ? el("div", { class: "error" }, problem) : "",
     me.name ? el("div", { class: "actions" }, ...(choosingAreas
       ? [el("button", { class: "btn main", onclick: save }, tx("Save your areas")), el("button", { class: "btn", onclick: () => { choosingAreas = null; renderAreas(); } }, tx("Cancel")),
-         el("span", { class: "sub" }, tx("Tick the areas you work with. The first you tick opens first."))]
+         el("span", { class: "sub" }, tx("Tick the areas you work with. The first you tick opens first.")),
+         el("label", { class: "sub", style: "display:flex;gap:6px;align-items:baseline" }, tx("Your association:"), asked)]
       : [el("button", { class: "btn", onclick: () => { choosingAreas = [...mine]; renderAreas(); } }, mine.length ? tx("Your areas…") : tx("Choose your areas…"))])) : "",
     !choosingAreas && yours.length ? el("h2", { class: "next" }, tx("Your areas")) : "",
     !choosingAreas && yours.length ? el("ul", {}, ...yours.map(row)) : "",
-    !choosingAreas && yours.length && others.length ? el("h2", { class: "next" }, tx("Other areas")) : "",
-    el("ul", { style: "margin-top:8px" }, ...(choosingAreas ? areas : others).map(row)),
+    choosingAreas ? el("ul", { style: "margin-top:8px" }, ...areas.map(row)) : "",
+    ...(choosingAreas ? [] : groups.filter(g => open.has(g.key)).map(g => [el("h2", { class: "next" }, g.name),
+      el("ul", {}, ...g.areas.map(inGroup))]).flat()),
+    !choosingAreas && others.length ? el("details", { class: "associations", style: "margin-top:10px" },
+      el("summary", {}, tx`Other associations (${others.length})`),
+      el("ul", {}, ...others.filter(g => g.areas.length === 1).map(single)),
+      ...others.filter(g => g.areas.length > 1).map(group)) : "",
     areas.length > 1 ? el("div", { class: "sub", style: "margin-top:8px" }, tx`${many(all.routes, "route", "routes")} and ${whole(all.m / 1000)} km in all.`) : "");
+}
+// An association as the routes name it ("DNT | DNT Oslo og omegn"), compared without case, spacing or "DNT | " before
+// it, and shown without it. "DNT" alone is no association.
+const assocKey = n => (n || "").trim().replace(/\s+/g, " ").replace(/^dnt ?\| ?/i, "").toLowerCase();
+const assocName = n => (n || "").trim().replace(/^DNT ?\| ?/i, "");
+function byAssociation() {
+  const groups = new Map();
+  for (const a of areas) for (const s of a.associations || []) {
+    const key = assocKey(s.name);
+    if (!key || key === "dnt") continue;
+    if (!groups.has(key)) groups.set(key, { key, name: assocName(s.name), full: s.name, areas: [], routes: 0 });
+    const g = groups.get(key);
+    g.areas.push({ ...a, theirs: s.routes });
+    g.routes += s.routes;
+  }
+  return [...groups.values()].sort((x, y) => y.routes - x.routes || x.name.localeCompare(y.name, "nb"));
 }
 // The routes added to this area from another (sun27 in Breheimen), and, for the route responsible, a way to add more.
 function addedRoutes() {
@@ -196,6 +235,7 @@ function renderRoute() {
         D.utno_id ? "" : el("a", { href: utnoSearch(r.name, r.code), target: "_blank", rel: "noopener", title: tx("A web search for the route's page on UT.no, in a tab of its own") }, tx("Search for it on UT.no")),
         D.utno_id ? "" : tx(". In the route editor its page there is noted once, and its description taken.")))
       : shownRoute.problem ? el("div", { class: "error" }, tx`Could not get the route: ${shownRoute.problem}`) : el("div", { class: "sub" }, tx("Loading…")),
+    D && D.in_the_book ? bookSays(D.in_the_book) : "",
     el("div", { class: "actions", style: "margin-top:12px" },
       D && D.utno_id ? el("a", { class: "btn", href: `https://ut.no/rutebeskrivelse/${D.utno_id}`, target: "_blank", rel: "noopener" }, tx("Its page on UT.no")) : "",
       el("a", { class: "btn", href: `/ruter?yours=${encodeURIComponent(r.id)}`, title: tx("Where its line, its places and what is said about it are changed") }, tx("Open in the route editor")),
@@ -209,6 +249,14 @@ function renderRoute() {
     ...(view === "reports" ? [] : own.reports),
     ...(hasPhotos() ? routePhotos(r) : []));
   if (D && H) drawProfile(profile, D, H);
+}
+// What «Til fots i Norge» said of the route, read from a scan of the book: beside its description, never it, for one who
+// knows the route to take from it what is right.
+function bookSays(b) {
+  return el("details", { class: "book" },
+    el("summary", {}, tx`In Til fots i Norge (${b.edition}), page ${b.page}`),
+    el("p", {}, el("b", {}, `${b.no} ${b.title}. ${b.time}`), " ", b.text),
+    el("div", { class: "sub" }, tx("Read from a scan of the book: a word may be misread, and the route may have changed since. A draft for one who knows the route, not its description.")));
 }
 // The route card: which parts are on it, chosen here and remembered in the browser, then made in a tab of its own to
 // print. A part that is a feature of its own is offered only to one who has that feature, as the card has it.

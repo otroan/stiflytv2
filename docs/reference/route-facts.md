@@ -114,6 +114,14 @@ assistant, give a route as it is walked (`domain/factsheet.py`):
   far along, how far off and on which side as it is walked.
 - **What it cannot tell** (`not_known`): what the path is like underfoot,
   exposure, most stream crossings and bridges, the seasons.
+- **What «Til fots i Norge» said** (`in_the_book`), where it is kept: the
+  edition, the page, the route's number and heading in it, the time and the
+  text, read from a scan of the 2005 edition. It may be misread or out of
+  date; an assistant may draw on it, saying so. It is kept beside the route's
+  own description, never in it (`core.source_reference`, a claim of the
+  source `til_fots_i_norge`), and shown folded under the description on the
+  front page. 583 routes have it, those whose number and end places fit the
+  book's (2026-12-14).
 
 It is meant for drafts: an assistant writes a description from it in
 Norwegian, asks the person about what the data does not say, and sets it
