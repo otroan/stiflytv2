@@ -45,6 +45,9 @@ def test_an_area_is_its_routes_in_use_and_what_they_add_up_to(conn):
     routes.update(conn, b, None, AUTHOR, maintainers=["Luster  turlag"], everywhere=True)
     luster = [s for s in of(overview.areas(conn), "bre")["associations"] if s["name"] in ("DNT | Luster Turlag", "Luster  turlag")]
     assert len(luster) == 1 and luster[0]["routes"] >= 2
+    # And how far its stretches go: here the two routes, whole.
+    walked = sum(routes.detail(conn, r)["length"]["on_foot_m"] for r in (a, b))
+    assert luster[0]["route_m"] >= walked - 2
 
     found = overview.area(conn, "bre")
     listed = {r["code"]: r for r in found["routes"]}

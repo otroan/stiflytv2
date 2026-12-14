@@ -1355,6 +1355,7 @@ const NB = {
 "Laid out automatically from Til fots i Norge (2005), roughly, and not looked at. Not in the numbers above. Each can be changed in the route editor and made a route proper.": "Lagt ut automatisk etter Til fots i Norge (2005), omtrentlig, og ikke sett over. Ikke med i tallene over. Hver kan endres i ruteeditoren og gjøres til fullverdig rute.",
 "Sketch, laid out automatically.": "Skisse, lagt ut automatisk.",
 "Other associations ({0})": "Andre foreninger ({0})",
+"By association": "Etter forening",
 "Your association:": "Din forening:",
 "No association chosen": "Ingen forening valgt",
 "Your association": "Din forening",

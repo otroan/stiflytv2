@@ -70,21 +70,24 @@ function renderAreas() {
         el("span", { class: "code" }, a.area), el("span", { class: "grow" }, a.name || ""), el("span", { class: "far" }, many(a.routes, "route", "routes")),
         el("span", { class: "far", style: "min-width:62px;text-align:right" }, `${whole(a.route_m / 1000)} km`));
   const yours = mine.map(m => areas.find(a => a.area === m)).filter(Boolean);
-  // The other areas by the associations that maintain their routes: one's own association open, the others folded.
-  // An area several share (har) is under each; an association with one area is one line.
+  // The areas by the associations that maintain their routes: the ten with the most kilometres of route first, each
+  // with an arrow to unfold it and one's own unfolded, then the others under "Other associations", where an
+  // association with one area is one line. An area several share (har) is under each.
   const groups = byAssociation(), ownKey = assocKey(me.profile && me.profile.maintainer);
   const open = new Set(ownKey ? [ownKey] : groups.filter(g => g.areas.some(a => mine.includes(a.area))).slice(0, 1).map(g => g.key));
   if (!open.size && groups.length) open.add(groups[0].key);
+  const top = groups.filter((g, i) => i < LARGEST || open.has(g.key));
   const inGroup = a => {
     const li = row(a);
     if (a.theirs < a.routes) li.querySelector(".far").textContent = tx`${a.theirs} of ${a.routes} routes`;
     return li;
   };
   const group = g => el("details", { class: "association", open: open.has(g.key) ? "" : false },
-    el("summary", {}, el("b", {}, g.name), el("span", { class: "sub" }, ` ${many(g.areas.length, "area", "areas")}, ${many(g.routes, "route", "routes")}`)),
+    el("summary", {}, el("b", {}, g.name),
+      el("span", { class: "sub" }, ` ${many(g.areas.length, "area", "areas")}, ${many(g.routes, "route", "routes")}, ${whole(g.m / 1000)} km`)),
     el("ul", {}, ...g.areas.map(inGroup)));
   const single = g => { const li = inGroup(g.areas[0]); li.prepend(el("span", { class: "who" }, g.name)); return li; };
-  const others = groups.filter(g => !open.has(g.key));
+  const others = groups.filter(g => !top.includes(g));
   const asked = el("select", { "aria-label": tx("Your association") }, el("option", { value: "" }, tx("No association chosen")),
     ...groups.map(g => el("option", { value: g.full, selected: g.key === ownKey ? "" : false }, g.name)));
   const save = async () => {
@@ -107,8 +110,8 @@ function renderAreas() {
     !choosingAreas && yours.length ? el("h2", { class: "next" }, tx("Your areas")) : "",
     !choosingAreas && yours.length ? el("ul", {}, ...yours.map(row)) : "",
     choosingAreas ? el("ul", { style: "margin-top:8px" }, ...areas.map(row)) : "",
-    ...(choosingAreas ? [] : groups.filter(g => open.has(g.key)).map(g => [el("h2", { class: "next" }, g.name),
-      el("ul", {}, ...g.areas.map(inGroup))]).flat()),
+    !choosingAreas && top.length ? el("h2", { class: "next" }, tx("By association")) : "",
+    ...(choosingAreas ? [] : top.map(group)),
     !choosingAreas && others.length ? el("details", { class: "associations", style: "margin-top:10px" },
       el("summary", {}, tx`Other associations (${others.length})`),
       el("ul", {}, ...others.filter(g => g.areas.length === 1).map(single)),
@@ -119,17 +122,21 @@ function renderAreas() {
 // it, and shown without it. "DNT" alone is no association.
 const assocKey = n => (n || "").trim().replace(/\s+/g, " ").replace(/^dnt ?\| ?/i, "").toLowerCase();
 const assocName = n => (n || "").trim().replace(/^DNT ?\| ?/i, "");
+const LARGEST = 10;     // the associations shown first, by kilometres of route; the rest are folded under one
+// The associations, the most kilometres of route first: each with its areas, how many routes and how far its
+// stretches of them go there.
 function byAssociation() {
   const groups = new Map();
   for (const a of areas) for (const s of a.associations || []) {
     const key = assocKey(s.name);
     if (!key || key === "dnt") continue;
-    if (!groups.has(key)) groups.set(key, { key, name: assocName(s.name), full: s.name, areas: [], routes: 0 });
+    if (!groups.has(key)) groups.set(key, { key, name: assocName(s.name), full: s.name, areas: [], routes: 0, m: 0 });
     const g = groups.get(key);
     g.areas.push({ ...a, theirs: s.routes });
     g.routes += s.routes;
+    g.m += s.route_m || 0;
   }
-  return [...groups.values()].sort((x, y) => y.routes - x.routes || x.name.localeCompare(y.name, "nb"));
+  return [...groups.values()].sort((x, y) => y.m - x.m || y.routes - x.routes || x.name.localeCompare(y.name, "nb"));
 }
 // The routes added to this area from another (sun27 in Breheimen), and, for the route responsible, a way to add more.
 function addedRoutes() {

@@ -106,7 +106,7 @@ dl.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 li.hit .code { font: 600 14px var(--tight); min-width: 50px; }
 li.hit .far { color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 li.hit.area .code { font-size: 16px; text-transform: uppercase; letter-spacing: .03em; }
-/* The areas by association: one's own open, the others folded; an association with one area is one line. */
+/* The areas by association: the ten largest first, each to unfold (one's own open), the rest folded under one. */
 details.associations > summary, details.association > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 details.association { margin-left: 4px; }
 details.association > summary b { font-weight: 600; }

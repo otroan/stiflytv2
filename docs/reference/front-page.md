@@ -11,14 +11,17 @@ It shows what there is and changes nothing about a route; the
 - **The areas** that have routes of yours in use, each with how many routes
   and how far they go. In use means not discontinued and not kept back from
   publishing. Your areas (the profile) come first; then the areas by the
-  associations that maintain their routes, your association open (the one in
-  your profile, else the one with most routes in your areas, else the
-  largest), the other associations folded under "Other associations": an
-  association with one area is one line, one with several a group of its own,
-  and an area several share (Hardangervidda) is under each, with how many of
-  its routes each has there ("59 of 99 routes"). `owned/areas` says, per
-  area, the associations (`associations`, each once however the routes spell
-  it, with how many routes). A click on a route on the map opens its area. Pointing at an
+  associations that maintain their routes: the ten with the most kilometres
+  of route first, each with an arrow to unfold it and your association
+  unfolded (the one in your profile, else the one with most routes in your
+  areas, else the largest; it is among them even if it is smaller), then the
+  other associations folded under "Other associations", where an association
+  with one area is one line and one with several a group of its own. An area
+  several share (Hardangervidda) is under each, with how many of its routes
+  each has there ("59 of 99 routes"). `owned/areas` says, per area, the
+  associations (`associations`, each once however the routes spell it, with
+  how many routes and how far its stretches of them go on foot, `route_m`,
+  each route walked for itself). A click on a route on the map opens its area. Pointing at an
   area in the list (with the mouse, or the keyboard) makes its routes stand
   out on the map in yellow, as pointing at a route does, the routes added to
   it from another area's letters too.

@@ -52,25 +52,30 @@ def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:
         LEFT JOIN core.edge e ON e.id = l.edge_id LEFT JOIN core.edge_revision v ON v.id = e.current_revision_id
         GROUP BY 1 ORDER BY 2 DESC, 1""", {"a": [a for a, _ in pairs], "r": [r for _, r in pairs], "season": season})
     # Who maintains the routes of each area: each association once however it is spelt, with how many of the area's
-    # routes it maintains, the whole route or a stretch of it. "DNT" alone is said as it is.
+    # routes it maintains, the whole route or a stretch of it, and how far on foot its stretches of them go (each
+    # route walked for itself, as the area's own length). "DNT" alone is said as it is.
     named = conn.execute(f"""
         WITH member AS (
             SELECT lower(left(t.code, 3)) AS area, t.id FROM core.route t WHERE {_IN_USE} AND t.code ~* '^[a-z]{{3}}'
             UNION SELECT m.area, m.id FROM unnest(%(a)s::text[], %(r)s::uuid[]) m(area, id))
-        SELECT m.area, t.id, t.maintainers || coalesce((SELECT array_agg(DISTINCT x) FROM core.route_leg l,
-                                                         unnest(l.maintainers) x WHERE l.route_id = t.id), '{{}}')
-        FROM member m JOIN core.route t ON t.id = m.id""",
+        SELECT m.area, t.id, x.m, coalesce(sum({_LEN}) FILTER (WHERE v.kind <> 'water'), 0)
+        FROM member m JOIN core.route t ON t.id = m.id JOIN core.route_leg l ON l.route_id = t.id
+        JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id,
+             unnest(coalesce(l.maintainers, t.maintainers)) AS x(m)
+        GROUP BY 1, 2, 3""",
         {"a": [a for a, _ in pairs], "r": [r for _, r in pairs], "season": season}).fetchall()
     spelt: dict[str, Counter] = {}
     of: dict[str, dict[str, set]] = {}
-    for area, route, names in named:
-        for n in names or []:
-            spelt.setdefault(whose.norm(n), Counter())[n] += 1
-            of.setdefault(area, {}).setdefault(whose.norm(n), set()).add(route)
+    far: dict[str, Counter] = {}
+    for area, route, name, metres in named:
+        spelt.setdefault(whose.norm(name), Counter())[name] += 1
+        of.setdefault(area, {}).setdefault(whose.norm(name), set()).add(route)
+        far.setdefault(area, Counter())[whose.norm(name)] += metres
     for a in told:
         a["added"] = more.get(a["area"], [])
         a["name"] = area_names.name(a["area"])
-        a["associations"] = sorted(({"name": spelt[k].most_common(1)[0][0], "routes": len(ids)}
+        a["associations"] = sorted(({"name": spelt[k].most_common(1)[0][0], "routes": len(ids),
+                                     "route_m": round(far[a["area"]][k])}
                                     for k, ids in of.get(a["area"], {}).items()), key=lambda x: (-x["routes"], x["name"]))
     return told
 
