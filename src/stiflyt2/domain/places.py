@@ -417,6 +417,13 @@ def at_node(conn, node_id: str, author: str, name: str | None = None) -> str:
     if not given and _named(conn, name, after["stedsnavn_id"]):
         raise Conflict(tx("there is already a place called {0}: name this one by hand", name))
     hut = after if after and after["kind"] == "hut" else None
+    if hut and hut["stedsnavn_id"]:
+        # Named by hand or not, it is that hut: a hut that is a place already is not made one twice.
+        made = conn.execute("""SELECT p.name FROM core.place p JOIN core.source_reference sr ON sr.subject_type = 'place'
+                                   AND sr.subject_id = p.id AND sr.source_key = 'stedsnavn' AND sr.external_id = %s
+                               WHERE p.status = 'confirmed' LIMIT 1""", (str(hut["stedsnavn_id"]),)).fetchone()
+        if made:
+            raise Conflict(tx("{0} is a place already: make this junction one of its arrival points", made[0]))
     place_id = str(conn.execute(
         """INSERT INTO core.place (name, kind, geom, reviewed, primary_node_id)
            SELECT %s, %s, coalesce((SELECT s.geom FROM source_index.place s WHERE s.place_id = %s LIMIT 1),

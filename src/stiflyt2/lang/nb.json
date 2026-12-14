@@ -722,6 +722,7 @@
 "{0} has no stretches: it is no route, and is withdrawn rather than done": "{0} har ingen strekninger: den er ingen rute, og trekkes tilbake i stedet for å settes til ferdig",
 "{0} has no summer route {1} of ours: a winter route has the number of the summer route it goes with": "{0} har ingen sommerrute {1} hos oss: en vinterrute har nummeret til sommerruta den hører sammen med",
 "{0} in the practice copy": "{0} i øvingskopien",
+"{0} is a place already: make this junction one of its arrival points": "{0} er allerede et sted: gjør heller dette krysset til et av ankomstpunktene der",
 "{0} is a new route: it has no name yet": "{0} er en ny rute: den har ikke navn ennå",
 "{0} is a winter route: a trip is planned over the summer's routes": "{0} er en vinterrute: en tur planlegges over sommerens ruter",
 "{0} is a {1} route's candidate: a route takes pieces of its own season only": "{0} er kandidat til en {1}rute: en rute tar bare biter fra sin egen sesong",

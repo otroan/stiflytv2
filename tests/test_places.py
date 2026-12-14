@@ -184,6 +184,15 @@ def test_a_hut_made_a_place_by_hand_is_not_made_again_from_its_proposal(conn):
                         WHERE p.status = 'confirmed' AND sr.detail->>'anchor_id' = %s""", ARENTZBU) == 0
 
 
+def test_a_hut_that_is_a_place_is_not_made_one_again_under_another_name(conn):
+    """A junction beside a hut that is a place already is one of its arrival points, not a second place."""
+    places.adopt(conn, ARENTZBU, AUTHOR)
+    beside = one(conn, """INSERT INTO core.node (geom) SELECT ST_Translate(geom, 40, 0) FROM source_index.anchor
+                          WHERE id = %s RETURNING id""", ARENTZBU)
+    with pytest.raises(places.Conflict, match="Arentzbu is a place already"):
+        places.at_node(conn, str(beside), AUTHOR, "Another hut")
+
+
 def test_a_junction_or_dead_end_becomes_a_place_under_a_name_given_by_hand(conn):
     # Such an anchor has only the nearest place name, which may not be what the spot is called.
     anchor, nearest = conn.execute(
@@ -279,7 +288,7 @@ def test_an_end_is_named_after_what_lies_there_when_no_hut_does(conn):
     assert named["what"] == "the road" and named["name"].startswith(road) and named["stedsnavn_id"] is None
 
 
-def test_two_places_that_are_one_are_made_one_and_what_lies_round_a_place_is_listed(conn):
+def test_two_places_that_are_one_are_made_one_and_what_lies_round_a_place_is_listed(conn, monkeypatch):
     """A hut with an arrival point of its own that no route reaches, and a place made by hand where the route ends."""
     from stiflyt2.domain import identity, routes
 
@@ -295,8 +304,11 @@ def test_two_places_that_are_one_are_made_one_and_what_lies_round_a_place_is_lis
     assert (there["metres"], there["place"], there["routes"]) == (
         120, None, [{"id": route, "code": "bre18", "version": routes.detail(conn, route)["version"], "season": "summer",
                      "ends_here": True}])
-    # Somebody makes a place of that end, by the same name: now the hut is there twice.
-    by_hand = places.at_node(conn, end["id"], AUTHOR, "Hytta ved veien")
+    # Somebody made a place of that end by the same name, before a hut was told by its entry in Stedsnavn: now the
+    # hut is there twice. (A hut that is a place already is no longer made one again.)
+    with monkeypatch.context() as m:
+        m.setattr(places, "name_near", lambda c, node_id: None)
+        by_hand = places.at_node(conn, end["id"], AUTHOR, "Hytta ved veien")
     found = places.around(conn, hut)
     assert [(o["metres"], o["same_name"], o["access_points"]) for o in found["places"] if o["id"] == by_hand] == [(120, True, 1)]
     assert next(e for e in found["ends"] if e["id"] == end["id"])["place"] == "Hytta ved veien"
