@@ -1,8 +1,8 @@
 """What the three letters of an area stand for: DNT's areas, as the route numbers in Turrutebasen begin.
 
-Shown beside the letters wherever areas are listed (Ole, 2026-12-10: "hva med i det minste å skrive ut hele navnet.
-HAR - Hardangervidda, JOT - Jotunheimen?"). An area that is not here is shown by its letters alone: a name is put
-here when it is known, not guessed from where its routes lie.
+Shown beside the letters wherever areas are listed (asked for 2026-12-10). An area that is not here is shown by its
+letters alone: a name is put here when it is known, not guessed from where its routes lie. The names added on
+2026-12-13/14 are the route responsible's, and those in the contents of "Til fots i Norge".
 """
 from __future__ import annotations
 
@@ -11,24 +11,31 @@ NAMES = {
     "ble": "Blefjell",
     "bre": "Breheimen",
     "dov": "Dovrefjell",
+    "eik": "Eikesdals- og Romsdalsfjellene",
     "etn": "Etne-, Saudafjellene og Folgefonna",
     "fem": "Femundsmarka",
+    "fhv": "Finnemarka, Holleia og Vikerfjell",
     "fin": "Finnmark",
+    "fjo": "Fjordane",
     "fsk": "Finnskogen",
+    "gau": "Gausdal Vestfjell",
     "har": "Hardangervidda",
     "hed": "Hedmark",
     "hul": "Huldreheimen",
     "jot": "Jotunheimen",
     "lil": "Lillehammer",
+    "lvh": "Lofoten, Vesterålen og Hinnøya",
     "nar": "Narvik",
     "nor": "Norefjell",
     "ntr": "Nord-Trøndelag",
     "osl": "Oslomarka",
     "ost": "Østfold",
+    "ran": "Rana–Nord-Helgeland",
     "ron": "Rondane",
     "ryf": "Ryfylkeheiane",
     "sal": "Saltfjellet – Svartisen",
     "set": "Setesdalsheiane",
+    "she": "Sør-Helgeland",
     "ska": "Skarvheimen",
     "sul": "Sulitjelma",
     "sun": "Sunnmøre",
