@@ -1,4 +1,4 @@
-# Discontinued, not published, withdrawn
+# Discontinued, not published, withdrawn, a sketch
 
 A route that is kept for its history, kept and not shown, or no route of ours. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
 
@@ -44,6 +44,25 @@ that is not published
   Kartverket is asked to take its number off, with the reason;
 - is otherwise a route like any other: in the list (with "Not published"), on
   the map, in the network checks and the to-do list, and it can be done.
+
+## A route that is a sketch
+
+A route laid out roughly by a script and not looked at is a sketch
+(`core.route.sketch`, saying why; domain migration `d0024`). The routes of
+Til fots i Norge (2005) that Turrutebasen lacks are laid out so: through the
+names in the book's text, along the mapped paths as far as they lead, across
+country on the planner's lattice (round water, nowhere steeper than 35
+degrees) and straight where that goes far round; discontinued, with the
+book's text, and a sketch.
+
+A sketch is in none of the default views: not among an area's routes or its
+discontinued ones, not on the map, not on the field page, not in the numbers.
+"Show the sketches" under the area's routes lists them and draws them on the
+map, brown and dashed; opened, one says "Sketch, laid out automatically" and
+why. It is changed in the route editor as any route, and "Make it a route
+proper" (front page or editor, `DELETE /api/v1/owned/routes/{id}/sketch`)
+takes the mark away: from then on it is what it says, in use or discontinued.
+On the map's tiles sketches are `sketch_ids`, apart from `ids` and `gone_ids`.
 
 ## A route that is no route
 

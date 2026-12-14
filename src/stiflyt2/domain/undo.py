@@ -49,6 +49,8 @@ _WHAT = {
     "route.unpublished": later("{code} said not to be published"),
     "route.published": later("{code} published after all"),
     "route.taken_up_again": later("{code} said to be in use again"),
+    "route.sketched": later("{code} said to be a sketch"),
+    "route.promoted": later("{code} made a route proper"),
     "route.reopened": later("{code} said not to be done"),
     "route.leg_removed": later("a stretch taken out of {code}"),
     "route.stretch_added": later("{code} carried on along a stretch"),

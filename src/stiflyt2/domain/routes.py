@@ -579,6 +579,31 @@ def take_up_again(conn, route_id: str, version: int, author: str) -> None:
     _touch(conn, route_id, author)
 
 
+def sketch(conn, route_id: str, version: int | None, author: str, why: str) -> None:
+    """Say that the route is a sketch: laid out roughly (by a script, from a guide) and not yet looked at. It is in
+    none of the default views, and can be shown, greyed, and changed as any route. Said again, the reason changes."""
+    route = _route(conn, route_id, version)
+    why = (why or "").strip()
+    if not why:
+        raise Invalid(tx("say why the route is a sketch"))
+    if conn.execute("SELECT sketch FROM core.route WHERE id = %s", (route_id,)).fetchone()[0] == why:
+        return
+    conn.execute("UPDATE core.route SET sketch = %s WHERE id = %s", (why, route_id))
+    _event(conn, author, "route.sketched", route_id, {"why": why})
+    _touch(conn, route["id"], author)
+
+
+def promote(conn, route_id: str, version: int, author: str) -> None:
+    """Make a sketch a route proper: it is shown as any route from then on, in use or discontinued as it says."""
+    _route(conn, route_id, version)
+    was = conn.execute("SELECT sketch FROM core.route WHERE id = %s", (route_id,)).fetchone()[0]
+    if was is None:
+        raise Conflict(tx("the route is no sketch"))
+    conn.execute("UPDATE core.route SET sketch = NULL WHERE id = %s", (route_id,))
+    _event(conn, author, "route.promoted", route_id, {"was": was})
+    _touch(conn, route_id, author)
+
+
 def unpublish(conn, route_id: str, version: int, author: str, why: str) -> None:
     """Say that the route is not to be published: kept here, and not handed on.
 
@@ -3629,7 +3654,7 @@ def detail(conn, route_id: str) -> dict:
                                   r.maintainers AS maintained_by, r.grading, r.special_type,
                                   r.discontinued_since, r.discontinued_why, r.description, r.description_back,
                                   r.unpublished_why, r.utno_id, r.onward_from::text, p.name AS onward_place,
-                                  r.onward_to, r.onward_m
+                                  r.onward_to, r.onward_m, r.sketch
                            FROM core.route r LEFT JOIN core.place p ON p.id = r.onward_from
                            WHERE r.id = %(id)s AND r.status = 'active'""",
                   {"id": route_id})
@@ -3802,26 +3827,27 @@ OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes
 def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes:
     """The routes of ours of a season on one map tile (a Mapbox vector tile, layer "routes"), with what the front
     page asks of each line: the routes in use that run there (`ids`, `codes_in_use`), the discontinued ones
-    (`gone_ids`), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
+    (`gone_ids`), the sketches (`sketch_ids`, shown only when asked for), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
     an area (`areas`), and the kind of ground (`kind`). Lists are written `|a|b|`, for the map to ask with `in`.
     From OVERVIEW_BELOW each stretch is a line of its own with its id (`edge_id`); below it the stretches that say
     the same are one line, simplified to what shows."""
     width = WEB_MERCATOR_WIDTH / 2 ** z
     overview = z < OVERVIEW_BELOW
     drawn = ("""SELECT ST_AsMVTGeom(ST_Simplify(ST_LineMerge(ST_Collect(ST_Transform(l.geom, 3857))), %(tolerance)s * 4),
-                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.unused, l.areas
+                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.sketch_ids, l.unused, l.areas
                 FROM lines l, b WHERE ST_Length(l.geom) > %(pixel)s
-                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.unused, l.areas, b.tile""" if overview else
+                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.sketch_ids, l.unused, l.areas, b.tile""" if overview else
              """SELECT ST_AsMVTGeom(ST_Simplify(ST_Transform(l.geom, 3857), %(tolerance)s), b.tile, 4096, 64, true) AS geom,
-                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.unused, l.areas
+                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.sketch_ids, l.unused, l.areas
                 FROM lines l, b""")
     row = conn.execute(f"""
         WITH b AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS tile,
                           ST_Transform(ST_TileEnvelope(%(z)s, %(x)s, %(y)s, margin => 0.02), 25833) AS area),
         legs AS (
             SELECT e.id AS edge, r.geom, r.kind, rt.id AS route, rt.code,
-                   rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL AS in_use,
-                   rt.discontinued_since IS NOT NULL AND rt.unpublished_why IS NULL AS gone
+                   rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL AND rt.sketch IS NULL AS in_use,
+                   rt.discontinued_since IS NOT NULL AND rt.unpublished_why IS NULL AND rt.sketch IS NULL AS gone,
+                   rt.sketch IS NOT NULL AND rt.unpublished_why IS NULL AS sketch
             FROM b, core.edge_revision r
             JOIN core.edge e ON e.current_revision_id = r.id
             JOIN core.route_leg l ON l.edge_id = e.id
@@ -3832,8 +3858,9 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS ids,
                    '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS codes_in_use,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE gone), '') || '|' AS gone_ids,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE sketch), '') || '|' AS sketch_ids,
                    NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use) AS used
-            FROM legs GROUP BY edge, geom, kind HAVING bool_or(in_use) OR bool_or(gone)),
+            FROM legs GROUP BY edge, geom, kind HAVING bool_or(in_use) OR bool_or(gone) OR bool_or(sketch)),
         lines AS (
             SELECT e.*, '|' || coalesce((SELECT string_agg(a, '|' ORDER BY a) FROM (
                        SELECT lower(left(rt.code, 3)) AS a FROM core.route rt WHERE rt.id = ANY(e.used)

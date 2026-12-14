@@ -1797,6 +1797,8 @@ const ROUTE_EVENT = {
   "route.unpublished": p => tx`Said not to be published: ${p.why}`,
   "route.published": () => tx("Published after all"),
   "route.taken_up_again": () => tx("Said to be in use again"),
+  "route.sketched": p => tx`Said to be a sketch: ${p.why}`,
+  "route.promoted": () => tx("Made a route proper"),
   "route.reviewed": () => tx("Said to be done"),
   "route.reopened": () => tx("Not done after all"),
   "route.laid_beside": p => tx`Laid on the mapped paths and roads beside it: ${many(p.stretches, "stretch", "stretches")}, ${p.to_m} m from ${p.from_m} m`,
@@ -2724,6 +2726,11 @@ function renderOwnedRoute(route, problem, note) {
   selected.replaceChildren(
     backBar(route.code),
     el("h2", {}, tx("Your route")),
+    // A sketch: laid out roughly by a script, and not looked at. Made a route proper, the mark goes.
+    route.sketch ? el("div", { style: "margin-bottom:6px" }, el("span", { class: "tag none" }, tx("sketch")),
+      el("span", { class: "sub" }, tx` ${route.sketch.replace(/[.\s]+$/, "")}. Not shown unless asked for. `),
+      can ? el("button", { class: "link", title: tx("Shown as any route from then on, in use or discontinued as it says"),
+                           onclick: () => change(() => send("DELETE", `owned/routes/${route.id}/sketch?version=${route.version}`)) }, tx("Make it a route proper")) : "") : "",
     D ? el("div", { style: "margin-bottom:6px" }, el("span", { class: "tag none" }, tx("discontinued")),
       el("span", { class: "sub" }, tx` since ${new Date(D.since).toLocaleDateString(DATES, { day: "numeric", month: "long", year: "numeric" })}: ${D.why.replace(/[.\s]+$/, "")}. Kept here, with its history. `),
       can ? el("button", { class: "link", onclick: () => { discForm.hidden = false; whyInput.focus(); } }, tx("Change")) : "", can ? " " : "",

@@ -1892,6 +1892,35 @@ def test_what_til_fots_i_norge_says_of_a_route_is_kept_beside_its_description_an
     assert not numbers.why_taken(conn, "bre18", route_id=route)
 
 
+def test_a_sketch_is_in_none_of_the_default_views_until_it_is_made_a_route_proper(conn):
+    """A route laid out roughly by a script is a sketch: apart from those in use and the discontinued ones, in its own
+    list of the area and its own list on the map's tiles; made a route proper, it is as it was said to be."""
+    from stiflyt2.domain import overview
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    routes.discontinue(conn, route, routes.detail(conn, route)["version"], AUTHOR, "Med i Til fots i Norge (2005)")
+    with conn.transaction(), pytest.raises(routes.Invalid, match="why the route is a sketch"):
+        routes.sketch(conn, route, None, AUTHOR, " ")
+    routes.sketch(conn, route, None, AUTHOR, "Lagt ut automatisk etter Til fots i Norge (2005)")
+    assert routes.detail(conn, route)["sketch"] == "Lagt ut automatisk etter Til fots i Norge (2005)"
+    area = overview.area(conn, "bre")
+    assert [r["code"] for r in area["sketches"]] == ["bre18"] and "bre18" not in [r["code"] for r in area["routes"] + area["discontinued"]]
+    # On the tiles: under sketch_ids, not as a route in use nor as a discontinued one (bre18 alone runs there).
+    import math
+    w, s_, e, n = routes.bounds(conn, route=route)
+    lon, lat, z = (w + e) / 2, (s_ + n) / 2, 12
+    body = routes.tile(conn, z, int((lon + 180) / 360 * 2 ** z),
+                       int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z))
+    assert route.encode() in body and b"sketch_ids" in body and b"|bre18|" not in body
+    # Made a route proper: discontinued, as it was said to be, and in none of the sketches.
+    with conn.transaction(), pytest.raises(routes.Conflict, match="changed since"):
+        routes.promote(conn, route, 0, AUTHOR)
+    routes.promote(conn, route, routes.detail(conn, route)["version"], AUTHOR)
+    area = overview.area(conn, "bre")
+    assert "bre18" in [r["code"] for r in area["discontinued"]] and not area["sketches"]
+    with conn.transaction(), pytest.raises(routes.Conflict, match="no sketch"):
+        routes.promote(conn, route, routes.detail(conn, route)["version"], AUTHOR)
+
+
 def test_the_routes_are_drawn_from_tiles_with_what_the_page_asks_of_them_and_a_mark_that_changes(conn):
     """The front page holds none of the lines: it draws the tiles it shows, asks where an area or a route is, and
     asks for the tiles anew when the mark changes."""

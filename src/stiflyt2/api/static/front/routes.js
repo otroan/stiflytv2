@@ -10,8 +10,26 @@ const matching = rows => { const words = seek.trim().toLowerCase().split(/\s+/).
 function routesListed() { return over ? matching(over.routes) : []; }
 // The routes given up in the terrain and kept for their history: listed apart, under those in use.
 function goneListed() { return over ? matching(over.discontinued || []) : []; }
-// A route of the area by its code: one in use, or one that is discontinued (it says so: `discontinued`).
-function routeCalled(code) { return over ? over.routes.find(x => x.code === code) || (over.discontinued || []).find(x => x.code === code) || null : null; }
+// A route of the area by its code: one in use, one that is discontinued (it says so: `discontinued`), or a sketch.
+function routeCalled(code) {
+  return over ? over.routes.find(x => x.code === code) || (over.discontinued || []).find(x => x.code === code)
+    || (over.sketches || []).find(x => x.code === code) || null : null;
+}
+// The sketches: laid out roughly by a script (from Til fots i Norge) and not looked at. Not in the lists or on the map
+// unless asked for; then greyed, brown and dashed.
+let sketchesShown = false;
+function sketchFold() {
+  const all = over.sketches || [], rows = matching(all);
+  if (!all.length) return "";
+  const box = el("input", { type: "checkbox", checked: sketchesShown ? "" : false, onchange: e => { sketchesShown = e.target.checked; render(); } });
+  return el("div", { class: "how sketches", style: "margin-top:10px" },
+    el("label", { style: "display:flex;gap:8px;align-items:baseline;cursor:pointer" }, box, tx`Show the sketches (${all.length})`),
+    el("div", { class: "sub" }, tx("Laid out automatically from Til fots i Norge (2005), roughly, and not looked at. Not in the numbers above. Each can be changed in the route editor and made a route proper.")),
+    sketchesShown ? (rows.length ? el("ul", { class: "sketched" }, ...rows.map(r => el("li", { class: "hit", tabindex: 0, title: r.sketch, onclick: () => showRoute(r.code), onkeydown: enter(() => showRoute(r.code)) },
+        el("span", { class: "code" }, r.code), el("span", { class: "grow" }, r.name || el("span", { class: "sub" }, tx("no name"))),
+        el("span", { class: "far" }, km(r.on_foot_m / 1000)), el("span", { class: "tag" }, tx("sketch")))))
+      : el("div", { class: "sub" }, tx("None of them is called that."))) : "");
+}
 const goneSays = r => tx`Discontinued since ${new Date(`${r.discontinued.since}T12:00:00`).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" })}: ${r.discontinued.why}`;
 let goneOpen = false;            // whether the list of the discontinued routes is unfolded
 function goneFold() {
@@ -176,6 +194,7 @@ function renderArea() {
     S.routes && !rows.length ? el("div", { class: "sub" }, tx("None.")) : "",
     problem ? el("div", { class: "error" }, problem) : "",
     goneFold(),
+    sketchFold(),
     addedRoutes());
 }
 // Back from a route: to the issue or the report it was opened from, else to the list of the part one is in.
@@ -190,8 +209,9 @@ function routeSteps() {
   if (view === "reports") { const { rows, others } = upkeepListed(); return others.some(x => x.code === route) ? others : rows; }
   if (view === "landowners") return over ? over.routes.slice().sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })) : [];
   if (view !== "routes") return [];
-  const gone = goneListed();           // a discontinued route steps through the discontinued ones
-  return gone.some(x => x.code === route) ? gone : routesListed();
+  const gone = goneListed();           // a discontinued route steps through the discontinued ones, a sketch the sketches
+  const sketches = over ? matching(over.sketches || []) : [];
+  return gone.some(x => x.code === route) ? gone : sketches.some(x => x.code === route) ? sketches : routesListed();
 }
 function renderRoute() {
   const rows = routeSteps(), r = routeCalled(route), i = rows.findIndex(x => x.code === route);
@@ -214,7 +234,12 @@ function renderRoute() {
   panel.replaceChildren(back,
     el("h2", {}, el("span", { class: "code" }, r.code), r.name || ""),
     // Given up in the terrain and kept for its history: said first, before anything else about it.
-    r.discontinued ? el("div", { class: "notice-box gone", id: "gone-said" }, el("strong", {}, tx("Discontinued. ")), goneSays(r).replace(/^Discontinued s/, "S")) : "",
+    r.sketch ? el("div", { class: "notice-box gone", id: "sketch-said" }, el("strong", {}, tx("Sketch, laid out automatically. ")), r.sketch,
+      (me.features || []).includes("routes") && D ? el("div", { class: "actions", style: "margin-top:6px" },
+        el("button", { class: "btn", title: tx("Shown as any route from then on, in use or discontinued as it says"),
+          onclick: async () => { try { await send("DELETE", `owned/routes/${r.id}/sketch?version=${D.version}`); await loadArea(); render(); } catch (err) { problem = err.message; render(); } } },
+          tx("Make it a route proper"))) : "") : "",
+    r.discontinued && !r.sketch ? el("div", { class: "notice-box gone", id: "gone-said" }, el("strong", {}, tx("Discontinued. ")), goneSays(r).replace(/^Discontinued s/, "S")) : "",
     ...inForce(r.id).map(noticeBox),
     el("dl", { class: "facts" },
       el("dt", {}, tx("Length")), el("dd", {}, tx`${km(r.on_foot_m / 1000)} on foot`,

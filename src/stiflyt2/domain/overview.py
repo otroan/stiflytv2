@@ -11,9 +11,13 @@ from stiflyt2.domain import area_names, routes, whose
 from stiflyt2.ops import areas as areas_of
 
 # In use, and of the season asked for (%(season)s).
-_IN_USE = "t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL"
+_IN_USE = ("t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL "
+           "AND t.sketch IS NULL")
 # Given up in the terrain and kept here for its history, of the season asked for. What is not published is not shown.
-_GONE = "t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NOT NULL AND t.unpublished_why IS NULL"
+_GONE = ("t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NOT NULL AND t.unpublished_why IS NULL "
+         "AND t.sketch IS NULL")
+# Sketches: laid out roughly by a script and not looked at; listed apart, and shown only when asked for.
+_SKETCH = "t.status = 'active' AND t.season = %(season)s AND t.sketch IS NOT NULL AND t.unpublished_why IS NULL"
 _LEGS = """core.route t JOIN core.route_leg l ON l.route_id = t.id
            JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id"""
 _LEN = "ST_Length(ST_Transform(v.geom, 4326)::geography)"
@@ -89,7 +93,8 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
 
     `discontinued` is the routes given up in the terrain and kept for their
     history, each with its length, since when and why: they are in none of
-    the numbers.
+    the numbers. `sketches` is the routes laid out roughly by a script and not
+    looked at (`sketch` says why), apart from both: also in none of the numbers.
 
     `statistics` counts ground once where routes share a stretch, and says
     how much of it is marked; the highest and lowest the routes go; how many
@@ -103,7 +108,9 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     mine = f"{_IN_USE} AND {here}"
     listed = _listed(conn, mine, a)
     gone = _listed(conn, f"{_GONE} AND {here}", a, ", t.discontinued_since AS since, t.discontinued_why AS why")
-    graphs = {r["id"]: routes._graph(conn, r["id"]) for r in listed + gone}
+    sketches = _listed(conn, f"{_SKETCH} AND {here}", a, ", t.sketch AS sketch, t.discontinued_since AS since, "
+                                                         "t.discontinued_why AS why")
+    graphs = {r["id"]: routes._graph(conn, r["id"]) for r in listed + gone + sketches}
     place = {n["id"]: n["name"] for n in _rows(conn, """
         SELECT n.id::text AS id, p.name FROM core.node n
         JOIN core.place p ON p.id = n.place_id AND p.status = 'confirmed'
@@ -121,6 +128,12 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         r.update(name=r["name"] or routes.named_after(graph["shape"], [place.get(n) for n in graph["ends"]]),
                  discontinued={"since": r.pop("since"), "why": r.pop("why")})
         del r["grading"]
+    for r in sketches:
+        graph = graphs[r["id"]]
+        since, why = r.pop("since"), r.pop("why")
+        r.update(name=r["name"] or routes.named_after(graph["shape"], [place.get(n) for n in graph["ends"]]),
+                 discontinued={"since": since, "why": why} if since else None)
+        del r["grading"]
     ground = _rows(conn, f"""
         SELECT round(coalesce(sum(m) FILTER (WHERE kind <> 'water'), 0))::int AS ground_m,
                round(coalesce(sum(m) FILTER (WHERE kind <> 'water' AND marked), 0))::int AS marked_m,
@@ -137,7 +150,7 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     with_heights = [r for r in listed if r["high_m"] is not None]
     top = max(with_heights, key=lambda r: r["high_m"], default=None)
     bottom = min(with_heights, key=lambda r: r["low_m"], default=None)
-    return {"area": a["a"], "routes": listed, "discontinued": gone, "statistics": {
+    return {"area": a["a"], "routes": listed, "discontinued": gone, "sketches": sketches, "statistics": {
         "routes": len(listed),
         "route_m": sum(r["on_foot_m"] for r in listed), **ground,
         "highest": top and {"metres": top["high_m"], "route": top["code"]},

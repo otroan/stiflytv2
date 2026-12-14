@@ -7,6 +7,7 @@ const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";  
 const PHOTO_BLUE = "#3949ab";   // where a photo was taken
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
 const GONE_GREY = "#7a8691";    // a discontinued route, open: grey and dotted, plainly not one to walk
+const SKETCH = "#8a6a3a";       // a sketch, laid out roughly by a script: brown and dashed, plainly not looked at
 const OPEN_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7];        // the open route
 const SINCE_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 6];     // how long since a stretch was done
 // A line some route in use runs over. One that only discontinued routes run over is there for the route that is open.
@@ -53,6 +54,9 @@ const map = new maplibregl.Map({
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "line-dasharray": [0, 2], "line-opacity": 0.75 } },
       { id: "routes-water", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "water"]], layout: { "line-join": "round" },
         paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 15, 4], "line-dasharray": [2.5, 1.5], "line-opacity": 0.8 } },
+      // The sketches (laid out roughly by a script from a guide): only when asked for, thin, brown and dashed.
+      { id: "routes-sketch", type: "line", source: "routes", "source-layer": "routes", filter: ["!=", ["get", "sketch_ids"], "||"],
+        layout: { "line-join": "round", visibility: "none" }, paint: { "line-color": SKETCH, "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.8 } },
       // How long since each stretch was inspected, or had a work party (the feature `reports`): the latest on top.
       { id: "since", type: "line", source: "since", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "t"] },
         paint: { "line-color": ["get", "colour"], "line-width": SINCE_WIDTH } },
@@ -168,8 +172,9 @@ function drawMap() {
     map.setPaintProperty("routes-edge", "line-width", ROUTE_EDGE[winter ? "winter" : "summer"]);
     map.setPaintProperty("routes-edge", "line-opacity", area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9);
     // The route that is open. A discontinued one is grey and dotted: there, and plainly not one to walk.
-    const walked = route && routeCalled(route), gone = Boolean(walked && walked.discontinued);
-    const mine = ["in", `|${walked ? walked.id : "none"}|`, ["get", gone ? "gone_ids" : "ids"]];
+    const walked = route && routeCalled(route), sketch = Boolean(walked && walked.sketch), gone = Boolean(walked && (walked.discontinued || sketch));
+    const mine = ["in", `|${walked ? walked.id : "none"}|`, ["get", sketch ? "sketch_ids" : gone ? "gone_ids" : "ids"]];
+    map.setLayoutProperty("routes-sketch", "visibility", typeof sketchesShown !== "undefined" && sketchesShown ? "visible" : "none");
     // Among the reports the open route is an outline, ice and all: the colour of how long since it was done is in it.
     const outline = view === "reports";
     map.setPaintProperty("route-open", "line-color", outline ? css("--ink") : gone ? GONE_GREY : routeColour);

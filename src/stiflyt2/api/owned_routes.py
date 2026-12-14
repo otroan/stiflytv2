@@ -652,6 +652,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             routes.take_up_again(conn, route_id, version, author)
             return routes.detail(conn, route_id)
 
+    @app.delete(f"{V1}/{{route_id}}/sketch")
+    def promote(route_id: str, version: int, author: Editor) -> dict:
+        """Make a sketch (laid out roughly by a script) a route proper: shown as any route from then on."""
+        with write.connection() as conn:
+            routes.promote(conn, route_id, version, author)
+            return routes.detail(conn, route_id)
+
     @app.get(f"{V1}/{{route_id}}/changes")
     def changes(route_id: str) -> list[dict]:
         """The changes to a route and its line that can be taken back, newest first."""
