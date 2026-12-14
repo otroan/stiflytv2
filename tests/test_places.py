@@ -135,10 +135,10 @@ def test_places_are_made_by_default_and_follow_their_proposals(conn, monkeypatch
     first = places.make_default(conn)
     # Proposals whose place a person withdrew earlier (other tests do) are left alone.
     made, left = first["made"], first["left withdrawn"]
-    assert made >= 2 and made + left == named
+    assert made >= 2 and made + left + first["there already"] == named
     assert conn.execute("""SELECT count(*), bool_or(reviewed) FROM core.place
                            WHERE status = 'confirmed'""").fetchone() == (made, False)
-    rest = {"made": 0, "made again": 0, "withdrawn": 0, "left withdrawn": left}
+    rest = {"made": 0, "made again": 0, "withdrawn": 0, "left withdrawn": left, "there already": first["there already"]}
     assert places.make_default(conn) == {**rest, "kept": made}  # nothing has changed
 
     def place_of(anchor):
@@ -170,6 +170,18 @@ def test_places_are_made_by_default_and_follow_their_proposals(conn, monkeypatch
     # Everything made by default is in the automatic author's own, closed, changesets.
     assert conn.execute("SELECT count(*) FROM core.changeset WHERE author = %s AND state = 'open'",
                         (places.AUTOMATIC,)).fetchone() == (0,)
+
+
+def test_a_hut_made_a_place_by_hand_is_not_made_again_from_its_proposal(conn):
+    """Taking in an area makes a place of every hut; one a person made at a junction beside it is that hut."""
+    beside = one(conn, """INSERT INTO core.node (geom) SELECT ST_Translate(geom, 40, 0) FROM source_index.anchor
+                          WHERE id = %s RETURNING id""", ARENTZBU)
+    places.at_node(conn, str(beside), AUTHOR, "Arentzbu")
+    done = places.make_default(conn)
+    assert done["there already"] >= 1
+    assert one(conn, "SELECT count(*) FROM core.place WHERE status = 'confirmed' AND name = 'Arentzbu'") == 1
+    assert one(conn, """SELECT count(*) FROM core.source_reference sr JOIN core.place p ON p.id = sr.subject_id
+                        WHERE p.status = 'confirmed' AND sr.detail->>'anchor_id' = %s""", ARENTZBU) == 0
 
 
 def test_a_junction_or_dead_end_becomes_a_place_under_a_name_given_by_hand(conn):

@@ -502,13 +502,30 @@ def review(conn, place_id: str, version: int, author: str) -> None:
     _touch(conn, place_id, author)
 
 
+def _there_already(conn, anchor_id: str) -> bool:
+    """Whether the thing a proposal stands for is a place already, made some other way: by a person at a junction
+    (named after the same entry in Stedsnavn), or from another proposal. Told by the entry, or by the same name near:
+    a hut within `SAME_NAME_M`, anything else within `NEARBY_M`."""
+    return conn.execute("""
+        SELECT 1 FROM source_index.anchor a, core.place p LEFT JOIN core.node n ON n.id = p.primary_node_id
+        WHERE a.id = %(id)s AND p.status = 'confirmed' AND (
+              (a.id LIKE 'place:%%' AND EXISTS (
+                   SELECT 1 FROM core.source_reference sr WHERE sr.subject_type = 'place' AND sr.subject_id = p.id
+                   AND sr.source_key = 'stedsnavn' AND sr.external_id = substr(a.id, 7)))
+           OR (lower(p.name) = lower(a.name)
+               AND ST_DWithin(coalesce(n.geom, p.geom), a.geom, CASE WHEN a.kind = 'hut' THEN %(same)s ELSE %(near)s END)))
+        LIMIT 1""", {"id": anchor_id, "same": SAME_NAME_M, "near": NEARBY_M}).fetchone() is not None
+
+
 def make_default(conn, area: str | None = None, maintainer: str | None = None) -> dict:
     """Make a place of every proposed hut and parking place that is not one yet.
 
     Places made here are marked as not reviewed. While a place is unreviewed
     it follows its proposal: if the proposal has changed, the place is made
     again. A place a person has reviewed or changed is never touched, and a
-    proposal whose place a person withdrew is left alone.
+    proposal whose place a person withdrew is left alone. Nor is one whose
+    hut or parking place is a place already, made by hand at a junction or
+    from another proposal (`there already`): it is not made twice.
 
     area: only anchors where routes with this three-letter code prefix end.
     maintainer: of those, only where routes that maintainer looks after end (as `whose` compares names).
@@ -535,7 +552,7 @@ def make_default(conn, area: str | None = None, maintainer: str | None = None) -
         JOIN core.source_reference sr ON sr.subject_type = 'place' AND sr.subject_id = e.subject_id
                                      AND sr.ref_type = 'adopted_from'
         WHERE e.type IN ('place.retired', 'place.merged_into') AND e.author <> %s""", (AUTOMATIC,))}
-    done = {"made": 0, "made again": 0, "kept": 0, "left withdrawn": 0, "withdrawn": 0}
+    done = {"made": 0, "made again": 0, "kept": 0, "left withdrawn": 0, "withdrawn": 0, "there already": 0}
     for anchor_id, fingerprint in sorted(current.items()):
         if anchor_id in places:
             place_id, reviewed, was = places[anchor_id]
@@ -547,6 +564,8 @@ def make_default(conn, area: str | None = None, maintainer: str | None = None) -
             done["made again"] += 1
         elif anchor_id in withdrawn:
             done["left withdrawn"] += 1
+        elif _there_already(conn, anchor_id):
+            done["there already"] += 1
         else:
             adopt(conn, anchor_id, AUTOMATIC)
             done["made"] += 1

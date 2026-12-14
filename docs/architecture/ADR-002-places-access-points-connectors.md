@@ -133,6 +133,11 @@ Agreed with the route responsible after the first version was in use.
    proposal changes, the place is made again. A place a person has reviewed
    or changed is never touched, and a proposal whose place a person withdrew
    is not made again. Junctions and dead ends are not made into places.
+   (2026-12-14) Nor is a proposal whose hut or parking place is a place
+   already, made by hand at a junction or from another proposal: told by the
+   same entry in Stedsnavn, or by the same name near (a hut within 3 km,
+   anything else within 300 m). Taking in whole areas had made twelve huts
+   twice.
 2. **A route starts and ends at a node, not necessarily at a place.** Many
    routes end where they meet another route, and such a junction is an
    ordinary node. A place is needed only where something is a destination.
