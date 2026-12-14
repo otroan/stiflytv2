@@ -267,6 +267,17 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
         several = ", " in end["codes"]
         about = {"label": end["codes"], "lon": end["lon"], "lat": end["lat"], "metres": after["metres"]}
         existing = places._named(conn, after["name"], after["stedsnavn_id"])
+        if existing and not conn.execute(
+                """SELECT ST_DWithin(coalesce(pn.geom, p.geom), x.geom, %s) FROM core.place p
+                   LEFT JOIN core.node pn ON pn.id = p.primary_node_id, core.node x
+                   WHERE p.id = %s AND x.id = %s""", (places.SAME_NAME_M, existing, end["node"])).fetchone()[0]:
+            # A place of that name far off (Haugen, Moen: farms by the hundred) is another place. This one is
+            # made under the name, given, which a place made by default would not take while the other has it.
+            out.append({**about, "kind": "place", "action": {"kind": "place", "node": end["node"], "name": after["name"]},
+                        "text": tx("Make {0} a place where {1} end: named after {2}", after["name"], end["codes"], after["after"])
+                                if several else
+                                tx("Make {0} a place where {1} ends: named after {2}", after["name"], end["codes"], after["after"])})
+            continue
         if existing:
             # What it would be named after is a place already. Near enough, this end is one more way in to it.
             if after["stedsnavn_id"] and after["metres"] <= places.ARRIVAL_M:
@@ -396,7 +407,7 @@ def approve(conn, author: str, action: dict) -> str | None:
             routes.remove_leg(conn, route_id, version, action["edge"], author)
         return None
     if kind == "place":
-        places.at_node(conn, action["node"], author)
+        places.at_node(conn, action["node"], author, action.get("name"))
         return None
     if kind == "arrival":
         places.take_in(conn, action["place"], action["node"], author)

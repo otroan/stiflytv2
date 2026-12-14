@@ -150,6 +150,23 @@ def test_a_route_one_stretch_short_of_the_meeting_point_and_a_hut_at_its_end(con
     assert not [p for p in proposals.proposals(conn, "bre") if p["kind"] == "reach"]
 
 
+def test_a_place_of_the_same_name_far_off_is_another_place(conn):
+    """Farms by the hundred share a name: an end beside one is not made a way in to another of that name 50 km off."""
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    beside = next(p for p in proposals.proposals(conn, "bre")
+                  if p["kind"] == "place" and "bre18" in p["label"] and "named after the hut" in p["text"])
+    name = beside["text"].split("Make ", 1)[1].split(" a place where", 1)[0]
+    far = str(conn.execute("""INSERT INTO core.node (geom) SELECT ST_Translate(geom, 50000, 0) FROM core.node
+                              WHERE id = %s RETURNING id""", (beside["action"]["node"],)).fetchone()[0])
+    other = places.at_node(conn, far, AUTHOR, name)
+    offered = next(p for p in proposals.proposals(conn, "bre") if p["action"].get("node") == beside["action"]["node"])
+    assert offered["kind"] == "place" and offered["action"]["name"] == name
+    proposals.approve(conn, AUTHOR, offered["action"])
+    at = next(e for e in routes.detail(conn, route)["ends"] if e["id"] == beside["action"]["node"])
+    assert at["place"] == name and at["place_id"] != other
+    assert [str(a["id"]) for a in places.detail(conn, other)["access_points"]] == [far]
+
+
 def test_an_arrival_point_that_routes_only_pass_is_proposed_taken_out_of_the_place(conn):
     """Left from when a place was made from where Turrutebasen's routes ended: the mess at Gjendesheim."""
     route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
