@@ -807,5 +807,6 @@
 "the book has {0} pages and {1} texts were given": "boka har {0} sider, og det ble gitt {1} tekster",
 "no such book": "boka finnes ikke",
 "the book has no page {0}": "boka har ingen side {0}",
-"say what to look for": "si hva du leter etter"
+"say what to look for": "si hva du leter etter",
+"a book's key is small letters and numbers with dashes between": "nøkkelen til en bok er små bokstaver og tall med bindestrek mellom"
 }

@@ -112,17 +112,20 @@ def scan(key: str, seq: int) -> tuple[bytes, str]:
 # --- what is said of them -----------------------------------------------------------------------------------------
 
 def add(conn, pdf: Path, series: str, edition: int, *, texts: list[str] | None = None, whence: str | None = None,
-        claims: str | None = None) -> dict:
+        claims: str | None = None, key: str | None = None) -> dict:
     """Add a book: the scan put in its place on this disk (and in the bucket, where there is one), its pages with
     their labels, and the text of each where it has been read (`texts`, a page's text for each page, in order).
-    Added again, the pages' texts are put in anew."""
+    Its key is made from its series and edition unless one is given (a long title, a short key). Added again, the
+    pages' texts are put in anew."""
     pdf = Path(pdf)
     if not pdf.is_file():
         raise NotFound(tx("no such file"))
     count, labels = read(pdf)
     if texts is not None and len(texts) != count:
         raise Invalid(tx("the book has {0} pages and {1} texts were given", count, len(texts)))
-    key = key_of(series, edition)
+    key = key or key_of(series, edition)
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", key):
+        raise Invalid(tx("a book's key is small letters and numbers with dashes between"))
     there = path(key)
     if there.resolve() != pdf.resolve():
         there.parent.mkdir(parents=True, exist_ok=True)

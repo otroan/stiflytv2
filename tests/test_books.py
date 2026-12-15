@@ -101,6 +101,12 @@ def test_a_book_is_kept_with_the_number_printed_on_each_page_and_what_was_read_f
     assert len(books.listing(conn)) == 1
     with pytest.raises(Invalid, match="3 pages and 2 texts"):
         books.add(conn, pdf, "Til fots i Norge", 2000, texts=["a", "b"])
+    # A long title has a short key of its own.
+    other = scanned(pdf.with_name("other.pdf"), PICTURES[:2], [(0, b"<< /S /D /St 1 >>")])
+    assert books.add(conn, other, "Til fots 1: Fjellruter i Syd-Norge", 1935, key="til-fots-1-1935")["key"] == "til-fots-1-1935"
+    assert books.book(conn, "til-fots-1-1935")["series"] == "Til fots 1: Fjellruter i Syd-Norge"
+    with pytest.raises(Invalid, match="small letters"):
+        books.add(conn, other, "Til fots", 1924, key="Til fots")
 
 
 def test_the_books_are_a_feature_of_their_own_in_the_pages_and_for_an_assistant(conn, pdf, monkeypatch):
