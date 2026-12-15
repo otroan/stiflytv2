@@ -1881,7 +1881,8 @@ def test_what_til_fots_i_norge_says_of_a_route_is_kept_beside_its_description_an
     said = {"edition": 2005, "page": 212, "no": "18", "title": "Arentzbu–Sota sæter", "time": "5 t.", "text": "Tydelig sti."}
     routes.from_the_book(conn, route, AUTHOR, {**said, "stray": "not kept"})
     shown = routes.detail(conn, route)
-    assert shown["in_the_book"] == said and shown["description"] is None        # beside the description, never it
+    assert shown["in_the_book"] == {**said, "book": "til-fots-i-norge-2005", "series": "Til fots i Norge"}
+    assert shown["description"] is None                                       # beside the description, never it
     routes.from_the_book(conn, route, AUTHOR, {**said, "text": "Read again."})
     assert routes.detail(conn, route)["in_the_book"]["text"] == "Read again."
     assert conn.execute("""SELECT count(*) FROM core.source_reference WHERE subject_id = %s AND source_key = %s""",
@@ -1894,6 +1895,11 @@ def test_what_til_fots_i_norge_says_of_a_route_is_kept_beside_its_description_an
     shown = routes.detail(conn, route)
     assert [b["edition"] for b in shown["in_the_books"]] == [2000, 2005]
     assert shown["in_the_book"]["text"] == "Read again." and shown["in_the_books"][0]["no"] == "22"
+    # Two books of one year, a guide to one area beside the guide to all: each is kept, by its key.
+    area = {**said, "book": "til-fots-i-jotunheimen-2000", "series": "Til fots i Jotunheimen", "edition": 2000, "no": "7"}
+    routes.from_the_book(conn, route, AUTHOR, area)
+    assert [(b["book"], b["no"]) for b in routes.detail(conn, route)["in_the_books"]] == [
+        ("til-fots-i-jotunheimen-2000", "7"), ("til-fots-i-norge-2000", "22"), ("til-fots-i-norge-2005", "18")]
     # Neither the number register nor the corrections take it for a number of Turrutebasen's.
     assert not numbers.why_taken(conn, "bre18", route_id=route)
 

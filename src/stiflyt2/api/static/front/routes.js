@@ -267,7 +267,7 @@ function renderRoute() {
         D.utno_id ? "" : el("a", { href: utnoSearch(r.name, r.code), target: "_blank", rel: "noopener", title: tx("A web search for the route's page on UT.no, in a tab of its own") }, tx("Search for it on UT.no")),
         D.utno_id ? "" : tx(". In the route editor its page there is noted once, and its description taken.")))
       : shownRoute.problem ? el("div", { class: "error" }, tx`Could not get the route: ${shownRoute.problem}`) : el("div", { class: "sub" }, tx("Loading…")),
-    ...(D ? (D.in_the_books || (D.in_the_book ? [D.in_the_book] : [])).map(bookSays) : []),
+    ...(D ? inTheBooks(D.in_the_books || (D.in_the_book ? [D.in_the_book] : [])) : []),
     el("div", { class: "actions", style: "margin-top:12px" },
       D && D.utno_id ? el("a", { class: "btn", href: `https://ut.no/rutebeskrivelse/${D.utno_id}`, target: "_blank", rel: "noopener" }, tx("Its page on UT.no")) : "",
       el("a", { class: "btn", href: `/ruter?yours=${encodeURIComponent(r.id)}`, title: tx("Where its line, its places and what is said about it are changed") }, tx("Open in the route editor")),
@@ -286,12 +286,20 @@ function renderRoute() {
 // it, for one who knows the route to take from it what is right. With the feature `books`, the page itself.
 function bookSays(b) {
   const books = (me.features || []).includes("books");
+  const page = b.book ? `/bok?b=${encodeURIComponent(b.book)}&s=${encodeURIComponent(b.page)}`
+    : `/bok?k=til_fots_i_norge&e=${encodeURIComponent(b.edition)}&s=${encodeURIComponent(b.page)}`;
   return el("details", { class: "book" },
-    el("summary", {}, tx`In Til fots i Norge (${b.edition}), page ${b.page}`),
-    el("p", {}, el("b", {}, `${b.no} ${b.title}. ${b.time}`), " ", b.text),
-    books && b.page ? el("p", {}, el("a", { href: `/bok?k=til_fots_i_norge&e=${encodeURIComponent(b.edition)}&s=${encodeURIComponent(b.page)}`,
-      target: "_blank", rel: "noopener" }, tx("The page in the book, as it was scanned"))) : "",
+    el("summary", {}, tx`In ${b.series || "Til fots i Norge"} (${b.edition}), page ${b.page}`),
+    el("p", {}, el("b", {}, `${b.no} ${b.title}. ${b.time || ""}`), " ", b.text),
+    books && b.page ? el("p", {}, el("a", { href: page, target: "_blank", rel: "noopener" }, tx("The page in the book, as it was scanned"))) : "",
     el("div", { class: "sub" }, tx("Read from a scan of the book: a word may be misread, and the route may have changed since. A draft for one who knows the route, not its description.")));
+}
+// The route through the books, the earliest first: a timeline of what it was called, its number and its time.
+function inTheBooks(all) {
+  if (all.length < 2) return all.map(bookSays);
+  return [el("h3", {}, tx("In the books, the earliest first")),
+    el("ol", { class: "timeline sub" }, all.map(b => el("li", {}, `${b.edition}: ${b.no} ${b.title}${b.time ? `, ${b.time}` : ""}`))),
+    ...all.map(bookSays)];
 }
 // The route card: which parts are on it, chosen here and remembered in the browser, then made in a tab of its own to
 // print. A part that is a feature of its own is offered only to one who has that feature, as the card has it.

@@ -113,6 +113,7 @@ details.association > summary b { font-weight: 600; }
 li.hit.area .who { min-width: 11em; font-size: 14px; }
 details.book { margin-top: 8px; }
 details.book > summary { cursor: pointer; color: var(--muted); }
+ol.timeline { margin: 4px 0 8px; padding-left: 22px; }
 .said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .seen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .maplibregl-popup-content { font: 15px/1.4 var(--body); padding: 10px 14px; }
