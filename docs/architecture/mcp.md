@@ -159,6 +159,7 @@ user cannot do, and all of those but `picture` have since been built
 | `mapped_way` | The way over mapped paths and roads between points: length, sources, how much of it lies on a given route | built 2026-11-16: `POST /mapped-way` |
 | `same_line` | Routes that share (nearly) all their stretches; what two given routes share | built 2026-11-16: `GET /same-line`, and in `checks` |
 | `checks` | The odd things listed above, per area | built 2026-11-16: `GET /areas/{a}/checks` |
+| `book_page`, `search_books` | A page of «Til fots i Norge» as read from its scan, and the pages with some words, edition by edition: the feature `books` | built 2026-12-15: `GET /books/{key}/pages/{label}`, `GET /books/search` |
 | `picture` | **To build.** An image of a route or a place on the map, to look at before and after | screenshots by headless browser |
 
 Where the hand queries were needed: jot3 and jot4 (does a path run by

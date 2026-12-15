@@ -121,7 +121,9 @@ assistant, give a route as it is walked (`domain/factsheet.py`):
   own description, never in it (`core.source_reference`, a claim of the
   source `til_fots_i_norge`), and shown folded under the description on the
   front page. 583 routes have it, those whose number and end places fit the
-  book's (2026-12-14).
+  book's (2026-12-14). Where more editions are kept, `in_the_books` is what
+  each said, the earliest first, and with the feature `books` an assistant
+  reads the page whole with `book_page` ([the guidebooks](books.md)).
 
 It is meant for drafts: an assistant writes a description from it in
 Norwegian, asks the person about what the data does not say, and sets it

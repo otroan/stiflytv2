@@ -267,7 +267,7 @@ function renderRoute() {
         D.utno_id ? "" : el("a", { href: utnoSearch(r.name, r.code), target: "_blank", rel: "noopener", title: tx("A web search for the route's page on UT.no, in a tab of its own") }, tx("Search for it on UT.no")),
         D.utno_id ? "" : tx(". In the route editor its page there is noted once, and its description taken.")))
       : shownRoute.problem ? el("div", { class: "error" }, tx`Could not get the route: ${shownRoute.problem}`) : el("div", { class: "sub" }, tx("Loading…")),
-    D && D.in_the_book ? bookSays(D.in_the_book) : "",
+    ...(D ? (D.in_the_books || (D.in_the_book ? [D.in_the_book] : [])).map(bookSays) : []),
     el("div", { class: "actions", style: "margin-top:12px" },
       D && D.utno_id ? el("a", { class: "btn", href: `https://ut.no/rutebeskrivelse/${D.utno_id}`, target: "_blank", rel: "noopener" }, tx("Its page on UT.no")) : "",
       el("a", { class: "btn", href: `/ruter?yours=${encodeURIComponent(r.id)}`, title: tx("Where its line, its places and what is said about it are changed") }, tx("Open in the route editor")),
@@ -282,12 +282,15 @@ function renderRoute() {
     ...(hasPhotos() ? routePhotos(r) : []));
   if (D && H) drawProfile(profile, D, H);
 }
-// What «Til fots i Norge» said of the route, read from a scan of the book: beside its description, never it, for one who
-// knows the route to take from it what is right.
+// What an edition of «Til fots i Norge» said of the route, read from a scan of the book: beside its description, never
+// it, for one who knows the route to take from it what is right. With the feature `books`, the page itself.
 function bookSays(b) {
+  const books = (me.features || []).includes("books");
   return el("details", { class: "book" },
     el("summary", {}, tx`In Til fots i Norge (${b.edition}), page ${b.page}`),
     el("p", {}, el("b", {}, `${b.no} ${b.title}. ${b.time}`), " ", b.text),
+    books && b.page ? el("p", {}, el("a", { href: `/bok?k=til_fots_i_norge&e=${encodeURIComponent(b.edition)}&s=${encodeURIComponent(b.page)}`,
+      target: "_blank", rel: "noopener" }, tx("The page in the book, as it was scanned"))) : "",
     el("div", { class: "sub" }, tx("Read from a scan of the book: a word may be misread, and the route may have changed since. A draft for one who knows the route, not its description.")));
 }
 // The route card: which parts are on it, chosen here and remembered in the browser, then made in a tab of its own to

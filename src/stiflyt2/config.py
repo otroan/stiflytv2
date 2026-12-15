@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # GPX tracks as they came, each kept once by the digest of its file. What the tracks are (their points, heights
     # and times) is in the database; the files go to the bucket too.
     tracks_dir: Path = Path("var/tracks")
+    # The guidebooks the routes were described in (the feature `books`): a scan of each edition, as a PDF. Kept on
+    # this disk, to take pages from; the bucket has the copy off the server.
+    books_dir: Path = Path("var/books")
     # What Garmin Connect gives a person who has signed in there from the command line, to fetch their tracks
     # with later (`stiflyt2.garmin`): a directory for each, as good as their password. On this disk only.
     garmin_dir: Path = Path("var/garmin")

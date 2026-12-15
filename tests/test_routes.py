@@ -1888,6 +1888,12 @@ def test_what_til_fots_i_norge_says_of_a_route_is_kept_beside_its_description_an
                         (route, routes.BOOK)).fetchone()[0] == 1
     with conn.transaction(), pytest.raises(routes.Invalid, match="which edition"):
         routes.from_the_book(conn, route, AUTHOR, {"edition": 2005, "no": "18"})
+    # Another edition is kept beside it, the earliest first; the latest is what the book says now.
+    earlier = {**said, "edition": 2000, "page": 260, "no": "22", "text": "Merket med varder."}
+    routes.from_the_book(conn, route, AUTHOR, earlier)
+    shown = routes.detail(conn, route)
+    assert [b["edition"] for b in shown["in_the_books"]] == [2000, 2005]
+    assert shown["in_the_book"]["text"] == "Read again." and shown["in_the_books"][0]["no"] == "22"
     # Neither the number register nor the corrections take it for a number of Turrutebasen's.
     assert not numbers.why_taken(conn, "bre18", route_id=route)
 

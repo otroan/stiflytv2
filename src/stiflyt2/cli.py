@@ -236,11 +236,11 @@ def _size(n: int) -> str:
 
 
 def _kept_files() -> list[Path]:
-    """The files of every photo and track that the database says is kept."""
-    from stiflyt2.ops import photos, tracks
+    """The files of every photo, track and book that the database says is kept."""
+    from stiflyt2.ops import books, photos, tracks
 
     with psycopg.connect(settings.api_dsn) as conn:
-        return photos.files(conn) + tracks.files(conn)
+        return photos.files(conn) + tracks.files(conn) + books.files(conn)
 
 
 def _bucket_or_exit():

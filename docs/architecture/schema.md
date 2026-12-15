@@ -310,6 +310,19 @@ role for now: a database role of its own for operations is not made.
 
 `access.person.role` has a third value, `operations`.
 
+## `ops` — the guidebooks (built 2026-12-15)
+
+Import migration `0037`, the feature `books`
+([ADR-011](ADR-011-the-guidebooks.md)). Added by hand, read by the API role.
+
+| Table | Columns |
+|---|---|
+| `book` | key (til-fots-i-norge-2005), series, edition (the year), claims (the source key of what it says of the routes, `til_fots_i_norge`), sha256, bytes, pages, whence, added_at |
+| `book_page` | book, seq (the page in the scan, from 1), label (the number printed on it), text (read from the scan), words (generated: `to_tsvector('norwegian', text)`) |
+
+What an edition says of a route is in `core.source_reference` (source key
+`til_fots_i_norge`, ref type `claim`), one for each edition.
+
 ## Deferred
 
 No tables yet for media, journal, tasks, organisations or recipient-specific

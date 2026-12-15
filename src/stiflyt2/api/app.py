@@ -22,6 +22,7 @@ from psycopg_pool import ConnectionPool
 from stiflyt2 import say, scope, seasons
 from stiflyt2.api import about as about_api
 from stiflyt2.api import auth as auth_api
+from stiflyt2.api import books as books_api
 from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
 from stiflyt2.api import issues as issues_api
@@ -126,6 +127,11 @@ def create_app() -> FastAPI:
     def about_page() -> FileResponse:
         """About Stiflyt: what is running, who made it, and the sources and their licences."""
         return FileResponse(STATIC / ("about.nb.html" if say.language() == "nb" else "about.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/bok", include_in_schema=False)
+    def book_page() -> FileResponse:
+        """A page of a guidebook as it was scanned (the feature `books`): /bok?b=til-fots-i-norge-2005&s=124."""
+        return FileResponse(STATIC / ("book.nb.html" if say.language() == "nb" else "book.html"), headers={"Cache-Control": "no-cache"})
 
     @app.get("/hjelp", include_in_schema=False)
     def help_page() -> FileResponse:
@@ -237,6 +243,7 @@ def create_app() -> FastAPI:
     issues_api.register(app, pool, writes)
     photos_api.register(app, pool, writes)
     tracks_api.register(app, pool, writes)
+    books_api.register(app, pool, writes)
     reports_api.register(app, pool, writes)
     numbers_api.register(app, pool, writes)
     landowners_api.register(app, pool, writes)

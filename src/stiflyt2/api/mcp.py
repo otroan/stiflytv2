@@ -392,7 +392,9 @@ def route_facts(c: Call, a: RouteOnly) -> dict:
 
     `in_the_book`, where there is one, is what «Til fots i Norge» said of the route (edition, page, heading, time,
     text), read from a scan of the book: it may be misread or out of date. You may draw on it for what the path is
-    like, saying that it comes from the book, and where it and the facts disagree, say so."""
+    like, saying that it comes from the book, and where it and the facts disagree, say so. Where more editions are
+    kept, `in_the_books` is what each said, the earliest first; with the feature `books`, `book_page` reads a page
+    whole (the text here is cut, and often goes on to the next page)."""
     return factsheet.of_route(c.conn, _route_id(c.conn, a.route))
 
 

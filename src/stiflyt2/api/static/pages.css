@@ -31,3 +31,13 @@ details summary { cursor: pointer; color: var(--path); margin: 10px 0; }
 a { color: var(--path); }
 a:focus-visible, summary:focus-visible { outline: 2px solid var(--path); outline-offset: 2px; }
 @media (max-width: 30rem) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 8px; } table { font-size: 14px; } }
+/* A page of a book as it was scanned (/bok). */
+body.book main { max-width: 60rem; }
+.turn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 18px 0 10px; font-size: 15px; }
+.turn button { font: 500 15px/1 var(--tight); padding: 7px 12px; border: 1px solid var(--line); background: #fff; border-radius: 4px; cursor: pointer; }
+.turn button:disabled { opacity: .4; cursor: default; }
+.turn form { display: flex; gap: 6px; margin-left: auto; }
+.turn input { font: 15px var(--body); padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; width: 14rem; }
+.scan { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--wash); }
+.read { white-space: pre-wrap; font-size: 15px; color: var(--muted); }
+.hits li { margin: 8px 0; }

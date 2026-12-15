@@ -1,4 +1,4 @@
-"""Where the files people add are kept: photos and GPX tracks.
+"""Where the files people add are kept: photos and GPX tracks, and the scans of the guidebooks.
 
 Each file is kept once, by the digest of what is in it, so a file never changes. It is written to the server's disk
 first, always: adding a file waits for nothing else. Where a bucket is set up (object storage that speaks S3: the
@@ -9,12 +9,14 @@ settings `s3_*`), the disk is a shelf and a cache, and the bucket is the store:
   link that holds for a few minutes;
 - the copies of photos to show stay on disk up to a size (`files_cache_bytes`): the least recently shown go first,
   and are fetched again when somebody asks for them;
-- thumbnails and tracks stay on disk: they are small, and the bucket is their copy off the server.
+- thumbnails and tracks stay on disk: they are small, and the bucket is their copy off the server; so do the books,
+  which pages are taken from as they are asked for.
 
 With no bucket set up, everything is on the disk, as before, and nothing here reaches out.
 
 This module knows nothing of what a photo or a track is. It is given a path; which directory the path is under
-(`settings.photos_dir`, `settings.tracks_dir`) says what the file is called in the bucket and how it is treated.
+(`settings.photos_dir`, `settings.tracks_dir`, `settings.books_dir`) says what the file is called in the bucket and
+how it is treated.
 """
 from __future__ import annotations
 
@@ -35,7 +37,7 @@ ALWAYS, CACHE, MOVED = "always", "cache", "moved"
 # else stays on the disk always.
 _POLICY = (("photos/original/", MOVED), ("photos/1600/", CACHE))
 _TYPES = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic", "webp": "image/webp",
-          "gpx": "application/gpx+xml"}
+          "gpx": "application/gpx+xml", "pdf": "application/pdf"}
 BACKUPS = "backups/"            # the nightly copies of the database, beside the files
 GIVE_UP_AFTER = 3               # files in a row that could not be pushed: the bucket is not there, stop asking
 
@@ -47,7 +49,7 @@ class Unreachable(Exception):
 # ---- names ----
 
 def _roots() -> dict[str, Path]:
-    return {"photos": Path(settings.photos_dir), "tracks": Path(settings.tracks_dir)}
+    return {"photos": Path(settings.photos_dir), "tracks": Path(settings.tracks_dir), "books": Path(settings.books_dir)}
 
 
 def name(path: Path) -> str:

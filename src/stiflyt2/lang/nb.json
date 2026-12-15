@@ -799,5 +799,13 @@
 "the routes in {0}": "rutene i {0}",
 "the routes in {0} that {1} maintains": "rutene i {0} som {1} vedlikeholder",
 "the routes {0} maintains": "rutene {0} vedlikeholder",
-"this reaches {0}, which you may not change: you may change {1}. Ask one who may change both to do it": "dette berører {0}, som du ikke kan endre: du kan endre {1}. Be en som kan endre begge, om å gjøre det"
+"this reaches {0}, which you may not change: you may change {1}. Ask one who may change both to do it": "dette berører {0}, som du ikke kan endre: du kan endre {1}. Be en som kan endre begge, om å gjøre det",
+"the scan of this book is not here": "skanningen av denne boka er ikke her",
+"the book has no such page": "boka har ingen slik side",
+"the page has no picture": "siden har ikke noe bilde",
+"no such file": "filen finnes ikke",
+"the book has {0} pages and {1} texts were given": "boka har {0} sider, og det ble gitt {1} tekster",
+"no such book": "boka finnes ikke",
+"the book has no page {0}": "boka har ingen side {0}",
+"say what to look for": "si hva du leter etter"
 }
