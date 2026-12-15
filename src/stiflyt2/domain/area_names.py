@@ -18,10 +18,9 @@ NAMES = {
     "fin": "Finnmark",
     "fjo": "Fjordane",
     "fsk": "Finnskogen",
-    "gau": "Gausdal Vestfjell",
     "har": "Hardangervidda",
     "hed": "Hedmark",
-    "hul": "Huldreheimen",
+    "hul": "Langsua",                  # its name now (2026-12-15); the letters stay
     "jot": "Jotunheimen",
     "lil": "Lillehammer",
     "lvh": "Lofoten, Vesterålen og Hinnøya",

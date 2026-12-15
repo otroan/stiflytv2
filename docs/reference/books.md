@@ -7,9 +7,11 @@ numbers the routes as we do and is the authority on route numbers: it may be
 used for the routes. The older editions number them otherwise and are
 history: read and searched, never used to lay out or change a route.
 
-There are five: «Til fots i fjellet» 1986, 1990 and 1993 (the guide under
-its earlier title), and «Til fots i Norge» 2000 and 2005, all from the
-National Library's scans. They count as one book where a route's text is looked up
+There are six: the first edition, «Til fots. Reisebok over Norge» (1924),
+«Til fots i fjellet» 1986, 1990 and 1993 (the guide under its earlier
+title), and «Til fots i Norge» 2000 and 2005, all from the National
+Library's scans. The 1924 scan shows the back of each page through the paper,
+and its text is read less well. They count as one book where a route's text is looked up
 (`claims` is `til_fots_i_norge` for each).
 
 ## In the pages
