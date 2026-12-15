@@ -4,8 +4,9 @@
 then. What an edition says of a route is kept beside the route, read from a scan (`routes.from_the_book`, one for
 each edition). Here are the scans themselves: one may read the page a route's text came from, turn to the pages
 around it, and search every page of every edition. With several editions, a route's history can be read: when it
-came, what it was called, where it went, when it went. The books are history and nothing more: no route is laid
-out, moved, renamed or numbered from them (ADR-011).
+came, what it was called, where it went, when it went. The 2005 edition numbers the routes as we do and is the
+authority on route numbers: it may be used for the routes. The older editions number them otherwise and are history:
+no route is laid out, moved, renamed or numbered from them (ADR-011).
 
 - A book is a scan of one edition, as a PDF (as the National Library of Norway gives it: a picture of each page,
   and the number printed on it as the page's label). It is kept once, on this disk (`settings.books_dir`), under
@@ -156,7 +157,7 @@ def listing(conn) -> list[dict]:
     """The books there are, the earliest edition first."""
     return _rows(conn, """SELECT key, series, edition, claims, pages, whence,
                                  (SELECT count(*) FROM ops.book_page p WHERE p.book = b.key AND p.text <> '') AS pages_read
-                          FROM ops.book b ORDER BY series, edition""")
+                          FROM ops.book b ORDER BY edition, series""")
 
 
 def book(conn, key: str | None = None, *, claims: str | None = None, edition: int | None = None) -> dict:

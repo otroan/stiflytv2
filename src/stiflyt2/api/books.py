@@ -69,8 +69,9 @@ def book_page(c: mcp.Call, a: BookPage) -> dict:
     """A page of «Til fots i Norge», as read from a scan of the book (OCR: a word may be misread), with the pages
     before and after it. `in_the_book` of a route says its edition and page; the text there is cut, and a route's
     text often goes on to the next page. What the book says is how it was then: the route may have changed since,
-    and a person who knows it says what is right. The books are history: do not lay out, move, rename or number a
-    route from them. `scan` is where a person signed in sees the page itself."""
+    and a person who knows it says what is right. The 2005 edition numbers the routes as we do and is the authority
+    on route numbers; the older editions number them otherwise and are history: do not lay out, move, rename or
+    number a route from them. `scan` is where a person signed in sees the page itself."""
     found = books.book(c.conn, claims=a.series, edition=a.edition)
     told = books.page(c.conn, found["key"], a.page)
     if a.turn:
@@ -89,8 +90,9 @@ class SearchBooks(mcp.Args):
 def search_books(c: mcp.Call, a: SearchBooks) -> dict:
     """The pages of «Til fots i Norge», every edition there is (or one), whose text has the words, the best first,
     with the words where they stand (between « and »). Read a page whole with `book_page`. Editions differ: a
-    route may have another number, another name or another way in each, or be in one and not the next. They are
-    history, to tell a person what was: no route is changed from them."""
+    route may have another number, another name or another way in each, or be in one and not the next. Only the
+    2005 edition numbers the routes as we do; the older ones are history, to tell a person what was, and no route is
+    changed from them."""
     key = books.book(c.conn, claims=a.series, edition=a.edition)["key"] if a.edition else None
     hits = books.search(c.conn, a.words, key)
     return {"pages": hits, "count": len(hits), "editions": [b["edition"] for b in books.listing(c.conn)

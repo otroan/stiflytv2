@@ -39,11 +39,13 @@ the books.
    `books.add` (the scan, its series and edition, and the texts read from its
    pages). There are four or five editions in all; the pages offer no way to
    add one.
-5. **The books are history, and nothing more** (decided 2026-12-15). They
-   are read and searched; no route is laid out, moved,
-   renamed or numbered from them, by a person's script or by an assistant.
-   What was laid out from the 2005 edition on 2026-12-14 and 15, at the route
-   responsible's word then, stands as it was laid.
+5. **The 2005 edition helps with the routes; the older ones are history**
+   (decided 2026-12-15). The 2005 edition numbers the routes as we do and is
+   the authority on route numbers: what it says may be used for a route
+   (its number, its name, where it goes), as was done when it was read in,
+   with the route responsible's word for each change. The older editions
+   number the routes otherwise: they are read and searched, and no route is
+   laid out, moved, renamed or numbered from them.
 6. **Only those given the feature see them**: the page `/bok`, the link from
    a route's text to its page, the endpoints under `/api/v1/books`, and the
    assistant's `book_page` and `search_books`. The scans are DNT's own books,

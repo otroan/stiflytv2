@@ -2,8 +2,15 @@
 
 «Til fots i Norge» described DNT's marked routes, edition by edition. The
 scans of the editions are kept in Stiflyt for those given the feature `books`
-([ADR-011](../architecture/ADR-011-the-guidebooks.md)). They are history:
-read and searched, never used to lay out or change a route.
+([ADR-011](../architecture/ADR-011-the-guidebooks.md)). The 2005 edition
+numbers the routes as we do and is the authority on route numbers: it may be
+used for the routes. The older editions number them otherwise and are
+history: read and searched, never used to lay out or change a route.
+
+There are three: «Til fots i fjellet» (1993, the guide under its earlier
+title), and «Til fots i Norge» 2000 and 2005, all from the National
+Library's scans. The three count as one book where a route's text is looked
+up (`claims` is `til_fots_i_norge` for each).
 
 ## In the pages
 
