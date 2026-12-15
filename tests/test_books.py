@@ -128,6 +128,9 @@ def test_the_books_are_a_feature_of_their_own_in_the_pages_and_for_an_assistant(
             said, refused = call(client, "book_page", page="1", turn=1)
             assert not refused and said["label"] == "2"
             said, refused = call(client, "search_books", words="Sotaelva")
-            assert not refused and said["count"] == 1 and said["editions"] == [2000]
+            assert not refused and said["count"] == 1 and said["pages"][0]["book"] == "til-fots-i-norge-2000"
+            assert said["books"] == [{"key": "til-fots-i-norge-2000", "series": "Til fots i Norge", "edition": 2000}]
+            said, refused = call(client, "book_page", page="2", book="til-fots-i-norge-2000")
+            assert not refused and said["seq"] == 3
         finally:
             owner.execute("DELETE FROM access.feature WHERE key = 'books'")

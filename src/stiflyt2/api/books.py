@@ -58,7 +58,10 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
 class BookPage(mcp.Args):
     page: str = Field(max_length=40, description="The page: the number printed on it (124), as `in_the_book` gives it")
-    edition: int | None = Field(None, ge=1850, le=2200, description="The edition, by its year. Left out: the latest")
+    book: str | None = Field(None, max_length=80, description="Which book, by its key as `search_books` gives it "
+                                                              "(til-fots-i-norge-2005). Left out: by `edition`")
+    edition: int | None = Field(None, ge=1850, le=2200, description="The edition of the guide, by its year. Left out: "
+                                                                    "the latest")
     series: str = Field("til_fots_i_norge", max_length=80, description="Which book: the source key of what it says "
                                                                         "of the routes (til_fots_i_norge)")
     turn: int = Field(0, ge=-20, le=20, description="Pages on from that one (1, the next; -1, the one before)")
@@ -72,7 +75,7 @@ def book_page(c: mcp.Call, a: BookPage) -> dict:
     and a person who knows it says what is right. The 2005 edition numbers the routes as we do and is the authority
     on route numbers; the older editions number them otherwise and are history: do not lay out, move, rename or
     number a route from them. `scan` is where a person signed in sees the page itself."""
-    found = books.book(c.conn, claims=a.series, edition=a.edition)
+    found = books.book(c.conn, a.book) if a.book else books.book(c.conn, claims=a.series, edition=a.edition)
     told = books.page(c.conn, found["key"], a.page)
     if a.turn:
         told = books.page(c.conn, found["key"], seq=told["seq"] + a.turn)
@@ -82,18 +85,20 @@ def book_page(c: mcp.Call, a: BookPage) -> dict:
 class SearchBooks(mcp.Args):
     words: str = Field(min_length=1, max_length=200, description="What to look for: a place, a hut, a route's "
                                                                   "heading. Stemmed as Norwegian; quotes keep words together")
-    edition: int | None = Field(None, ge=1850, le=2200, description="Only this edition, by its year")
+    book: str | None = Field(None, max_length=80, description="Only this book, by its key")
+    edition: int | None = Field(None, ge=1850, le=2200, description="Only this edition of the guide, by its year")
     series: str = Field("til_fots_i_norge", max_length=80, description="Which book, as for `book_page`")
 
 
 @mcp.tool("Search the guidebooks the routes were described in", feature="books")
 def search_books(c: mcp.Call, a: SearchBooks) -> dict:
-    """The pages of «Til fots i Norge», every edition there is (or one), whose text has the words, the best first,
-    with the words where they stand (between « and »). Read a page whole with `book_page`. Editions differ: a
+    """The pages of «Til fots i Norge» and the books before it (every edition there is, the guides to single areas
+    among them, or one book), whose text has the words, the best first, with the words where they stand (between «
+    and »). Read a page whole with `book_page`, by the book's key. Editions differ: a
     route may have another number, another name or another way in each, or be in one and not the next. Only the
     2005 edition numbers the routes as we do; the older ones are history, to tell a person what was, and no route is
     changed from them."""
-    key = books.book(c.conn, claims=a.series, edition=a.edition)["key"] if a.edition else None
+    key = a.book or (books.book(c.conn, claims=a.series, edition=a.edition)["key"] if a.edition else None)
     hits = books.search(c.conn, a.words, key)
-    return {"pages": hits, "count": len(hits), "editions": [b["edition"] for b in books.listing(c.conn)
-                                                              if b["claims"] == a.series]}
+    return {"pages": hits, "count": len(hits),
+            "books": [{k: b[k] for k in ("key", "series", "edition")} for b in books.listing(c.conn)]}
