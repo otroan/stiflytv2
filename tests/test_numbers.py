@@ -62,6 +62,18 @@ def test_a_number_turrutebasen_has_for_another_line_is_not_given(conn):
     assert told and "bre22" in told[0]["text"] and told[0]["routes"][0]["id"] == made
 
 
+def test_a_number_another_route_of_ours_holds_is_told_and_the_checks_go_on(conn):
+    # As after an override (ryf77 given to the book's route, Turrutebasen's ryf77 our ryf77/2): the checks say so,
+    # and the area's other checks are still made.
+    made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    routes.update(conn, made, routes.detail(conn, made)["version"], AUTHOR, code="bre18/2")
+    other = routes.make(conn, candidate(conn, "bre22"), AUTHOR)
+    conn.execute("UPDATE core.route SET code = 'bre18' WHERE id = %s", (other,))
+    found = lookup.checks(conn, "bre")["checks"]
+    told = [c for c in found if c["kind"] == "number" and "held by bre18/2" in c["text"]]
+    assert told and told[0]["routes"][0]["id"] == other
+
+
 def test_a_number_is_not_given_out_again(conn):
     made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     free = numbers.next_free(conn, "bre")

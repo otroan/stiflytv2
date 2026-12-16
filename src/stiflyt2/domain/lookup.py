@@ -411,9 +411,9 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                 tell("number", tx("{0} is no route number: an area's three letters and a number, with a letter for a "
                                   "real alternative", r['code']), about, lonlat(*parts[0][0][:2]))
             elif any(t["ours"] for t in theirs):
-                mine = next(t for t in theirs if t["ours"])
+                holder = next(t for t in theirs if t["ours"])
                 tell("number", tx("{0} is held by {1} too, a route of yours made from Turrutebasen's {2}: withdraw {1} "
-                                  "saying why, or take it into {0} as a piece", r['code'], mine["ours"], mine["label"]),
+                                  "saying why, or take it into {0} as a piece", r['code'], holder["ours"], holder["label"]),
                      about, lonlat(*parts[0][0][:2]))
             elif theirs:
                 tell("number", tx("Turrutebasen has {0} for another line too ({1}): one of them needs another number",
