@@ -1933,6 +1933,56 @@ def test_a_sketch_is_in_none_of_the_default_views_until_it_is_made_a_route_prope
         routes.promote(conn, route, routes.detail(conn, route)["version"], AUTHOR)
 
 
+def mvt_features(tile: bytes) -> list[dict]:
+    """The properties of every feature of a vector tile: enough of the format (protocol buffers) to read them."""
+    def fields(b):
+        i = 0
+        while i < len(b):
+            key, i = varint(b, i)
+            field, wire = key >> 3, key & 7
+            if wire == 0:
+                v, i = varint(b, i)
+            elif wire == 2:
+                n, i = varint(b, i)
+                v, i = b[i:i + n], i + n
+            else:
+                n = 8 if wire == 1 else 4
+                v, i = b[i:i + n], i + n
+            yield field, v
+
+    def varint(b, i):
+        v = shift = 0
+        while True:
+            v |= (b[i] & 0x7F) << shift
+            i += 1
+            if b[i - 1] < 0x80:
+                return v, i
+            shift += 7
+
+    def packed(b):
+        out, i = [], 0
+        while i < len(b):
+            v, i = varint(b, i)
+            out.append(v)
+        return out
+
+    found = []
+    for field, layer in fields(tile):
+        if field != 3:
+            continue
+        keys, values, feats = [], [], []
+        for f, v in fields(layer):
+            if f == 3:
+                keys.append(v.decode())
+            elif f == 4:
+                tag, val = next(fields(v))
+                values.append(val.decode() if tag == 1 else bool(val) if tag == 7 else val)
+            elif f == 2:
+                feats.append(next((packed(x) for g, x in fields(v) if g == 2), []))
+        found += [{keys[t[k]]: values[t[k + 1]] for k in range(0, len(t), 2)} for t in feats]
+    return found
+
+
 def test_the_routes_are_drawn_from_tiles_with_what_the_page_asks_of_them_and_a_mark_that_changes(conn):
     """The front page holds none of the lines: it draws the tiles it shows, asks where an area or a route is, and
     asks for the tiles anew when the mark changes."""
@@ -1953,10 +2003,11 @@ def test_the_routes_are_drawn_from_tiles_with_what_the_page_asks_of_them_and_a_m
         assert made.encode() in body and b"|bre|" in body and b"|bre18|" in body, z
     assert (b"edge_id" in routes.tile(conn, *tile_at(*middle, 12))) and (b"edge_id" not in routes.tile(conn, *tile_at(*middle, 5)))
     assert routes.tile(conn, *tile_at(20.0, 69.5, 12)) == b""          # nothing of ours there
-    # A discontinued route is drawn for when it is opened, as gone, and not as in use.
+    # A discontinued route is drawn as gone, not as in use: grey where no route in use runs, to be seen and opened.
     routes.discontinue(conn, made, routes.detail(conn, made)["version"], AUTHOR, "for the test", "2020-01-01")
-    body = routes.tile(conn, *tile_at(*middle, 12))
-    assert made.encode() in body and b"|bre18|" not in body
+    drawn = mvt_features(routes.tile(conn, *tile_at(*middle, 12)))
+    assert drawn and all(f["ids"] == "||" and f["codes_in_use"] == "||" and f["unused"] for f in drawn)
+    assert {(f["gone_ids"], f["gone_codes"]) for f in drawn} == {(f"|{made}|", "|bre18|")}
     assert routes.bounds(conn, route=made) is not None                # opened, the map goes to it
 
 

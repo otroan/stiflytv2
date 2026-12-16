@@ -47,6 +47,9 @@ const map = new maplibregl.Map({
       // Over a glacier a route is blue round dots: there is no path there, and it is crossed as the ice lies.
       // Over water it is dark blue dashes: a boat, or a crossing.
       // A winter route on a white edge: apart from the rivers.
+      // The discontinued routes, where no route in use runs: grey and dotted, there to be seen and opened, not walked.
+      { id: "routes-gone", type: "line", source: "routes", "source-layer": "routes", filter: ["all", ["!=", ["get", "gone_ids"], "||"], ["==", ["get", "unused"], true]],
+        layout: { "line-join": "round" }, paint: { "line-color": GONE_GREY, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.5, 15, 3.5], "line-dasharray": [1, 1.6], "line-opacity": 0.85 } },
       { id: "routes-edge", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#fff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
       { id: "routes", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
@@ -165,6 +168,7 @@ function drawMap() {
     // The routes of the area stand out; those of other areas are there to be seen past.
     const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9;
     for (const id of ["routes", "routes-ice", "routes-water"]) map.setPaintProperty(id, "line-opacity", others);
+    map.setPaintProperty("routes-gone", "line-opacity", area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.85, 0.3] : 0.85);
     // A winter route is blue, thicker, on a white edge: another season's line, staked over lakes and bogs.
     const winter = season === "winter", routeColour = seasonColour();
     map.setPaintProperty("routes", "line-color", routeColour);
@@ -305,7 +309,7 @@ function showTip(e) {
     key = `e${issue.properties.id}`;
     body = () => x ? el("div", {}, kindTag(x), " ", el("span", { class: "sub" }, placeSaid(x)), el("div", {}, x.text.length > 120 ? `${x.text.slice(0, 120)}…` : x.text)) : el("div", {}, tx("An issue"));
   } else {
-    const at = routesAt(e.point), line = hit(["routes", "routes-ice", "routes-water"]);
+    const at = routesAt(e.point), line = hit(["routes", "routes-ice", "routes-water", "routes-gone"]);
     if (at.length && !several) {
       const p = line ? line.properties : {};
       key = `r${at.map(r => r.id).join()}|${p.edge_id || ""}`;
@@ -320,7 +324,8 @@ function showTip(e) {
             open.length ? ` ${many(open.length, "open issue", "open issues")}` : "");
         };
         return el("div", {},
-          ...shown.map(r => el("div", { class: "tip-route" }, el("strong", {}, r.code), r.name ? ` ${r.name}` : "", about(r))),
+          ...shown.map(r => el("div", { class: "tip-route" }, el("strong", {}, r.code), r.name ? ` ${r.name}` : "",
+            r.discontinued ? el("span", { class: "sub" }, ` · ${tx("Discontinued")}`) : "", about(r))),
           at.length > shown.length ? el("div", { class: "sub" }, tx`and ${at.length - shown.length} more`) : "",
           p.kind ? el("div", { class: "sub tip-stretch" }, tx`This stretch: ${STRETCH[p.kind] || p.kind}, ${p.marked === true ? tx("marked") : p.marked === false ? tx("not marked") : tx("marking not said")}`
             + (at.length > 1 ? tx`, shared by ${at.length} routes` : "")) : "");
@@ -340,13 +345,16 @@ map.getCanvas().addEventListener("mouseleave", () => { tip.remove(); tipSays = "
 map.on("movestart", () => { tip.remove(); tipSays = ""; });
 // Whether a click on a route opens it: in the parts a route opens in, and not while a report or an issue is being said.
 const routesOpen = () => ROUTE_VIEWS.includes(view) && !reportAsk && !entryAsk;
-// The routes in use that run where the map was clicked: of the area, or with none chosen, of any.
+// The routes in use that run where the map was clicked: of the area, or with none chosen, of any. Where none in use
+// runs, the discontinued ones drawn there.
 function routesAt(point) {
-  const ids = new Map();
-  for (const f of map.queryRenderedFeatures([[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]], { layers: ["routes", "routes-ice", "routes-water"] })) {
-    const codes = f.properties.codes_in_use.split("|");
-    f.properties.ids.split("|").forEach((id, i) => { if (id) ids.set(id, codes[i]); });
+  const ids = new Map(), gone = new Map();
+  for (const f of map.queryRenderedFeatures([[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]], { layers: ["routes", "routes-ice", "routes-water", "routes-gone"] })) {
+    const used = f.layer.id !== "routes-gone", codes = ((used ? f.properties.codes_in_use : f.properties.gone_codes) || "").split("|");
+    (used ? f.properties.ids : f.properties.gone_ids).split("|").forEach((id, i) => { if (id) (used ? ids : gone).set(id, codes[i]); });
   }
+  if (!ids.size && gone.size)
+    return area ? (over ? (over.discontinued || []).filter(r => gone.has(r.id)) : []) : [...gone].filter(([, code]) => code).map(([id, code]) => ({ id, code }));
   return area ? (over ? over.routes.filter(r => ids.has(r.id)) : []) : [...ids].map(([id, code]) => ({ id, code }));
 }
 map.on("mousemove", e => {

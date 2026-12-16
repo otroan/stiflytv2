@@ -3840,18 +3840,18 @@ OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes
 def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes:
     """The routes of ours of a season on one map tile (a Mapbox vector tile, layer "routes"), with what the front
     page asks of each line: the routes in use that run there (`ids`, `codes_in_use`), the discontinued ones
-    (`gone_ids`), the sketches (`sketch_ids`, shown only when asked for), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
+    (`gone_ids`, `gone_codes`: drawn grey where no route in use runs, and opened by a click), the sketches (`sketch_ids`, shown only when asked for), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
     an area (`areas`), and the kind of ground (`kind`). Lists are written `|a|b|`, for the map to ask with `in`.
     From OVERVIEW_BELOW each stretch is a line of its own with its id (`edge_id`); below it the stretches that say
     the same are one line, simplified to what shows."""
     width = WEB_MERCATOR_WIDTH / 2 ** z
     overview = z < OVERVIEW_BELOW
     drawn = ("""SELECT ST_AsMVTGeom(ST_Simplify(ST_LineMerge(ST_Collect(ST_Transform(l.geom, 3857))), %(tolerance)s * 4),
-                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.sketch_ids, l.unused, l.areas
+                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.unused, l.areas
                 FROM lines l, b WHERE ST_Length(l.geom) > %(pixel)s
-                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.sketch_ids, l.unused, l.areas, b.tile""" if overview else
+                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.unused, l.areas, b.tile""" if overview else
              """SELECT ST_AsMVTGeom(ST_Simplify(ST_Transform(l.geom, 3857), %(tolerance)s), b.tile, 4096, 64, true) AS geom,
-                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.sketch_ids, l.unused, l.areas
+                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.unused, l.areas
                 FROM lines l, b""")
     row = conn.execute(f"""
         WITH b AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS tile,
@@ -3870,9 +3870,10 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
             SELECT edge, geom, kind,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS ids,
                    '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS codes_in_use,
-                   '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE gone), '') || '|' AS gone_ids,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_ids,
+                   '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_codes,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE sketch), '') || '|' AS sketch_ids,
-                   NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use) AS used
+                   NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use OR gone) AS used
             FROM legs GROUP BY edge, geom, kind HAVING bool_or(in_use) OR bool_or(gone) OR bool_or(sketch)),
         lines AS (
             SELECT e.*, '|' || coalesce((SELECT string_agg(a, '|' ORDER BY a) FROM (
