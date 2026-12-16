@@ -298,7 +298,7 @@ function bookSays(b) {
 function inTheBooks(all) {
   if (all.length < 2) return all.map(bookSays);
   return [el("h3", {}, tx("In the books, the earliest first")),
-    el("ol", { class: "timeline sub" }, all.map(b => el("li", {}, `${b.edition}: ${b.no} ${b.title}${b.time ? `, ${b.time}` : ""}`))),
+    el("ol", { class: "timeline sub" }, ...all.map(b => el("li", {}, `${b.edition}: ${b.no} ${b.title}${b.time ? `, ${b.time}` : ""}`))),
     ...all.map(bookSays)];
 }
 // The route card: which parts are on it, chosen here and remembered in the browser, then made in a tab of its own to
