@@ -33,6 +33,8 @@ def season_of_edges(conn, route_id):
 def test_a_code_says_its_season_and_the_season_its_twin():
     assert (seasons.of_code("jot11v"), seasons.of_code("JOT11"), seasons.of_code("jot77av")) == ("winter", "summer", "winter")
     assert (seasons.twin("jot11"), seasons.twin("jot11v")) == ("jot11v", "jot11")
+    # A piece of a route goes with the route of its number (ble10v/1 with ble10), and is of its number's season.
+    assert (seasons.of_code("ble10v/1"), seasons.twin("ble10v/1"), seasons.twin("ble10/2")) == ("winter", "ble10", "ble10v")
     assert seasons.code_fits("jot11v", "winter") is None and seasons.code_fits("jot11", "summer") is None
     assert "with a v after it (jot11v)" in seasons.code_fits("jot11", "winter")
     assert "a winter route's code" in seasons.code_fits("jot11v", "summer")

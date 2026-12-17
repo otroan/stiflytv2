@@ -1105,6 +1105,32 @@ Needed before any of it:
 - The format of v1's data, to carry over what exists (signs, diary entries,
   GPX tracks in `ops.gpx_tracks`). v1's database has not been looked at.
 
+## The winter routes, all of them, and a staking map (asked 2026-12-17)
+
+**Done 2026-12-17**: every winter route of DNT's in Turrutebasen's ski trails made ours, as the assistant's
+`make_yours` makes one (376 more beside jot's 43 and bre's 4: 423 in 19 areas, 5,282 km), for the area contact to
+plan permits for driving and staking with («Forvaltning» in the winter). None is done. What the area checks say in
+the winter: 170 `twin`, of which 166 have no summer route of their number (many winter routes go where no summer
+route does) and 4 a summer route that goes between other places (Turrutebasen's winter numbers are of its own summer
+numbers, and some areas' summer routes have been numbered after the 2005 book since; a piece, ble10v/1, goes with the
+route of its number, ble10, since 2026-12-17),
+37 `same line` (ble and ska: pieces of different numbers on the same stretch), 6 `gap at a junction`, one each of
+`short`, `out and back` and `place name`. They are gone through area by area, as the summer's were.
+
+**A staking map** («kvistekart»), as DNT's own of 2022 (Vintermerking: kvistede vinterløyper, a map of Southern
+Norway): the staked winter routes between the huts, DNT's in one colour and others' in another, about how many km
+each beside it, the huts by kind (staffed, self-service, unstaffed, a shelter, closed in winter), roads and
+railways, a legend. That map has no dates: it says the opening times and when routes are staked are at UT.no. Not
+obvious how, so not begun:
+- The routes and their lengths are here; who stakes a route is its maintainers. The huts' kinds are not: our
+  places are hut, parking or other. UT.no has the kind of each hut (and Turrutebasen's info points some).
+- A map for print at the scale of a country is drawn, not tiled: the labels (hut names, km) placed so that they do
+  not overlap, a base of coast, lakes, roads and railways that is plain. Either a page made on the server as SVG
+  (as the route card's map, from Kartverket's N1000/N2000 for the base) or MapLibre in a page sized for print with
+  its own plain style. Either way label placement is the work.
+- With dates (when each route is staked, opened and taken in, from the area contact or the stakers' GPX, ADR-006
+  "What is left"), the map could say them, or be made for a date: what is staked now.
+
 ## The libraries: what they say is on its way out (noted 2026-12-03)
 
 - `httpx` has a successor, `httpx2`: Authlib (the sign-in with Google) and

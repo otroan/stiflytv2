@@ -49,13 +49,14 @@ def known(season: str | None) -> str:
 
 
 def of_code(code: str) -> str:
-    """The season a route's code is of: a winter route's ends in v."""
-    return WINTER if _WINTER.match((code or "").strip().lower()) else SUMMER
+    """The season a route's code is of: a winter route's ends in v. A piece's (jot22v/1) is its number's."""
+    return WINTER if _WINTER.match((code or "").strip().lower().split("/")[0]) else SUMMER
 
 
 def twin(code: str) -> str:
-    """The code of the route of the other season that goes with this one: jot11 for jot11v, and jot11v for jot11."""
-    c = (code or "").strip()
+    """The code of the route of the other season that goes with this one: jot11 for jot11v, and jot11v for jot11.
+    A piece of a route goes with the route of its number: jot22v/1 with jot22."""
+    c = (code or "").strip().split("/")[0]
     return c[:-1] if of_code(c) == WINTER else f"{c}v"
 
 
