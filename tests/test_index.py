@@ -10,8 +10,9 @@ from stiflyt2.importer.adapters import stedsnavn
 from stiflyt2.index import build, query, tables
 
 TABLES = ("route_segment", "trail_segment", "route", "info_point", "winter_route_segment", "winter_segment", "winter_route", "path", "path_box", "road", "road_area", "osm_way", "osm_box", "place", "heritage",
-          "parcel", "anchor", "route_end", "route_shape")
-SOURCES = {"turrutebasen", "fkb_wfs", "vegnett", "osm", "stedsnavn", "kulturminner", "teig", "anchors"}
+          "parcel", "anchor", "route_end", "route_shape", "municipality", "protected_area", "wild_reindeer", "reindeer_herding")
+SOURCES = {"turrutebasen", "fkb_wfs", "vegnett", "osm", "stedsnavn", "kulturminner", "teig", "anchors",
+           "municipalities", "vern", "villrein", "reindrift"}
 ARENTZBU = 799507
 
 
@@ -126,7 +127,7 @@ def test_failed_build_leaves_the_index_as_it_was(loaded, monkeypatch):
 def test_api_role_reads_the_index(loaded):
     with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
         assert conn.execute("SELECT count(*) FROM source_index.place").fetchone()[0] > 0
-        assert conn.execute("SELECT count(*) FROM source_index.index_state").fetchone()[0] == 8
+        assert conn.execute("SELECT count(*) FROM source_index.index_state").fetchone()[0] == len(SOURCES)
 
 
 def test_a_parking_place_is_named_after_where_it_is_not_after_what_its_board_says(loaded):

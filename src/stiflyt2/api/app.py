@@ -22,6 +22,7 @@ from psycopg_pool import ConnectionPool
 from stiflyt2 import say, scope, seasons
 from stiflyt2.api import about as about_api
 from stiflyt2.api import auth as auth_api
+from stiflyt2.api import authorities as authorities_api
 from stiflyt2.api import books as books_api
 from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
@@ -247,6 +248,7 @@ def create_app() -> FastAPI:
     reports_api.register(app, pool, writes)
     numbers_api.register(app, pool, writes)
     landowners_api.register(app, pool, writes)
+    authorities_api.register(app, pool, writes)
     routecard_api.register(app, pool, writes)
     profile_api.register(app, pool, writes)
     practice_api.register(app)

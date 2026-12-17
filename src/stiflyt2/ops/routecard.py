@@ -29,7 +29,7 @@ from stiflyt2 import height, utno
 from stiflyt2.domain import factsheet
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
-from stiflyt2.ops import issues, photos, reports, signs
+from stiflyt2.ops import authorities, issues, photos, reports, signs
 from stiflyt2.say import day, language, later, tx
 
 # What may be on a card, in the order it comes, with whether it is chosen when nobody has said.
@@ -44,8 +44,9 @@ PARTS = {
     "photos": ("Photos near it", False),
     "signs": ("Signs along it", False),
     "owners": ("Who owns the ground (looked up now)", False),
+    "authorities": ("Who manages the land", False),
 }
-NEEDS = {"issues": "issues", "upkeep": "reports", "photos": "photos", "owners": "landowners"}
+NEEDS = {"issues": "issues", "upkeep": "reports", "photos": "photos", "owners": "landowners", "authorities": "authorities"}
 HERITAGE_M = 150            # a heritage site this near the route is on the card
 TILES = "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator"
 WIDTH, MAP_H, PROFILE_H = 718, 540, 170
@@ -108,6 +109,8 @@ def gather(conn, route: str, parts: list[str], notices: bool = True) -> dict:
         card["photos"] = photos.listing(conn, route=route)[:12]
     if "signs" in parts:
         card["signs"] = _signs(conn, route, code, card["area"], walked)
+    if "authorities" in parts:
+        card["authorities"] = authorities.along(conn, route)
     return card
 
 
@@ -536,6 +539,8 @@ def render(card: dict, owners: dict | None = None, by: str | None = None) -> str
                                                                     else f"<p class='none'>{tx('No sign sites on it.')}</p>") + "</section>")
     if "owners" in parts and owners is not None:
         body.append(f"<section><h2>{tx('Who owns the ground')}</h2>" + _owners(owners) + "</section>")
+    if "authorities" in parts:
+        body.append(f"<section><h2>{tx('Who manages the land')}</h2>" + _authorities(card["authorities"]) + "</section>")
     made = day(card["made"])
     body.append("<footer>"
                 + (tx("Made {0} by {1} in Stiflyt v2. Sources: Kartverket (Turrutebasen, topographic map, heights, property map), "
@@ -563,6 +568,46 @@ def _both_ways(route: dict, there: str | None, back: str | None) -> str:
 def _cut(text: str | None, most: int) -> str:
     text = " ".join((text or "").split())
     return text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + " …"
+
+
+def _spans(spans: list[dict]) -> str:
+    """Where along the route: 0,0–4,2, 7,9–12,1 km."""
+    return ", ".join(f"{x['from_m'] / 1000:.1f}–{x['to_m'] / 1000:.1f}".replace(".", ",") for x in spans) + " km"
+
+
+def _authorities(found: dict) -> str:
+    """Who manages the land along it, in the order it crosses it: a row for each, with where along it (km)."""
+    def row(kind: str, what: str, spans: list[dict] | None, more: str = "") -> str:
+        return (f"<tr><td class='kind'>{kind}</td><td><strong>{what}</strong>{more}</td>"
+                f"<td class='km'>{_spans(spans) if spans else ''}</td></tr>")
+    rows = [row(tx("Municipality"), e(m["name"]), m["spans"],
+                f"<div class='sub'>{e(m['county']['name']) if m['county'] else ''}"
+                f"{tx(', in the Sami language administrative area') if m['sami'] else ''}</div>")
+            for m in found["municipalities"]]
+    rows += [row(tx("Protected area"), e(p["name"]), p["spans"],
+                 f"<div class='sub'>{tx('Managed by {0}', e(p['manager'] or '?'))}"
+                 f"{(' (' + e(p['manager_said']) + ')') if p['manager_said'] else ''}"
+                 f"{(' · ' + e(p['regulation'])) if p['regulation'] else ''}</div>")
+             for p in found["protected"]]
+    rows += [row(tx("Reindeer"), e(h["name"] or h["code"]), h["spans"], f"<div class='sub'>{e(h['kind_said'])}</div>")
+             for h in found["reindeer_herding"]]
+    rows += [row(tx("Wild reindeer"), e(w["area"]), w["spans"],
+                 f"<div class='sub'>{tx('Wild reindeer board: {0}', e(w['board'])) if w['board'] else ''}</div>"
+                 + "".join(f"<div class='sub'>{e(u['name'])}{(', ' + e(u['period_said'])) if u['period_said'] else ''}: "
+                           f"{_spans(u['spans'])}</div>" for u in w["uses"]))
+             for w in found["wild_reindeer"]]
+    h = found["heritage"]
+    if h["count"]:
+        rows.append(row(tx("Heritage"), tx("{0} within {1} m, {2} of them automatically protected", h["count"], h["near_m"], h["protected"]),
+                        None, f"<div class='sub'>{e(', '.join(c['council'] for c in h['councils']))}</div>"))
+    outside = (f"<p class='sub'>{tx('In no municipality of Norway (abroad, or at sea): {0}.', _spans(found['outside']))}</p>"
+               if found["outside"] else "")
+    missing = (f"<p class='sub'>{tx('Not imported here: {0}.', ', '.join(found['not_loaded']))}</p>" if found["not_loaded"] else "")
+    said = tx("From public registers: Kartverket (municipalities, counties), Miljødirektoratet (protected areas, wild "
+              "reindeer), Landbruksdirektoratet (reindeer herding), Riksantikvaren (heritage). They say who manages the "
+              "land, not what the rules ask of the work: that is in the regulations, and with those who manage it.")
+    return (f"<table class='list authorities'>{''.join(rows)}</table>" if rows else f"<p class='none'>{tx('Nothing is known of who manages the land along it.')}</p>") \
+        + outside + missing + f"<p class='sub'>{said}</p>"
 
 
 def _owners(found: dict) -> str:
@@ -652,6 +697,7 @@ table.list tr {{ break-inside: avoid; }}
 td.km, td.when {{ white-space: nowrap; color: var(--muted); width: 1%; }}
 td.num {{ white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; width: 1%; }}
 td.where {{ white-space: nowrap; color: var(--muted); width: 1%; }}
+table.authorities td.kind {{ font: 600 12px "Barlow Semi Condensed", sans-serif; color: var(--muted); width: 7em; }}
 table.issues span.issue {{ display: inline-block; min-width: 20px; height: 20px; border-radius: 10px; background: #ef8f00; color: #fff; font: 700 12px/20px "Barlow Semi Condensed", sans-serif; text-align: center; }}
 table.issues span.issue.notice {{ background: #c62828; }}
 .info {{ font-size: 12.5px; margin-top: 2px; }}

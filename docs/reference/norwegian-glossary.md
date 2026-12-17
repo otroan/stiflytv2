@@ -19,6 +19,7 @@ How it is used: English stays the text in the code, and Norwegian is a table of 
 | Photos | Bilder | |
 | Tracks | Spor | GPX-spor where it has to be said in full. |
 | Owners | Grunneiere | |
+| Authorities · who manages the land | Forvaltning | The lens and the route card's part. A protected area's board is its *forvaltningsmyndighet*; a wild reindeer board a *villreinnemnd*; a reindeer herding district a *reinbeitedistrikt*. |
 | Route editor | Ruteeditor | *Open.* Also possible: Ruteredigering. |
 | Area · Areas | Område · Områder | |
 | Assistants | Assistenter | |

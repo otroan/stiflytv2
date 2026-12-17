@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stiflyt2.api.app import create_app
+from stiflyt2.index.tables import GROUPS
 
 V1 = "/api/v1"
 SHARED_SEGMENT = "19fa211c-e4e1-4634-aa5d-299803f37d3f"
@@ -64,7 +65,7 @@ def test_vector_tiles(client):
 
 def test_page_and_status(client):
     assert "maplibre" in client.get("/").text
-    assert len(client.get(f"{V1}/status").json()) == 8
+    assert len(client.get(f"{V1}/status").json()) == len(GROUPS)
 
 
 def test_anchors(client):

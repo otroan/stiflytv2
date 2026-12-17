@@ -127,10 +127,15 @@ hanging on the routes themselves.
   tracks that follow a route are fetched and kept, and nothing else.
 - **Who owns the ground** a route crosses, from the property register: for
   those given it by name only.
+- **Who manages the land** a route crosses, from public registers: the
+  municipalities and counties, protected areas and who manages each, reindeer
+  herding and wild reindeer areas, along a route or a part of it, at a hut, and
+  for an area's routes.
 
 [More: issues](docs/reference/issues.md), [reports](docs/reference/reports.md),
 [photos](docs/reference/photos.md), [tracks](docs/reference/tracks.md),
-[who owns the ground](docs/reference/landowners.md).
+[who owns the ground](docs/reference/landowners.md),
+[who manages the land](docs/reference/authorities.md).
 
 ### Planning
 
@@ -271,6 +276,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [photos](docs/reference/photos.md) ·
 [GPX tracks](docs/reference/tracks.md) ·
 [who owns the ground](docs/reference/landowners.md) ·
+[who manages the land](docs/reference/authorities.md) ·
 [the route card](docs/reference/route-card.md) ·
 [planning](docs/reference/planning.md) ·
 [seasons](docs/reference/seasons.md) ·

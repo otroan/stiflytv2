@@ -31,6 +31,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     document.getElementById("tab-tracks").hidden = !hasTracks();
     document.getElementById("tab-reports").hidden = !hasReports();
     document.getElementById("tab-landowners").hidden = !hasLandowners();
+    document.getElementById("tab-authorities").hidden = !hasAuthorities();
     document.getElementById("tab-planner").hidden = !hasPlanner();
     document.getElementById("tab-plan").hidden = !hasPlanner() && !(me.features || []).includes("trips");
     const out = me.sign_in ? el("button", { class: "link", onclick: async () => { await send("POST", "auth/logout"); location.reload(); } }, tx("Sign out")) : "";

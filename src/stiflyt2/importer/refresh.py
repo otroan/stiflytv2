@@ -18,7 +18,8 @@ import psycopg
 from stiflyt2.config import settings
 from stiflyt2.importer import core
 
-SOURCES = ("turrutebasen", "stedsnavn", "kulturminner", "teig", "fkb_wfs", "vegnett", "osm")
+SOURCES = ("turrutebasen", "stedsnavn", "kulturminner", "teig", "fkb_wfs", "vegnett", "osm",
+           "kommuner", "fylker", "vern", "villrein", "reindrift")
 
 
 @dataclass(frozen=True)
@@ -33,9 +34,12 @@ class Check:
 def again(source_key: str, scope: str, manifest: dict) -> core.Result:
     """Import the current delivery of one source and scope."""
     from stiflyt2.importer.adapters import (
+        admin,
         fkb_wfs,
         kulturminner,
+        naturbase,
         osm,
+        reindrift,
         stedsnavn,
         teig,
         turrutebasen,
@@ -56,6 +60,11 @@ def again(source_key: str, scope: str, manifest: dict) -> core.Result:
         return osm.run(scope.removeprefix("bbox:"), tuple(manifest["bbox"]))
     if source_key == "fkb_wfs":
         return fkb_wfs.run(scope.removeprefix("bbox:"), tuple(manifest["bbox"]))
+    # Who manages the land (the feature `authorities`): nationwide, each once.
+    nationwide = {"kommuner": admin.kommuner, "fylker": admin.fylker, "vern": naturbase.vern,
+                  "villrein": naturbase.villrein, "reindrift": reindrift.run}
+    if source_key in nationwide:
+        return nationwide[source_key]()
     raise KeyError(source_key)
 
 

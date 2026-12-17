@@ -77,10 +77,35 @@ def small(monkeypatch):
     """Let the fixtures past the guard against implausibly small nationwide deliveries."""
     from dataclasses import replace
 
-    from stiflyt2.importer.adapters import kulturminner, stedsnavn, turrutebasen
+    from stiflyt2.importer.adapters import (
+        admin,
+        kulturminner,
+        naturbase,
+        reindrift,
+        stedsnavn,
+        turrutebasen,
+    )
 
-    for adapter in (turrutebasen, stedsnavn, kulturminner):
+    for adapter in (turrutebasen, stedsnavn, kulturminner, reindrift):
         monkeypatch.setattr(adapter, "SPECS", [replace(s, min_rows=1) for s in adapter.SPECS])
+    for adapter, name in ((admin, "KOMMUNER_SPECS"), (admin, "FYLKER_SPECS"), (naturbase, "VERN_SPECS"),
+                          (naturbase, "VILLREIN_SPECS")):
+        monkeypatch.setattr(adapter, name, [replace(s, min_rows=1) for s in getattr(adapter, name)])
+
+
+class Nibio:
+    """NIBIO's WFS of where reindeer are herded, answering with the fixture responses: whole, or (`short`) one that
+    holds fewer features than it says."""
+
+    def __init__(self, short=False):
+        self.short = short
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        service = request.url.path.rsplit("/", 1)[-1]
+        body = (FIXTURES / f"{service}.gml").read_bytes()
+        if self.short:
+            body = body.replace(b'numberReturned="2"', b'numberReturned="1"', 1)
+        return httpx.Response(200, content=body)
 
 
 def later_delivery(fixture: Path, tmp_path: Path, *statements: str) -> Path:
@@ -150,9 +175,12 @@ def loaded(small, monkeypatch):
     from test_osm import Geofabrik
 
     from stiflyt2.importer.adapters import (
+        admin,
         fkb_wfs,
         kulturminner,
+        naturbase,
         osm,
+        reindrift,
         stedsnavn,
         teig,
         turrutebasen,
@@ -174,6 +202,13 @@ def loaded(small, monkeypatch):
                         lambda **kw: real(transport=httpx.MockTransport(geofabrik), **kw))
     monkeypatch.setattr(osm, "URL", Geofabrik.URL)
     osm.run("index", OSM_BOX)
+    # Who manages the land (the feature `authorities`), round the test routes: tests/fixtures/build-authorities.sh.
+    admin.kommuner(FIXTURES / "kommuner.zip")
+    admin.fylker(FIXTURES / "fylker.zip")
+    naturbase.vern(FIXTURES / "vern.zip")
+    naturbase.villrein(FIXTURES / "villrein.zip")
+    monkeypatch.setattr(reindrift.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(Nibio()), **kw))
+    reindrift.run()
     build.build()
 
 

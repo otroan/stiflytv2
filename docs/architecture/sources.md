@@ -199,6 +199,40 @@ adding when a pilot municipality has migrated.
 - Owner names are not in this dataset. v1 gets them from the Matrikkel API,
   which needs its own account.
 
+## Who manages the land (verified 2026-12-17)
+
+For the feature `authorities` ([who manages the land](../reference/authorities.md)). Five sources, nationwide,
+scope `NO`, all open.
+
+- **Kommuner** (`kommuner`): Administrative enheter kommuner, UUID `041f1e6e-bdbc-4091-b48f-8a5990f3cc5b`,
+  Kartverket, CC BY 4.0. Ordered from the Geonorge download API, FGDB in EPSG:25833, 9 MB. Layer `kommune`:
+  357 rows, one per municipality, `lokalid` unique; `kommunenummer`, `kommunenavn` (the official name in each of
+  its languages, "Loabák - Lavangen") and `samiskforvaltningsomrade`. Made anew each New Year.
+- **Fylker** (`fylker`): Administrative enheter fylker, UUID `6093c8a8-fa80-11e6-bc64-92361f002671`, as above,
+  2 MB. Layer `fylke`: 15 rows; `fylkesnavn` in each language ("Innlandet - Sisdajve"). A municipality's county
+  is the first two digits of its number.
+- **Naturvernområder** (`vern`): UUID `5857ec0a-8d2c-4cd8-baa2-0dc54ae213b4`, Miljødirektoratet, NLOD 2.0.
+  Miljødirektoratet's own Geonorge download API answers 403 from the server, so the national FGDB in
+  EPSG:25833 (27 MB) is fetched from the file store its Atom feed
+  (`https://pgisnedlasting.blob.core.windows.net/data/atom/datasett/vern.xml`) names, which gives size and
+  `Last-Modified`. Layer `Naturvernområde`: 3,514 rows, `identifikasjon_lokalId` (VV00001869) unique. Who
+  manages each is `forvaltningsmyndighet` ("Nasjonalparkstyret for Jotunheimen og Utladalen") and of what kind,
+  `forvaltningsmyndighetType`: statsforvalter 2,992, kommune 244, nasjonalparkstyre 153, verneområdestyre 80,
+  statsforvalterOgKommune 11, syssemesteren 30, none 4. `forvaltningsmyndighetURL` is empty everywhere.
+  `verneforskrift` is the regulation's address at Lovdata, `faktaark` the fact sheet's in Naturbase.
+- **Villreinområder** (`villrein`): UUID `fc59e9a4-59df-4eb3-978a-1c173b84bf4e`, Miljødirektoratet, NLOD 2.0,
+  fetched as `vern` (2 MB). Layer `villrein_omr`: 1,324 rows. 24 are whole living areas (`funksjon`
+  leveområde, "Hardangervidda - Leveområde") with their board (`villreinnemd`); the rest are parts of them and
+  what the herds use them for (`funksjon` kalvingsområde, beiteområde, trekkområde) and when
+  (`funksjonsperiode`).
+- **Reindrift** (`reindrift`): Landbruksdirektoratet, served by NIBIO, NLOD. NIBIO's national files of the
+  districts (UUID `6bfec384-92cf-44d3-863b-0187afa06658`) have the district's code and not its name, so both
+  layers are fetched whole from NIBIO's WFS (`https://wfs02.nibio.no/cgi-bin/rein/…`) as GML in EPSG:25833:
+  `reinbeitedistrikt` (27 MB, 3,920 pieces of 82 districts, with `distkode`, `distriktnavn` and a label with
+  the district's number) and `reinkonsesjonsomrade` (1 MB, 55 pieces of 8 holders: the tame reindeer companies
+  licensed outside the Sami reindeer herding area). A response states how many features match and how many it
+  holds; one that does not hold them all is refused. Its time stamp is left out of the checksum.
+
 ## How to learn that a source has changed (checked 2026-11-14)
 
 Nothing push-based is available to DNT. Every mechanism is a poll.
@@ -210,6 +244,9 @@ Nothing push-based is available to DNT. Every mechanism is a poll.
 | Kulturminner | Daily, about 03:00 UTC | `Last-Modified` |
 | Eiendomskart Teig | Weekly, Sundays, only if changed | `Last-Modified` |
 | WFS paths | Unknown | None; the data must be fetched and compared |
+| Kommuner, fylker | Yearly, at New Year | `Last-Modified` |
+| Naturvernområder, Villreinområder | Nightly, when changed | `Last-Modified` |
+| Reindrift (WFS) | Unknown | None; fetched whole (28 MB) and compared |
 
 `stiflyt2 refresh` asks for each file's date and size and downloads only when
 they differ from the active snapshot. Geonorge's ATOM feeds carry the same

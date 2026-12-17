@@ -256,12 +256,13 @@ map.on("click", e => {
   if (hit) { openSite(hit.properties.key); return; }
   // A heritage site, where the click is on no route and means nothing else (among the owners it asks who owns the
   // ground there): what it is, and the way to what Riksantikvaren says of it.
-  if (view !== "landowners" && !(routesOpen() && routesAt(e.point).length)) { const h = heritageAt(box); if (h) { showHeritage(h, e.lngLat); return; } }
+  if (view !== "landowners" && view !== "authorities" && !(routesOpen() && routesAt(e.point).length)) { const h = heritageAt(box); if (h) { showHeritage(h, e.lngLat); return; } }
   if (!routesOpen()) return;
   // Among the routes, the reports and the issues a click on one opens it there; where several run together, it asks which.
   const at = routesAt(e.point);
   if (several) { several.remove(); several = null; }
   if (view === "landowners" && area && !at.length) { lookAt(e.lngLat); return; }      // off the routes: who owns it there
+  if (view === "authorities" && area && !at.length) { authoritiesAt(e.lngLat); return; }      // off the routes: who manages the land there
   if (!area && at.length) visit({ area: at[0].code.slice(0, 3).toLowerCase() });
   else if (at.length === 1) showRoute(at[0].code);
   else if (at.length > 1) several = new maplibregl.Popup({ closeButton: false, maxWidth: "300px" }).setLngLat(e.lngLat).setDOMContent(el("div", {},
@@ -367,7 +368,7 @@ map.on("mousemove", e => {
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"
-    : owners ? (map.queryRenderedFeatures(e.point, { layers: ["parcels-fill"] }).length ? "pointer" : "crosshair") : view === "planner" ? (planDrag ? "grabbing" : map.getLayer("plan") && map.queryRenderedFeatures(e.point, { layers: ["plan", "plan-dashed"] }).length ? "grab" : "crosshair") : "";
+    : owners ? (map.queryRenderedFeatures(e.point, { layers: ["parcels-fill"] }).length ? "pointer" : "crosshair") : view === "authorities" && area ? "crosshair" : view === "planner" ? (planDrag ? "grabbing" : map.getLayer("plan") && map.queryRenderedFeatures(e.point, { layers: ["plan", "plan-dashed"] }).length ? "grab" : "crosshair") : "";
   const ray = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ["rays"] })[0];
   point(ray ? ray.properties.post : null, ray ? ray.properties.bearing : null);
 });

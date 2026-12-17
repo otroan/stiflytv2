@@ -1,4 +1,4 @@
-"""Shared flow for sources delivered as a zipped file by the Geonorge download API.
+"""Shared flow for sources delivered as a zipped file by the Geonorge download API, or at an address of its own.
 
 A FileGDB in EPSG:25833 unless the source says otherwise (the road network is GML).
 """
@@ -28,6 +28,7 @@ def run(
     fmt: str = "FGDB",
     projection: str = PROJECTION,
     pattern: str = "*.gdb",
+    url: str | None = None,
 ) -> core.Result:
     """Fetch the current delivery, or take a local copy of one, and make a snapshot of it.
 
@@ -35,11 +36,14 @@ def run(
     derived: staging tables that prepare_sql creates.
     load_options: extra ogr2ogr arguments for every layer.
 
+    url: the file is at an address of its own (an agency's own file store, as its
+    Atom feed gives it), not ordered from the Geonorge download API.
+
     The source is asked for the file's size and date first; when the active
     snapshot was made from that same file, nothing is downloaded.
     """
     if file is None:
-        name, url = geonorge.order(uuid, area, projection, fmt)
+        name, url = (url.rsplit("/", 1)[-1], url) if url else geonorge.order(uuid, area, projection, fmt)
         same = core.unchanged_upstream(key, scope, transform, *geonorge.probe(url))
         if same:
             return core.Result(same, True, {}, {})

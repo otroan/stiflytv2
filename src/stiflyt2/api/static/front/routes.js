@@ -209,12 +209,12 @@ function leaveRoute() { visit({ route: null, entry: routeFrom && routeFrom.entry
 function backFromRoute() {
   const AREA = area.toUpperCase();
   return routeFrom && routeFrom.report ? tx("‹ The report") : routeFrom && routeFrom.entry ? tx("‹ The issue")
-    : view === "reports" ? tx`‹ Reports in ${AREA}` : view === "issues" ? tx`‹ Issues in ${AREA}` : view === "landowners" ? tx`‹ Landowners in ${AREA}` : `‹ ${AREA}`;
+    : view === "reports" ? tx`‹ Reports in ${AREA}` : view === "issues" ? tx`‹ Issues in ${AREA}` : view === "landowners" ? tx`‹ Landowners in ${AREA}` : view === "authorities" ? tx`‹ Who manages the land in ${AREA}` : `‹ ${AREA}`;
 }
 // The routes ‹ and › go through: the list of the part one is in, in its order. Issues have no list of routes.
 function routeSteps() {
   if (view === "reports") { const { rows, others } = upkeepListed(); return others.some(x => x.code === route) ? others : rows; }
-  if (view === "landowners") return over ? over.routes.slice().sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })) : [];
+  if (view === "landowners" || view === "authorities") return over ? over.routes.slice().sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })) : [];
   if (view !== "routes") return [];
   const gone = goneListed();           // a discontinued route steps through the discontinued ones, a sketch the sketches
   const sketches = over ? matching(over.sketches || []) : [];
@@ -236,7 +236,8 @@ function renderRoute() {
   const D = shownRoute.detail, H = shownRoute.height, profile = el("div", { class: "profile" });
   // What the part one is in says of the route comes first: its reports among the reports, its issues among the issues.
   const own = { issues: hasIssues() ? routeIssues(r) : [], reports: hasReports() ? routeUpkeep(r) : [],
-                landowners: view === "landowners" && hasLandowners() ? routeLandowners(r) : [] };
+                landowners: view === "landowners" && hasLandowners() ? routeLandowners(r) : [],
+                authorities: view === "authorities" && hasAuthorities() ? routeAuthorities(r) : [] };
   leaveProfile();
   panel.replaceChildren(back,
     el("h2", {}, el("span", { class: "code" }, r.code), r.name || ""),
@@ -307,7 +308,8 @@ const CARD_PARTS = [["map", tx("Map"), true, null], ["profile", tx("Height profi
   ["walk", tx("The route section by section"), true, null], ["heritage", tx("Heritage sites near it"), true, null],
   ["issues", tx("Open issues and notices"), true, "issues"], ["upkeep", tx("Inspections and work parties"), true, "reports"],
   ["photos", tx("Photos near it"), false, "photos"], ["signs", tx("Signs along it"), false, null],
-  ["owners", tx("Who owns the ground (asked of the register now)"), false, "landowners"]];
+  ["owners", tx("Who owns the ground (asked of the register now)"), false, "landowners"],
+  ["authorities", tx("Who manages the land"), false, "authorities"]];
 let cardAsk = null;              // the route whose card is being chosen
 function cardChosen() {
   try { const kept = JSON.parse(localStorage.getItem("stiflyt2.card")); if (Array.isArray(kept)) return new Set(kept); } catch { /* not kept */ }

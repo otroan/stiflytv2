@@ -160,6 +160,7 @@ user cannot do, and all of those but `picture` have since been built
 | `same_line` | Routes that share (nearly) all their stretches; what two given routes share | built 2026-11-16: `GET /same-line`, and in `checks` |
 | `checks` | The odd things listed above, per area | built 2026-11-16: `GET /areas/{a}/checks` |
 | `book_page`, `search_books` | A page of «Til fots i Norge» as read from its scan, and the pages with some words, edition by edition: the feature `books` | built 2026-12-15: `GET /books/{key}/pages/{label}`, `GET /books/search` |
+| `route_authorities`, `authorities_at`, `area_authorities` | Who manages the land a route (or a part of it) crosses, at a hut or a spot, and of an area's routes: municipalities and counties, protected areas and who manages each, reindeer herding, wild reindeer areas, heritage sites near it: the feature `authorities` | built 2026-12-17: `GET /authorities/along`, `/at`, `/area` |
 | `picture` | **To build.** An image of a route or a place on the map, to look at before and after | screenshots by headless browser |
 
 Where the hand queries were needed: jot3 and jot4 (does a path run by

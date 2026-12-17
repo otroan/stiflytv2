@@ -420,6 +420,98 @@ TEIG = Group(
     ),
 )
 
+# Who manages the land a route crosses (the feature `authorities`). An area is kept in pieces of at most a few hundred
+# points, each with what the area is: Hardangervidda's national park is one polygon of some hundred thousand points,
+# and a route, or a tile of the map, is held against the pieces it meets, not the whole.
+PIECE_POINTS = 256
+
+
+def _pieces(geom: str) -> str:
+    return f"ST_Subdivide(ST_CollectionExtract(ST_MakeValid({geom}), 3), {PIECE_POINTS})"
+
+
+# A municipality, with its county: the county is the first two digits of its number.
+MUNICIPALITIES = Group(
+    source="municipalities",
+    version=1,
+    depends=("kommuner", "fylker"),
+    tables=("municipality",),
+    statements=(
+        f"""CREATE TABLE {BUILD}.municipality AS
+            SELECT k.external_id AS id, k.p->>'kommunenummer' AS no, k.p->>'kommunenavn' AS name,
+                   left(k.p->>'kommunenummer', 2) AS county_no, f.p->>'fylkesnavn' AS county,
+                   coalesce(k.p->>'samiskforvaltningsomrade' = '1', false) AS sami, piece.geom
+            FROM {active("kommuner", "kommune")} k
+            LEFT JOIN {active("fylker", "fylke")} f ON f.p->>'fylkesnummer' = left(k.p->>'kommunenummer', 2)
+            CROSS JOIN LATERAL {_pieces("k.geom")} AS piece(geom)""",
+        f"CREATE INDEX ON {BUILD}.municipality (no)",
+        f"CREATE INDEX ON {BUILD}.municipality USING gist (geom)",
+    ),
+)
+
+# A protected area, with who manages it, its regulation and its fact sheet.
+VERN = Group(
+    source="vern",
+    version=1,
+    tables=("protected_area",),
+    statements=(
+        f"""CREATE TABLE {BUILD}.protected_area AS
+            SELECT s.external_id AS id, coalesce(nullif(s.p->>'offisieltnavn', ''), s.p->>'navn') AS name,
+                   s.p->>'verneform' AS form, s.p->>'verneformaggregert' AS kind,
+                   nullif(s.p->>'forvaltningsmyndighet', '') AS manager,
+                   nullif(s.p->>'forvaltningsmyndighettype', '') AS manager_kind,
+                   nullif(s.p->>'forvaltningsmyndigheturl', '') AS manager_url,
+                   nullif(s.p->>'verneforskrift', '') AS regulation, nullif(s.p->>'faktaark', '') AS factsheet,
+                   piece.geom
+            FROM {active("vern", "omrade")} s
+            CROSS JOIN LATERAL {_pieces("s.geom")} AS piece(geom)""",
+        f"CREATE INDEX ON {BUILD}.protected_area (id)",
+        f"CREATE INDEX ON {BUILD}.protected_area USING gist (geom)",
+    ),
+)
+
+# A wild reindeer area: a whole living area (`function` leveområde) with its board, or a part of one and what it is
+# for (calving, grazing, migrating) and when. A part is named after its area: "Hardangervidda - Vinterbeite".
+VILLREIN = Group(
+    source="villrein",
+    version=1,
+    tables=("wild_reindeer",),
+    statements=(
+        f"""CREATE TABLE {BUILD}.wild_reindeer AS
+            SELECT s.external_id AS id, s.p->>'områdenavn' AS name, split_part(s.p->>'områdenavn', ' - ', 1) AS area,
+                   s.p->>'funksjon' AS function, s.p->>'funksjonsperiode' AS period,
+                   nullif(s.p->>'villreinnemd', '') AS board, nullif(s.p->>'faktaark', '') AS factsheet,
+                   nullif(s.p->>'kilde', '') AS norm, piece.geom
+            FROM {active("villrein", "omrade")} s
+            CROSS JOIN LATERAL {_pieces("s.geom")} AS piece(geom)""",
+        f"CREATE INDEX ON {BUILD}.wild_reindeer (id)",
+        f"CREATE INDEX ON {BUILD}.wild_reindeer USING gist (geom)",
+    ),
+)
+
+# Where reindeer are herded: a district of the Sami reindeer herding area, or an area licensed outside it (a tame
+# reindeer company). Of a district, only its pieces in force (status 1).
+REINDRIFT = Group(
+    source="reindrift",
+    version=1,
+    tables=("reindeer_herding",),
+    statements=(
+        f"""CREATE TABLE {BUILD}.reindeer_herding AS
+            SELECT s.external_id AS id, 'district'::text AS kind, s.p->>'distkode' AS code,
+                   s.p->>'distriktnavn' AS name, nullif(s.p->>'label', '') AS label, piece.geom
+            FROM {active("reindrift", "distrikt")} s
+            CROSS JOIN LATERAL {_pieces("s.geom")} AS piece(geom)
+            WHERE coalesce(s.p->>'status', '1') = '1'
+            UNION ALL
+            SELECT s.external_id, 'licence', s.p->>'beitebrukerid', s.p->>'distriktnavn', NULL, piece.geom
+            FROM {active("reindrift", "konsesjon")} s
+            CROSS JOIN LATERAL {_pieces("s.geom")} AS piece(geom)
+            WHERE coalesce(s.p->>'status', '1') = '1'""",
+        f"CREATE INDEX ON {BUILD}.reindeer_herding (kind, code)",
+        f"CREATE INDEX ON {BUILD}.reindeer_herding USING gist (geom)",
+    ),
+)
+
 # Where routes end, and what they end at. All of it is a proposal worked out
 # from the sources, for a person to confirm or correct in the owned layer.
 #
@@ -573,4 +665,5 @@ ANCHORS = Group(
     ),
 )
 
-GROUPS = (TURRUTEBASEN, FKB_WFS, VEGNETT, OSM, STEDSNAVN, KULTURMINNER, TEIG, ANCHORS)
+GROUPS = (TURRUTEBASEN, FKB_WFS, VEGNETT, OSM, STEDSNAVN, KULTURMINNER, TEIG, MUNICIPALITIES, VERN, VILLREIN,
+          REINDRIFT, ANCHORS)

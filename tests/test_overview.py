@@ -1,5 +1,8 @@
 """The front door: the areas with routes in use, and one area with its routes and what they add up to."""
 import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -128,6 +131,16 @@ def test_a_page_is_its_scripts_and_no_two_of_them_say_the_same_name(loaded):
             assert {"el", "get", "send", "svg", "go", "drawProfile", "BaseControl"} <= set(said)
         for styles in ("/static/front.css", "/static/profile.css"):
             assert client.get(styles).status_code == 200 and styles in client.get("/").text
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not here to read the scripts")
+def test_every_script_of_the_pages_can_be_read():
+    """A script that cannot be read is not run at all, and what it declares is missing in the page: the front page
+    then says it has no contact with the server, whatever the slip was."""
+    static = Path(__file__).resolve().parents[1] / "src/stiflyt2/api/static"
+    for script in sorted(static.rglob("*.js")):
+        read = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True, check=False)
+        assert read.returncode == 0, f"{script.relative_to(static)}: {read.stderr.strip()[:400]}"
 
 
 def test_the_front_door_is_the_areas_and_the_routes_and_anybody_let_in_may_look(loaded):

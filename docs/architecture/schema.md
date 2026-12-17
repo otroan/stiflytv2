@@ -124,6 +124,10 @@ the SQL in `src/stiflyt2/index/tables.py`.
 | Stedsnavn | `place` | place_id (stedsnummer), name, alternative, language, name_status, spelling_status, type, type_group, main_group, municipality, municipality_no, county, geom (point) |
 | Kulturminner | `heritage` | kind (`lokalitet`, `enkeltminne`, `sikringssone`), id, version_id, geom, name, category, art, protection, law, site_id, url, municipality_no |
 | Teig | `parcel` | id (teigid), version_id, geom, municipality_no, matrikkel, area_m2, disputed, units JSONB |
+| Kommuner, fylker | `municipality` | id, no, name, county_no, county, sami, geom (a piece of at most 256 points: one row per piece) |
+| Naturvernområder | `protected_area` | id (VV…), name, form, kind, manager, manager_kind, manager_url, regulation, factsheet, geom (a piece) |
+| Villreinområder | `wild_reindeer` | id, name, area, function (`leveområde`, `kalvingsområde`, `beiteområde`, `trekkområde`), period, board, factsheet, norm, geom (a piece) |
+| Reindrift | `reindeer_herding` | id, kind (`district`, `licence`), code, name, label, geom (a piece) |
 | Derived | `route_end` | id, route_id, anchor_id, geom, offset_m, link (line from the end to its anchor), spot |
 | | `anchor` | id, kind (`hut`, `parking`, `junction`, `dead end`), name, named, geom, routes, ends, spots, spread_m |
 | | `route_shape` | route_id, pieces, ends, shape (`line`, `loop`, `branched`, `pieces`) |

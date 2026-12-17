@@ -8,7 +8,7 @@ let season = seasonAsked();      // the summer's routes, or the winter's: everyt
 let route = null;                // the code of the route that is open: among the routes, or in a part that says something of it
 // A route opens in the part one is in, where that part has something of its own to say of it (its reports, its issues),
 // so that its list, its colours on the map and its back button stay that part's.
-const ROUTE_VIEWS = ["routes", "reports", "issues", "landowners"];
+const ROUTE_VIEWS = ["routes", "reports", "issues", "landowners", "authorities"];
 let routeFrom = null;            // the issue or the report the open route was opened from: where its back button goes
 let over = null;                 // the area as a whole: its routes, and what they add up to
 let overProblem = null, foundProblem = null;
@@ -29,12 +29,12 @@ const panel = document.getElementById("panel"), hint = document.getElementById("
 // So a view can be linked to, and the browser's back goes back.
 function here() {
   const q = new URLSearchParams(location.search);
-  return { view: ["signs", "trips", "issues", "photos", "reports", "landowners", "planner", "tracks"].includes(q.get("view")) ? q.get("view") : "routes", area: (q.get("area") || "").toLowerCase() || null, route: q.get("route"), site: q.get("site"), entry: q.get("issue"), report: q.get("report"), track: q.get("track"),
+  return { view: ["signs", "trips", "issues", "photos", "reports", "landowners", "authorities", "planner", "tracks"].includes(q.get("view")) ? q.get("view") : "routes", area: (q.get("area") || "").toLowerCase() || null, route: q.get("route"), site: q.get("site"), entry: q.get("issue"), report: q.get("report"), track: q.get("track"),
            season: q.get("season") in SEASONS ? q.get("season") : season };
 }
 function addressOf(at) {
   const url = new URL(location.href);
-  for (const [k, v] of Object.entries({ area: at.area, view: ["signs", "trips", "issues", "photos", "reports", "landowners", "planner", "tracks"].includes(at.view) ? at.view : null,
+  for (const [k, v] of Object.entries({ area: at.area, view: ["signs", "trips", "issues", "photos", "reports", "landowners", "authorities", "planner", "tracks"].includes(at.view) ? at.view : null,
       route: ROUTE_VIEWS.includes(at.view) && at.area ? at.route : null, site: at.view === "signs" && at.area ? at.site : null,
       issue: at.view === "issues" && at.area ? at.entry : null, report: at.view === "reports" && at.area ? at.report : null,
       track: at.view === "tracks" && at.area ? at.track : null, season: (at.season || season) === "winter" ? "winter" : null }))
@@ -170,8 +170,8 @@ async function change(request) {
 // The parts of the page: the routes, the signs and planning, at the top; under the routes the lenses one looks at
 // them through (their overview, issues, reports, photos, owners), under planning what is planned. A lens or a kind
 // of plan one does not have is not there, nor a row with only one in it. Each part goes back to the lens last used.
-const PARTS = { routes: ["routes", "issues", "reports", "photos", "tracks", "landowners"], plan: ["planner", "trips"] };
-const PART_TABS = { routes: "lens-routes", issues: "tab-issues", reports: "tab-reports", photos: "tab-photos", tracks: "tab-tracks", landowners: "tab-landowners",
+const PARTS = { routes: ["routes", "issues", "reports", "photos", "tracks", "landowners", "authorities"], plan: ["planner", "trips"] };
+const PART_TABS = { routes: "lens-routes", issues: "tab-issues", reports: "tab-reports", photos: "tab-photos", tracks: "tab-tracks", landowners: "tab-landowners", authorities: "tab-authorities",
                     planner: "tab-planner", trips: "tab-trips", signs: "tab-signs" };
 const partOf = v => PARTS.routes.includes(v) ? "routes" : PARTS.plan.includes(v) ? "plan" : "signs";
 const partShown = id => !document.getElementById(id).hidden;
@@ -226,6 +226,7 @@ function render() {
   else if (view === "tracks") renderTracks();
   else if (view === "reports") renderReports();
   else if (view === "landowners") renderLandowners();
+  else if (view === "authorities") renderAuthorities();
   else if (!found) panel.replaceChildren(foundProblem ? el("div", { class: "error" }, tx`Could not get the signs: ${foundProblem}`) : el("div", { class: "sub" }, tx("Working out the signs…")));
   else if (lookingAtAdrift && !open) renderAdrift();
   else { const site = open && found.sites.find(s => s.key === open); if (site) renderSite(site); else renderList(); }
@@ -241,6 +242,7 @@ function render() {
   drawHeritage();
   drawReports();
   drawLandowners();
+  drawAuthorities();
   const url = addressOf({ view, area, route, site: open, entry: entryOpen, report: reportOpen, track: trackOpen, season });       // what a change of yours led to is in the address too
   if (url.href !== location.href) history.replaceState(null, "", url);
 }

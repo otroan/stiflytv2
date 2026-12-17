@@ -91,6 +91,25 @@ def kulturminner(file: File = None) -> None:
 
 
 @imp.command()
+def authorities(
+    only: Annotated[str | None, typer.Option(help="Only this one: kommuner, fylker, vern, villrein or reindrift")] = None,
+) -> None:
+    """Who manages the land, nationwide: the municipalities and counties (Kartverket), the protected areas and the
+    wild reindeer areas (Miljødirektoratet), and where reindeer are herded (Landbruksdirektoratet)."""
+    from stiflyt2.importer.adapters import admin, naturbase, reindrift
+
+    sources = {"kommuner": admin.kommuner, "fylker": admin.fylker, "vern": naturbase.vern,
+               "villrein": naturbase.villrein, "reindrift": reindrift.run}
+    if only and only not in sources:
+        typer.echo(f"one of: {', '.join(sources)}", err=True)
+        raise typer.Exit(2)
+    for key, run in sources.items():
+        if only in (None, key):
+            typer.echo(f"{key}:")
+            _run(run)
+
+
+@imp.command()
 def teig(
     kommune: Annotated[str, typer.Argument(help="Municipality number, e.g. 4644")],
     file: File = None,

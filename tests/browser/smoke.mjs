@@ -62,7 +62,7 @@ const click = async at => { await mouse("mouseMoved", at.x, at.y); await mouse("
 const centre = async sel => JSON.parse(await js(`(() => { const e = ${sel}; if (!e) return "null"; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }); })()`));
 // A lens under Routes, or a kind of plan under Plan: its row is there once its part is open.
 const LENSES = { "lens-routes": "routes", "tab-issues": "issues", "tab-reports": "reports", "tab-photos": "photos", "tab-tracks": "tracks", "tab-landowners": "landowners",
-                 "tab-planner": "planner", "tab-trips": "trips" };
+                 "tab-authorities": "authorities", "tab-planner": "planner", "tab-trips": "trips" };
 const toPart = async id => {
   const v = LENSES[id], plan = v === "planner" || v === "trips", top = plan ? "tab-plan" : "tab-routes", row = plan ? "plans" : "lenses";
   if (await js(`view === ${JSON.stringify(v)}`)) return true;
@@ -761,6 +761,39 @@ if (await js(`hasLandowners()`)) {
   await until(`view === "routes"`, 10);
 } else check("the owners tab is not there for one who does not have the feature", await js(`document.getElementById("tab-landowners").hidden`));
 
+// Who manages the land (the feature `authorities`): an area's protected areas and municipalities with the routes that
+// cross them, a route's in the order it crosses them, a part of it, and who manages the land at a click on the map.
+if (await js(`hasAuthorities()`)) {
+  await toPart("tab-authorities");
+  check("the authorities tab lists who manages the land the area's routes cross, then the routes", await until(`view === "authorities" && Boolean(authArea && authArea.found)
+    && /Who manages the land in/.test(document.querySelector("#panel h2").textContent) && document.querySelectorAll("#panel li.hit").length >= over.routes.length`, 20), await text("#panel"));
+  check("the map draws the protected areas, reindeer herding and wild reindeer among them", await js(`map.getLayoutProperty("auth-protected-fill", "visibility") === "visible" && map.getLayoutProperty("auth-wild-edge", "visibility") === "visible"`));
+  await clickOn(`[...document.querySelectorAll("#panel li.hit")].find(li => li.querySelector(".code"))`);
+  check("a route opens among the authorities, with who manages the land it crosses in order", await until(`view === "authorities" && Boolean(route)
+    && document.querySelector("#panel h2.next").textContent === "Who manages the land" && authAlong && Boolean(authAlong.found)
+    && /in the order it crosses them/.test(document.getElementById("panel").textContent)`, 20), await text("#panel"));
+  if (await js(`authAlong.found.municipalities.length > 0`)) {
+    await mouse("mouseMoved", ...Object.values(await centre(`document.querySelector("#panel ul.auth li.hit")`)));
+    check("pointing at one lights up where the route is in it", await until(`map.getSource("auth-hot").serialize().data.features.length > 0`, 5));
+  }
+  // The first half of it: from km 0 to halfway, whatever its length.
+  const half = await js(`Math.round(authAlong.found.metres / 200) / 10`);
+  await js(`(() => { const [a, b] = document.querySelectorAll(".part-ask input"); a.value = "0"; b.value = "${half}"; })()`);
+  await clickOn(`[...document.querySelectorAll(".part-ask button")].find(b => b.textContent === "Show")`);
+  check("a part of the route is asked for, and said", await until(`authAlong && authAlong.found && authAlong.found.from_m === 0 && authAlong.found.to_m === ${Math.round(half * 1000)}
+    && /From km 0.0 to/.test(document.getElementById("panel").textContent)`, 20), await text("#panel"));
+  await clickOn(`document.querySelector("#panel .backbar .btn")`);
+  await until(`view === "authorities" && route === null`, 10);
+  const off = await js(`(() => { const c = map.getCenter(); for (let dx = 0; dx < 400; dx += 40) for (const sx of [1, -1]) {
+      const p = map.project(c); p.x += sx * dx; p.y += 60; if (!routesAt(p).length) { const r = document.getElementById("map").getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.left + p.x), y: Math.round(r.top + p.y) }); } } return "null"; })()`);
+  await click(JSON.parse(off));
+  check("a click off the routes says who manages the land there", await until(`Boolean(document.querySelector(".owned-box")) && !/Looking it up/.test(document.querySelector(".owned-box").textContent)
+    && document.querySelector(".owned-box").textContent.length > 3`, 15), await text(".owned-box"));
+  await js(`authPopup.remove()`);
+  await toPart("lens-routes");
+  await until(`view === "routes"`, 10);
+} else check("the authorities tab is not there for one who does not have the feature", await js(`document.getElementById("tab-authorities").hidden`));
+
 // The role switch: one who may change things looks at the pages as a reader, and is one to the server too.
 if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
   const holds = await js("me.role"), where = await js("area");
@@ -786,9 +819,10 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
   check("a sun and a snowflake in the band at the top: the summer's routes are shown",
     await js(`[...document.querySelectorAll("header .top #season button")].map(b => b.getAttribute("aria-label") + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" ") === "Summer* Winter"
       && [...document.querySelectorAll("#season button")].map(b => b.textContent).join("") === "\u2600\uFE0E\u2744\uFE0E"`), await js(`document.getElementById("season").outerHTML`));
-  check("the parts, the search and the lenses each on one line",
-    await js(`(() => { const one = sel => { const tops = new Set([...document.querySelectorAll(sel)].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().top))); return tops.size === 1; };
-      return one(".partsrow nav a") && one("#lenses a"); })()`), await js(`[...document.querySelectorAll("#lenses a, .partsrow nav a")].filter(e => e.offsetParent).map(e => e.textContent + "@" + Math.round(e.getBoundingClientRect().top)).join(" ")`));
+  // Seven lenses (all the features, as here) do not go on one line beside the map: they take two.
+  check("the parts and the search each on one line, the lenses on one or two",
+    await js(`(() => { const lines = sel => new Set([...document.querySelectorAll(sel)].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().top))).size;
+      return lines(".partsrow nav a") === 1 && lines("#lenses a") <= 2; })()`), await js(`[...document.querySelectorAll("#lenses a, .partsrow nav a")].filter(e => e.offsetParent).map(e => e.textContent + "@" + Math.round(e.getBoundingClientRect().top)).join(" ")`));
   holdBack = /routes\.marks\?season=winter/;
   await clickOn(`[...document.querySelectorAll("#season button")].find(b => b.dataset.season === "winter")`);
   check("while the winter is coming, its snowflake turns", await until(`Boolean(document.querySelector(".season-switch button.coming[data-season=winter]"))
