@@ -19,6 +19,7 @@ NAMES = {
     "fjo": "Fjordane",
     "fsk": "Finnskogen",
     "har": "Hardangervidda",
+    "hgt": "Hadeland og Gjøvik",       # the route responsible's (2026-12-17)
     "hed": "Hedmark",
     "hul": "Langsua",                  # its name now (2026-12-15); the letters stay
     "jot": "Jotunheimen",
