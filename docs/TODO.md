@@ -1109,7 +1109,7 @@ Needed before any of it:
 
 **Done 2026-12-17**: every winter route of DNT's in Turrutebasen's ski trails made ours, as the assistant's
 `make_yours` makes one (376 more beside jot's 43 and bre's 4: 423 in 19 areas, 5,282 km), for the area contact to
-plan permits for driving and staking with («Forvaltning» in the winter). None is done. What the area checks say in
+plan permits for driving and staking with («Forvaltning» in the winter). On 2026-12-18 those that are one line, end at a place or another route, are 500 m or more, are no piece of a number and have no finding in the checks but «no summer route of the number» were marked done: 246 of 421. That their normal line looks right, not that the year's staking was checked. What the area checks say in
 the winter: 170 `twin`, of which 166 have no summer route of their number (many winter routes go where no summer
 route does) and 4 a summer route that goes between other places (Turrutebasen's winter numbers are of its own summer
 numbers, and some areas' summer routes have been numbered after the 2005 book since; a piece, ble10v/1, goes with the
