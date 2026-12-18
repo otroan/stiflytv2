@@ -103,6 +103,7 @@ function showPhoto(list, i) {
   photoList = list; photoAt = i;
   drawPhoto();
   if (!photoBox.open) photoBox.showModal();
+  photoBox.focus({ preventScroll: true });       // not the caption: the arrow keys step through the photos at once
 }
 // A photo that is a point of its own on the map is shown by itself: there is nothing there to step to. (A circle of
 // photos is stepped through, `openGroup`; a row of them, from where it stands.)
@@ -143,8 +144,21 @@ function drawPhoto() {
           await loadPhotos(); loadEntries(); drawPhoto();
         } }, tx("Take it away")) : "",
         el("button", { class: "btn main", onclick: () => photoBox.close() }, tx("Close")))));
+  // What had the keys is gone with the box's old content: the box itself has them, so that they go on working.
+  if (photoBox.open && !photoBox.contains(document.activeElement)) photoBox.focus({ preventScroll: true });
 }
-photoBox.addEventListener("keydown", e => { if (e.key === "ArrowLeft" && photoList.length > 1) { photoAt = (photoAt - 1 + photoList.length) % photoList.length; drawPhoto(); } if (e.key === "ArrowRight" && photoList.length > 1) { photoAt = (photoAt + 1) % photoList.length; drawPhoto(); } });
+// The arrow keys step through the photos while the box is open, wherever in it one is, but in a field of text, where
+// they move the caret. (Listened for on the page: the box's content is drawn anew at each step.)
+photoBox.tabIndex = -1;
+document.addEventListener("keydown", e => {
+  if (!photoBox.open || photoList.length < 2 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable) return;
+  const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+  if (!d) return;
+  e.preventDefault();
+  photoAt = (photoAt + d + photoList.length) % photoList.length;
+  drawPhoto();
+});
 photoBox.addEventListener("click", e => { if (e.target === photoBox) photoBox.close(); });
 
 // A circle of photos: a click comes nearer, until they part; photos taken at one spot are shown in the box together.

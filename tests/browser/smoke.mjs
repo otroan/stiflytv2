@@ -517,6 +517,21 @@ if (await js(`hasPhotos()`)) {
     check("photos at one spot are one circle with their number", await until(`map.queryRenderedFeatures({ layers: ["photo-groups"] }).some(f => f.properties.point_count === 3)`, 15));
     for (let i = 0; i < 8 && !(await js(`document.getElementById("photo").open`)); i++) { await click(await onMap(trio)); await sleep(1200); }
     check("clicked, the circle comes nearer and then shows the three in the box", await js(`document.getElementById("photo").open && photoList.length === 3`), await text("#photo .photo-about"));
+    // The arrow keys step through them, again and again (they once worked only the first time: the box is drawn anew at
+    // each step, and the keys went with what had had them), and after a click on ‹ or › too; in the caption they move the caret.
+    const arrow = async (key, code, vk) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk }); await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk }); };
+    const at0 = await js(`photoAt`);
+    for (let i = 0; i < 4; i++) await arrow("ArrowRight", "ArrowRight", 39);
+    check("the right arrow steps through the photos, again and again", await until(`photoAt === ${(at0 + 4) % 3}`, 5), await js(`String(photoAt)`));
+    await js(`[...document.querySelectorAll("#photo button")].find(b => b.getAttribute("aria-label") === "The next photo").click()`);
+    for (let i = 0; i < 2; i++) await arrow("ArrowLeft", "ArrowLeft", 37);
+    check("after a click on the next photo, the left arrow steps back", await until(`photoAt === ${(at0 + 4 + 1 - 2 + 3) % 3}`, 5), await js(`String(photoAt)`));
+    if (await js(`Boolean(document.querySelector("#photo .photo-about input"))`)) {
+      const before = await js(`photoAt`);
+      await js(`document.querySelector("#photo .photo-about input").focus()`);
+      await arrow("ArrowRight", "ArrowRight", 39);
+      check("in the caption the arrow keys move the caret, not the photo", await js(`photoAt === ${before}`), await js(`String(photoAt)`));
+    }
     await js(`(async () => { document.getElementById("photo").close(); for (const p of photoList) await send("DELETE", "photos/" + p.id); await loadPhotos(); })()`);
     editing = false;
   } else {
