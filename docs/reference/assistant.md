@@ -136,7 +136,7 @@ The tools call the same domain functions as the map (`src/stiflyt2/api/mcp.py`):
   `shared_line`, `plan_way`, `corrections_for`, `changes`.
 - **Changing**: `make_yours`, `made_from`, `move_end`, `send_via`, `lay_out`,
   `lay_out_again`, `take_stretch_out`, `set_stretch`, `divide_stretch`,
-  `describe_route`, `lay_on_mapped`, `set_state`, `approve_proposal`,
+  `describe_route`, `lay_on_mapped`, `set_state`, `manual`, `approve_proposal`,
   `make_place`.
 
 `made_from` says afterwards that a route of ours is a candidate of

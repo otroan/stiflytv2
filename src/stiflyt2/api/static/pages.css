@@ -41,3 +41,10 @@ body.book main { max-width: 60rem; }
 .scan { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--wash); }
 .read { white-space: pre-wrap; font-size: 15px; color: var(--muted); }
 .hits li { margin: 8px 0; }
+/* Admin (/admin): wider, for the tables of people and changes. */
+body.admin main { max-width: 76rem; }
+body.admin td.n { text-align: right; white-space: nowrap; }
+body.admin .codes { font-size: 13px; color: var(--muted); }
+body.admin .tag { display: inline-block; font: 500 13px var(--tight); background: var(--wash); border-radius: 9px; padding: 0 7px; margin: 0 3px 2px 0; }
+body.admin .tag.off { text-decoration: line-through; color: var(--muted); }
+body.admin .days { font: 15px var(--body); margin-left: 8px; }

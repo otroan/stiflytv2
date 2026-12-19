@@ -604,6 +604,9 @@
 "the road {0}": "veien {0}",
 "the route": "ruta",
 "the route already ends there": "ruta ender der allerede",
+"the route does not pass there": "ruta går ikke der",
+"no short mapped way leads there from where the route passes": "ingen kort kartlagt vei fører dit fra der ruta går forbi",
+"where the route passes nearest": "der ruta går nærmest",
 "the route already goes there": "ruta går der allerede",
 "the route has been changed since you loaded it": "ruta er endret siden du lastet den",
 "the route has no stretches": "ruta har ingen strekninger",
@@ -848,5 +851,9 @@
 "the route is {0} km long: say a part of it from 0 to there": "ruta er {0} km lang: si en del av den fra 0 til dit",
 "the wild reindeer areas": "villreinområdene",
 "{0} county municipality": "{0} fylkeskommune",
-"{0} within {1} m, {2} of them automatically protected": "{0} innen {1} m, {2} av dem automatisk fredet"
+"{0} within {1} m, {2} of them automatically protected": "{0} innen {1} m, {2} av dem automatisk fredet",
+"say what a person is to look at": "si hva en person skal se på",
+"the route is not on the manual list": "ruta står ikke til manuell",
+"{code} put on the manual list": "{code} satt til manuell",
+"{code} taken off the manual list": "{code} tatt ut av manuell"
 }

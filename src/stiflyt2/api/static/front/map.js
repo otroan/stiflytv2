@@ -7,6 +7,7 @@ const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";  
 const PHOTO_BLUE = "#3949ab";   // where a photo was taken
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
 const GONE_GREY = "#7a8691";    // a discontinued route, open: grey and dotted, plainly not one to walk
+const MANUAL = "#ff1fce";       // a route on the manual list, for a person to look at: a glaring magenta band under it
 const SKETCH = "#8a6a3a";       // a sketch, laid out roughly by a script: brown and dashed, plainly not looked at
 const OPEN_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7];        // the open route
 const SINCE_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 6];     // how long since a stretch was done
@@ -50,6 +51,10 @@ const map = new maplibregl.Map({
       // The discontinued routes, where no route in use runs: grey and dotted, there to be seen and opened, not walked.
       { id: "routes-gone", type: "line", source: "routes", "source-layer": "routes", filter: ["all", ["!=", ["get", "gone_ids"], "||"], ["==", ["get", "unused"], true]],
         layout: { "line-join": "round" }, paint: { "line-color": GONE_GREY, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.5, 15, 3.5], "line-dasharray": [1, 1.6], "line-opacity": 0.85 } },
+      // The routes on the manual list, for a person to look at: a wide magenta band under them, when asked for.
+      { id: "routes-manual", type: "line", source: "routes", "source-layer": "routes", filter: ["!=", ["get", "manual_ids"], "||"],
+        layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
+        paint: { "line-color": MANUAL, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 5, 10, 8, 15, 16], "line-opacity": 0.6 } },
       { id: "routes-edge", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#fff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
       { id: "routes", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
@@ -179,6 +184,7 @@ function drawMap() {
     const walked = route && routeCalled(route), sketch = Boolean(walked && walked.sketch), gone = Boolean(walked && (walked.discontinued || sketch));
     const mine = ["in", `|${walked ? walked.id : "none"}|`, ["get", sketch ? "sketch_ids" : gone ? "gone_ids" : "ids"]];
     map.setLayoutProperty("routes-sketch", "visibility", typeof sketchesShown !== "undefined" && sketchesShown ? "visible" : "none");
+    map.setLayoutProperty("routes-manual", "visibility", typeof manualShown !== "undefined" && manualShown ? "visible" : "none");
     // Among the reports the open route is an outline, ice and all: the colour of how long since it was done is in it.
     const outline = view === "reports";
     map.setPaintProperty("route-open", "line-color", outline ? css("--ink") : gone ? GONE_GREY : routeColour);

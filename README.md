@@ -77,7 +77,7 @@ hanging on the routes themselves.
 [More: the route editor](docs/reference/route-editor.md),
 [what a route is like](docs/reference/route-facts.md),
 [handing the routes on](docs/reference/handing-on.md),
-[discontinued, not published, withdrawn](docs/reference/route-states.md).
+[discontinued, not published, withdrawn, manual](docs/reference/route-states.md).
 
 ### For everybody: the front page
 
@@ -268,7 +268,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [the route editor](docs/reference/route-editor.md) ·
 [what a route is like](docs/reference/route-facts.md) ·
 [handing the routes on](docs/reference/handing-on.md) ·
-[discontinued, not published, withdrawn](docs/reference/route-states.md) ·
+[discontinued, not published, withdrawn, manual](docs/reference/route-states.md) ·
 [the front page](docs/reference/front-page.md) ·
 [signs](docs/reference/signs.md) ·
 [issues](docs/reference/issues.md) ·
@@ -282,6 +282,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [seasons](docs/reference/seasons.md) ·
 [working together](docs/reference/working-together.md) ·
 [an assistant](docs/reference/assistant.md) ·
+[admin](docs/reference/admin.md) ·
 [Norwegian glossary](docs/reference/norwegian-glossary.md) ·
 [development and setup](docs/reference/development.md)
 

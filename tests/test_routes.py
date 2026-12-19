@@ -1211,6 +1211,62 @@ def test_an_end_is_carried_on_along_mapped_paths_where_no_stretch_leads(loaded, 
             conn.rollback()
 
 
+def test_an_end_moved_to_a_spot_the_route_passes_is_cut_there_and_carried_the_last_bit(loaded, monkeypatch):
+    """ves10 was carried 2.4 km on from its end to Sørmyrseter along the path it had come by, though it passed the
+    hut 108 m off, and so went out and back (gap 760). Moved to a spot beside its middle, with a mapped path from the
+    route to it, the route is cut where it passes and carried the last bit along the path."""
+    import httpx
+    from conftest import HTTP_CLIENT
+    from test_fkb_wfs import Server
+
+    from stiflyt2.importer.adapters import fkb_wfs
+
+    with psycopg.connect(role_dsn("stiflyt2_import")) as c:
+        # The middle of bre14's longest segment, and a spot 100 m off it to the side where no segment comes near.
+        px, py, sx, sy = c.execute("""
+            WITH s AS (SELECT s.geom FROM source_index.route r JOIN source_index.route_segment rs ON rs.route_id = r.id
+                       JOIN source_index.trail_segment s ON s.id = rs.segment_id
+                       WHERE r.label = 'bre14' ORDER BY ST_Length(s.geom) DESC LIMIT 1),
+                 m AS (SELECT ST_LineInterpolatePoint(geom, 0.5) AS p,
+                              ST_Azimuth(ST_LineInterpolatePoint(geom, 0.49), ST_LineInterpolatePoint(geom, 0.51)) AS az FROM s)
+            SELECT ST_X(m.p), ST_Y(m.p), ST_X(t.p), ST_Y(t.p) FROM m, (VALUES (1), (-1)) side(k),
+                 LATERAL (SELECT ST_Translate(m.p, 100 * k * cos(m.az), -100 * k * sin(m.az)) AS p) t
+            WHERE NOT EXISTS (SELECT 1 FROM source_index.trail_segment o WHERE ST_DWithin(o.geom, t.p, 70))
+            LIMIT 1""").fetchone()
+    server, real = Server(), HTTP_CLIENT
+    server.features = [(f"{px:.2f} {py:.2f} {sx:.2f} {sy:.2f}", "sti")]
+    monkeypatch.setattr(fkb_wfs.httpx, "Client",
+                        lambda **kw: real(transport=httpx.MockTransport(server), **kw))
+    fkb_wfs.run("passes", (int(min(px, sx)) - 300, int(min(py, sy)) - 300, int(max(px, sx)) + 300, int(max(py, sy)) + 300))
+    build.build()
+
+    with psycopg.connect(role_dsn("stiflyt2_api")) as conn:
+        try:
+            route = routes.make(conn, candidate(conn, "bre14"), AUTHOR)
+            before = routes.detail(conn, route)
+            far = max(before["ends"], key=lambda e: conn.execute(
+                "SELECT ST_Distance(geom, ST_SetSRID(ST_MakePoint(%s, %s), 25833)) FROM core.node WHERE id = %s",
+                (sx, sy, e["id"])).fetchone()[0])
+            lon, lat = conn.execute("SELECT ST_X(g), ST_Y(g) FROM ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 4326) g",
+                                    (sx, sy)).fetchone()
+            told = routes.move_end(conn, route, before["version"], AUTHOR, far["id"], lon, lat)
+            after = routes.detail(conn, route)
+            assert after["shape"] == "line" and told["dropped"] >= 1 and told["cut_m"] > 100
+            assert told["added"] == 1 and 95 < told["mapped_m"] < 110
+            assert abs(after["length"]["on_foot_m"] - (before["length"]["on_foot_m"] - told["cut_m"] + told["mapped_m"])) < 15
+            # One new stretch, the 100 m along the path: none beside the line the route came by.
+            drawn = conn.execute("""
+                SELECT round(ST_Length(v.geom)) FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+                JOIN core.edge_revision v ON v.id = e.current_revision_id WHERE l.route_id = %s AND v.origin = 'drawn'""",
+                (route,)).fetchall()
+            assert len(drawn) == 1 and 95 < drawn[0][0] < 110
+            moved = next(e for e in after["ends"] if e["id"] not in {x["id"] for x in before["ends"]})
+            assert conn.execute("SELECT ST_Distance(geom, ST_SetSRID(ST_MakePoint(%s, %s), 25833)) < 1 FROM core.node "
+                                "WHERE id = %s", (sx, sy, moved["id"])).fetchone()[0]
+        finally:
+            conn.rollback()
+
+
 def test_a_route_is_not_left_with_no_stretches(conn):
     """Taking out its only stretch, or calling it done when it has none: it is withdrawn instead."""
     route = routes.make(conn, candidate(conn, "bre14"), AUTHOR)

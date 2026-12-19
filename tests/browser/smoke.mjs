@@ -809,6 +809,35 @@ if (await js(`hasAuthorities()`)) {
   await until(`view === "routes"`, 10);
 } else check("the authorities tab is not there for one who does not have the feature", await js(`document.getElementById("tab-authorities").hidden`));
 
+// The manual list: a route put on it says what a person is to look at; the area lists it, the map draws it in
+// magenta when asked, and the route says it. Taken off again at the end.
+if (EDIT && await js(`(me.features || []).includes("routes")`)) {
+  editing = true;
+  await toPart("lens-routes");
+  await until(`view === "routes" && Boolean(over)`, 10);
+  const first = await js(`over.routes[0].id`);
+  const put = await js(`fetch("/api/v1/owned/routes/${first}", { headers: THROUGH }).then(r => r.json())
+    .then(d => fetch("/api/v1/owned/routes/${first}/manual", { method: "PUT", headers: { ...THROUGH, "Content-Type": "application/json" }, body: JSON.stringify({ version: d.version, why: "Stops short of the hut" }) }))
+    .then(r => r.status)`);
+  check("a route is put on the manual list", put === 200, put);
+  await js(`loadArea().then(render)`);
+  check("the area offers to show what is for a person to look at", await until(`Boolean(document.querySelector("#panel .how.manual")) && /for a person to look at \\(1\\)/.test(document.querySelector("#panel .how.manual").textContent)`, 15), await text("#panel .how.manual"));
+  await clickOn(`document.querySelector("#panel .how.manual input")`);
+  check("shown, it lists the route with what, and the map draws the band", await until(`/Stops short of the hut/.test(document.querySelector("#panel .how.manual").textContent)
+    && map.getLayoutProperty("routes-manual", "visibility") === "visible"`, 10), await text("#panel .how.manual"));
+  await clickOn(`document.querySelector("#panel .how.manual li.hit")`);
+  check("the route opened says what a person is to look at", await until(`Boolean(document.getElementById("manual-said")) && /Stops short of the hut/.test(document.getElementById("manual-said").textContent)`, 15), await text("#panel"));
+  await until(`[...document.querySelectorAll("#manual-said button")].some(b => /Take it off the list/.test(b.textContent))`, 15);
+  await js(`[...document.querySelectorAll("#manual-said button")].find(b => /Take it off the list/.test(b.textContent)).click()`);
+  check("taken off the list, it says so no more", await until(`route && !document.getElementById("manual-said") && !(over.routes.find(r => r.id === "${first}") || {}).manual`, 15), await text("#panel"));
+  // Kept as made, so that the route editor's walk below starts with nothing of this unsaved.
+  await js(`fetch("/api/v1/work/save", { method: "POST", headers: THROUGH })`);
+  await js(`localStorage.removeItem("stiflyt2.manual"); manualShown = false`);
+  await clickOn(`document.querySelector("#panel .backbar .btn")`);
+  await until(`view === "routes" && route === null`, 10);
+  editing = false;
+}
+
 // The role switch: one who may change things looks at the pages as a reader, and is one to the server too.
 if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
   const holds = await js("me.role"), where = await js("area");

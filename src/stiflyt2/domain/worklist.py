@@ -194,7 +194,7 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         yours.append({"id": r["id"], "code": r["code"], "name": r["name"] or r["generated_name"],
                       "reviewed": r["reviewed"], "shape": r["shape"], "maintainers": _who(r),
                       "dnt": dnt(made_from.get(str(r["id"]), []), _who(r)),
-                      "unpublished": r["unpublished"] and r["unpublished"]["why"],
+                      "unpublished": r["unpublished"] and r["unpublished"]["why"], "manual": r["manual"],
                       "km": round(r["length"]["on_foot_m"] / 1000, 1)})
 
         def add(problem, text, route=r):
@@ -250,11 +250,11 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         rows.append({"kind": "yours", "id": r["id"], "code": r["code"], "name": r["name"] or r["generated_name"],
                      "km": round(r["length"]["on_foot_m"] / 1000, 1), "done": r["reviewed"], "discontinued": True,
                      "maintainers": _who(r), "dnt": dnt(made_from.get(str(r["id"]), []), _who(r)),
-                     "unpublished": r["unpublished"] and r["unpublished"]["why"],
+                     "unpublished": r["unpublished"] and r["unpublished"]["why"], "manual": r["manual"],
                      "problems": [tx("Discontinued since {0}: {1}", day(r["discontinued"]["since"]), r["discontinued"]["why"])]})
     for r in yours:
         rows.append({"kind": "yours", "id": r["id"], "code": r["code"], "name": r["name"], "km": r["km"],
-                     "done": r["reviewed"], "unpublished": r["unpublished"], "maintainers": r["maintainers"], "dnt": r["dnt"],
+                     "done": r["reviewed"], "unpublished": r["unpublished"], "manual": r["manual"], "maintainers": r["maintainers"], "dnt": r["dnt"],
                      "problems": [i["text"] for i in items if i["about"] == "route" and i["id"] == r["id"]]})
     rows.sort(key=lambda r: (len(r["code"].split("/")[0]), r["code"]))
     order = {"shape": 0, "network": 1, "geometry": 2, "name": 3, "place": 4, "code": 5, "end": 6}

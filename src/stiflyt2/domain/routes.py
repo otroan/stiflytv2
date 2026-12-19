@@ -74,7 +74,7 @@ def _event(conn, author: str, type_: str, subject_id: str, payload: dict,
 def _route(conn, route_id: str, version: int | None = None) -> dict:
     found = _rows(conn, """SELECT id, code, code_provisional, name, status, version, reviewed,
                                   maintainers, grading, special_type, discontinued_since, discontinued_why,
-                                  description, description_back, unpublished_why, utno_id
+                                  description, description_back, unpublished_why, utno_id, manual
                            FROM core.route WHERE id = %(id)s FOR UPDATE""", {"id": route_id})
     if not found or found[0]["status"] != "active":
         raise NotFound(tx("no such route"))
@@ -542,6 +542,9 @@ def review(conn, route_id: str, version: int, author: str, done: bool = True) ->
         raise Invalid(tx("{0} has no stretches: it is no route, and is withdrawn rather than done", route['code']))
     conn.execute("UPDATE core.route SET reviewed = %s WHERE id = %s", (done, route_id))
     _event(conn, author, "route.reviewed" if done else "route.reopened", route_id, {})
+    if done and route["manual"]:         # looked at and right: what was for a person to look at is settled
+        conn.execute("UPDATE core.route SET manual = NULL WHERE id = %s", (route_id,))
+        _event(conn, author, "route.manual_off", route_id, {"was": route["manual"]})
     _touch(conn, route_id, author)
 
 
@@ -601,6 +604,31 @@ def promote(conn, route_id: str, version: int, author: str) -> None:
         raise Conflict(tx("the route is no sketch"))
     conn.execute("UPDATE core.route SET sketch = NULL WHERE id = %s", (route_id,))
     _event(conn, author, "route.promoted", route_id, {"was": was})
+    _touch(conn, route_id, author)
+
+
+def to_manual(conn, route_id: str, version: int | None, author: str, why: str) -> None:
+    """Put a route on the manual list: for a person to look at, saying what (what a script or an assistant could not
+    settle). The maps draw it apart until the route is said to be done or the mark is taken away. Said again, what
+    is to be looked at changes."""
+    route = _route(conn, route_id, version)
+    why = " ".join((why or "").split())
+    if not why:
+        raise Invalid(tx("say what a person is to look at"))
+    if route["manual"] == why:
+        return
+    conn.execute("UPDATE core.route SET manual = %s WHERE id = %s", (why, route_id))
+    _event(conn, author, "route.manual", route_id, {"why": why, **({"was": route["manual"]} if route["manual"] else {})})
+    _touch(conn, route_id, author)
+
+
+def off_manual(conn, route_id: str, version: int, author: str) -> None:
+    """Take a route off the manual list: what was to be looked at has been, or is no longer to be."""
+    route = _route(conn, route_id, version)
+    if not route["manual"]:
+        raise Conflict(tx("the route is not on the manual list"))
+    conn.execute("UPDATE core.route SET manual = NULL WHERE id = %s", (route_id,))
+    _event(conn, author, "route.manual_off", route_id, {"was": route["manual"]})
     _touch(conn, route_id, author)
 
 
@@ -2657,7 +2685,7 @@ def _draw_along(conn, author: str, found: list, from_node: str, from_xy: tuple |
 
 
 def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, to: tuple, reach: float,
-                   mapped_reach: float = MAPPED_REACH_M) -> dict:
+                   mapped_reach: float = MAPPED_REACH_M, at_most: float | None = None) -> dict:
     """Carry a route on from an end to a spot where no stretch leads: along the mapped paths and roads.
 
     The way becomes new stretches of yours, one for each run of paths and each
@@ -2670,6 +2698,8 @@ def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, t
     further off than a hop, the route goes straight to it, as a way laid out
     between two points does: one stretch in the terrain, for a person to say
     what it is.
+
+    With `at_most`, only a mapped way no longer than that will do: else NoWay.
     """
     nodes, edges, rest, pieces = _piece_of(conn, route_id, end_node)
     a = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM core.node WHERE id = %s", (end_node,)).fetchone()
@@ -2682,6 +2712,8 @@ def _onward_mapped(conn, net: _Net, route_id: str, author: str, end_node: str, t
     found = paths.parts(start, end) if start["tied"] and end["tied"] else None
     metres = sum(_Paths.along(part) for part, _ in found) if found else 0.0
     hop = not found or metres > 4 * straight + 500
+    if at_most is not None and (hop or metres > at_most):
+        raise NoWay(tx("no short mapped way leads there from where the route passes"))
     if hop and straight > HOP_M:
         further = tx(": that is further than the {0} m a route goes straight where nothing leads", HOP_M)
         if not start["tied"]:
@@ -2756,8 +2788,55 @@ def _end(conn, route_id: str, author: str, end_node: str, lon: float, lat: float
         with conn.transaction():
             return _end_over_stretches(conn, net, route_id, end_node, x, y, reach, reach if pointed else None)
     except NoWay:
+        foot = _passes_by(conn, route_id, end_node, x, y)
+        if foot:
+            try:
+                with conn.transaction():
+                    return _cut_and_carry(conn, net, route_id, author, end_node, foot, (x, y), reach,
+                                          reach if pointed else MAPPED_REACH_M)
+            except (NoWay, Invalid):
+                pass
         return _onward_mapped(conn, net, route_id, author, end_node, (x, y), reach,
                               reach if pointed else MAPPED_REACH_M)
+
+
+PASS_BY_M = 300     # a route that passes a spot this near, and at most half as far off as the end being moved, is cut there
+
+
+def _passes_by(conn, route_id: str, end_node: str, x: float, y: float) -> tuple[float, float] | None:
+    """Where a route that is one line passes nearest a spot, when that is within PASS_BY_M of it and at most half as
+    far off as the end being moved: the spot on its line. Else None."""
+    if _graph(conn, route_id)["shape"] != "line":
+        return None
+    fx, fy, foot_m, end_m = conn.execute("""
+        WITH p AS (SELECT ST_SetSRID(ST_MakePoint(%(x)s, %(y)s), 25833) AS g),
+             l AS (SELECT ST_Collect(r.geom) AS g FROM core.route_leg rl JOIN core.edge e ON e.id = rl.edge_id
+                   JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE rl.route_id = %(id)s)
+        SELECT ST_X(f.g), ST_Y(f.g), ST_Distance(f.g, p.g), ST_Distance(n.geom, p.g)
+        FROM p, l, core.node n, LATERAL (SELECT ST_ClosestPoint(l.g, p.g) AS g) f
+        WHERE n.id = %(end)s""", {"x": x, "y": y, "id": route_id, "end": end_node}).fetchone()
+    return (fx, fy) if foot_m <= PASS_BY_M and foot_m * 2 <= end_m else None
+
+
+def _cut_and_carry(conn, net: _Net, route_id: str, author: str, end_node: str, foot: tuple, to: tuple,
+                   reach: float, mapped_reach: float) -> dict:
+    """Cut a route back to where it passes nearest a spot, and carry it on from there to the spot along the mapped
+    paths, a short way (gap 760: ves10 was carried 2.4 km on from its end to Sørmyrseter along the path it had come
+    by, though it passed the hut 108 m off, and so went out and back). NoWay where the mapped paths do not lead
+    there from it by a short way: then it is carried on from its end as before."""
+    at = net.stop(foot[0], foot[1], SPLIT_END_M, later("where the route passes nearest"), ALREADY_M)
+    nodes, edges, rest, pieces = _piece_of(conn, route_id, end_node)
+    if at not in nodes or at == end_node:
+        raise NoWay(tx("the route does not pass there"))
+    keep = edges[:nodes.index(at)]
+    cut_m = round(sum(conn.execute(
+        "SELECT ST_Length(r.geom) FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id "
+        "WHERE e.id = %s", (e,)).fetchone()[0] for e in edges[len(keep):]))
+    _relay(conn, route_id, keep + rest, pieces)
+    straight = math.dist(foot, to)
+    told = _onward_mapped(conn, net, route_id, author, at, to, reach, mapped_reach, at_most=2 * straight + 100)
+    told.update(cut_m=cut_m, dropped=len(edges) - len(keep))
+    return told
 
 
 def _end_over_stretches(conn, net: _Net, route_id: str, end_node: str, x: float, y: float, reach: float,
@@ -3666,7 +3745,7 @@ def detail(conn, route_id: str) -> dict:
                                   r.maintainers AS maintained_by, r.grading, r.special_type,
                                   r.discontinued_since, r.discontinued_why, r.description, r.description_back,
                                   r.unpublished_why, r.utno_id, r.onward_from::text, p.name AS onward_place,
-                                  r.onward_to, r.onward_m, r.sketch
+                                  r.onward_to, r.onward_m, r.sketch, r.manual
                            FROM core.route r LEFT JOIN core.place p ON p.id = r.onward_from
                            WHERE r.id = %(id)s AND r.status = 'active'""",
                   {"id": route_id})
@@ -3796,10 +3875,12 @@ _ON_THE_MAP = """
                               'rev', r.rev_no,
                               'discontinued', bool_and(rt.discontinued_since IS NOT NULL),
                               'unpublished', bool_and(rt.unpublished_why IS NOT NULL),
+                              'manual', bool_or(rt.manual IS NOT NULL AND rt.sketch IS NULL),
                               'routes', jsonb_agg(jsonb_build_object('id', rt.id, 'code', rt.code,
                                   'in_use', rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL,
                                   'discontinued', rt.discontinued_since IS NOT NULL,
-                                  'unpublished', rt.unpublished_why IS NOT NULL)
+                                  'unpublished', rt.unpublished_why IS NOT NULL,
+                                  'manual', rt.manual IS NOT NULL)
                                                   ORDER BY length(rt.code), rt.code)) AS said
     FROM core.route_leg l JOIN core.route rt ON rt.id = l.route_id AND rt.status = 'active' AND rt.season = %(season)s
     JOIN core.edge e ON e.id = l.edge_id
@@ -3840,18 +3921,19 @@ OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes
 def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes:
     """The routes of ours of a season on one map tile (a Mapbox vector tile, layer "routes"), with what the front
     page asks of each line: the routes in use that run there (`ids`, `codes_in_use`), the discontinued ones
-    (`gone_ids`, `gone_codes`: drawn grey where no route in use runs, and opened by a click), the sketches (`sketch_ids`, shown only when asked for), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
+    (`gone_ids`, `gone_codes`: drawn grey where no route in use runs, and opened by a click), the sketches (`sketch_ids`, shown only when asked for), the routes on the manual list (`manual_ids`, for a person
+    to look at), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
     an area (`areas`), and the kind of ground (`kind`). Lists are written `|a|b|`, for the map to ask with `in`.
     From OVERVIEW_BELOW each stretch is a line of its own with its id (`edge_id`); below it the stretches that say
     the same are one line, simplified to what shows."""
     width = WEB_MERCATOR_WIDTH / 2 ** z
     overview = z < OVERVIEW_BELOW
     drawn = ("""SELECT ST_AsMVTGeom(ST_Simplify(ST_LineMerge(ST_Collect(ST_Transform(l.geom, 3857))), %(tolerance)s * 4),
-                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.unused, l.areas
+                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas
                 FROM lines l, b WHERE ST_Length(l.geom) > %(pixel)s
-                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.unused, l.areas, b.tile""" if overview else
+                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, b.tile""" if overview else
              """SELECT ST_AsMVTGeom(ST_Simplify(ST_Transform(l.geom, 3857), %(tolerance)s), b.tile, 4096, 64, true) AS geom,
-                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.unused, l.areas
+                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas
                 FROM lines l, b""")
     row = conn.execute(f"""
         WITH b AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS tile,
@@ -3860,7 +3942,8 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
             SELECT e.id AS edge, r.geom, r.kind, rt.id AS route, rt.code,
                    rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL AND rt.sketch IS NULL AS in_use,
                    rt.discontinued_since IS NOT NULL AND rt.unpublished_why IS NULL AND rt.sketch IS NULL AS gone,
-                   rt.sketch IS NOT NULL AND rt.unpublished_why IS NULL AS sketch
+                   rt.sketch IS NOT NULL AND rt.unpublished_why IS NULL AS sketch,
+                   rt.manual IS NOT NULL AND rt.sketch IS NULL AS manual
             FROM b, core.edge_revision r
             JOIN core.edge e ON e.current_revision_id = r.id
             JOIN core.route_leg l ON l.edge_id = e.id
@@ -3873,6 +3956,7 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_ids,
                    '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_codes,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE sketch), '') || '|' AS sketch_ids,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE manual), '') || '|' AS manual_ids,
                    NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use OR gone) AS used
             FROM legs GROUP BY edge, geom, kind HAVING bool_or(in_use) OR bool_or(gone) OR bool_or(sketch)),
         lines AS (

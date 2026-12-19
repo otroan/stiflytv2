@@ -1,4 +1,4 @@
-# Discontinued, not published, withdrawn, a sketch
+# Discontinued, not published, withdrawn, a sketch, manual
 
 A route that is kept for its history, kept and not shown, or no route of ours. Part of the reference to Stiflyt v2; the overview is the [README](../../README.md).
 
@@ -63,6 +63,28 @@ why. It is changed in the route editor as any route, and "Make it a route
 proper" (front page or editor, `DELETE /api/v1/owned/routes/{id}/sketch`)
 takes the mark away: from then on it is what it says, in use or discontinued.
 On the map's tiles sketches are `sketch_ids`, apart from `ids` and `gone_ids`.
+
+## A route on the manual list
+
+What a script or an assistant could not settle about a route, or should not
+settle without a person (the book names another hut, an end stops 4 km short
+of the hut and no path leads there, a stretch is walked twice), is said on the
+route itself: it is on the manual list (`core.route.manual`, saying what a
+person is to look at; domain migration `d0026`). In the route editor it is a
+magenta band under the route, a switch of its own in the legend ("Your route,
+for a person to look at", on unless turned off), and the route's panel says
+what, with "Change" and "Take it off the list"; "Put it on the manual list" is
+among "Discontinued, not to be published, manual, or withdrawn…". On the front
+page "Show what is for a person to look at" under an area's routes lists them
+with what each is, and draws the band on the map; the choice is remembered,
+and is the editor's too. A route opened there says it.
+
+Said to be done, a route is off the list, and its history says so. An
+assistant puts a route on it, or takes it off, with `manual`; over the API,
+`PUT /api/v1/owned/routes/{id}/manual` (`version`, `why`) and `DELETE
+…/manual?version=`. On the map's tiles the routes on it are `manual_ids`; in an
+area's lines each stretch says `manual`. It is otherwise a route like any
+other: in the lists, the numbers, and what is handed on.
 
 ## A route that is no route
 

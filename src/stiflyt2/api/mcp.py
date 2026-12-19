@@ -206,7 +206,7 @@ def _told(conn, route_id: str) -> dict:
     """A route in brief, as the answer to a change."""
     r = routes.detail(conn, route_id)
     return {"route": r["code"], "id": r["id"], "shape": r["shape"], "length": r["length"],
-            "name": r["name"] or r["generated_name"], "done": r["reviewed"],
+            "name": r["name"] or r["generated_name"], "done": r["reviewed"], "manual": r["manual"],
             "ends": [{"junction": e["id"], "place": e["place"], "lon": e["lon"], "lat": e["lat"]} for e in r["ends"]],
             "round_trip_from": r["round_trip"] and r["round_trip"]["place"]}
 
@@ -668,6 +668,27 @@ def set_state(c: Call, a: State) -> dict:
         routes.publish(c.conn, rid, version, c.author)
     told = routes.detail(c.conn, rid)
     return {**_told(c.conn, rid), "discontinued": told["discontinued"], "not_published": told["unpublished"]}
+
+
+class Manual(Args):
+    route: RouteRef
+    why: str | None = Field(None, max_length=600, description="What a person is to look at, in a sentence or two "
+                            "(the book names another hut; it stops 4 km short of the hut and no path leads there). "
+                            "Left out: the route is taken off the manual list")
+
+
+@tool("Put a route on the manual list, or take it off", changes=True)
+def manual(c: Call, a: Manual) -> dict:
+    """The manual list is what a person is to look at in a route: what you could not settle, or should not settle
+    without them. The maps draw those routes apart until a person says the route is done (which takes it off) or
+    the mark is taken away. Put a route there when you leave it unsettled, saying what is to be looked at."""
+    rid = _route_id(c.conn, a.route)
+    version = routes.detail(c.conn, rid)["version"]
+    if a.why:
+        routes.to_manual(c.conn, rid, version, c.author, a.why)
+    else:
+        routes.off_manual(c.conn, rid, version, c.author)
+    return _told(c.conn, rid)
 
 
 class Approve(Args):

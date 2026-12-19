@@ -142,6 +142,11 @@ class Discontinued(BaseModel):
     since: date | None = None
 
 
+class Manual(BaseModel):
+    version: int
+    why: str = Field(min_length=1, max_length=600)
+
+
 class Unpublished(BaseModel):
     version: int
     why: str = Field(min_length=1, max_length=400)
@@ -657,6 +662,20 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """Make a sketch (laid out roughly by a script) a route proper: shown as any route from then on."""
         with write.connection() as conn:
             routes.promote(conn, route_id, version, author)
+            return routes.detail(conn, route_id)
+
+    @app.put(f"{V1}/{{route_id}}/manual")
+    def to_manual(route_id: str, body: Manual, author: Editor) -> dict:
+        """Put the route on the manual list, saying what a person is to look at. Said again, that changes."""
+        with write.connection() as conn:
+            routes.to_manual(conn, route_id, body.version, author, body.why)
+            return routes.detail(conn, route_id)
+
+    @app.delete(f"{V1}/{{route_id}}/manual")
+    def off_manual(route_id: str, version: int, author: Editor) -> dict:
+        """Take the route off the manual list: it has been looked at, or is not to be."""
+        with write.connection() as conn:
+            routes.off_manual(conn, route_id, version, author)
             return routes.detail(conn, route_id)
 
     @app.get(f"{V1}/{{route_id}}/changes")

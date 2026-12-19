@@ -30,6 +30,22 @@ function sketchFold() {
         el("span", { class: "far" }, km(r.on_foot_m / 1000)), el("span", { class: "tag" }, tx("sketch")))))
       : el("div", { class: "sub" }, tx("None of them is called that."))) : "");
 }
+// The manual list: routes a person is to look at, and what (what a script or an assistant could not settle). Drawn on
+// the map in a glaring magenta when asked for; the choice is remembered.
+let manualShown = localStorage.getItem("stiflyt2.manual") === "on";
+function manualFold() {
+  const all = [...over.routes, ...(over.discontinued || [])].filter(r => r.manual), rows = matching(all);
+  if (!all.length) return "";
+  const box = el("input", { type: "checkbox", checked: manualShown ? "" : false,
+    onchange: e => { manualShown = e.target.checked; localStorage.setItem("stiflyt2.manual", manualShown ? "on" : "off"); render(); } });
+  return el("div", { class: "how manual", style: "margin-top:10px" },
+    el("label", { style: "display:flex;gap:8px;align-items:baseline;cursor:pointer" }, box, el("span", { class: "swatch-manual" }), tx`Show what is for a person to look at (${all.length})`),
+    el("div", { class: "sub" }, tx("Routes left for a person: what a script or an assistant could not settle. Each says what. Said to be done, a route is off the list.")),
+    manualShown ? (rows.length ? el("ul", { class: "sketched" }, ...rows.map(r => el("li", { class: "hit", tabindex: 0, title: r.manual, onclick: () => showRoute(r.code), onkeydown: enter(() => showRoute(r.code)),
+        onmouseenter: () => pointRoute(r.id), onmouseleave: () => pointRoute(null) },
+        el("span", { class: "code" }, r.code), el("span", { class: "grow" }, r.name || el("span", { class: "sub" }, tx("no name")), el("div", { class: "sub" }, r.manual)))))
+      : el("div", { class: "sub" }, tx("None of them is called that."))) : "");
+}
 const goneSays = r => tx`Discontinued since ${new Date(`${r.discontinued.since}T12:00:00`).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" })}: ${r.discontinued.why}`;
 let goneOpen = false;            // whether the list of the discontinued routes is unfolded
 function goneFold() {
@@ -200,6 +216,7 @@ function renderArea() {
       el("span", { class: "far" }, km(r.on_foot_m / 1000)), grade(r.grading)))),
     S.routes && !rows.length ? el("div", { class: "sub" }, tx("None.")) : "",
     problem ? el("div", { class: "error" }, problem) : "",
+    manualFold(),
     goneFold(),
     sketchFold(),
     addedRoutes());
@@ -247,6 +264,13 @@ function renderRoute() {
         el("button", { class: "btn", title: tx("Shown as any route from then on, in use or discontinued as it says"),
           onclick: async () => { try { await send("DELETE", `owned/routes/${r.id}/sketch?version=${D.version}`); await loadArea(); render(); } catch (err) { problem = err.message; render(); } } },
           tx("Make it a route proper"))) : "") : "",
+    // On the manual list: what a person is to look at in it. One who changes the routes may take it off.
+    r.manual ? el("div", { class: "notice-box manual", id: "manual-said" }, el("strong", {}, tx("For a person to look at. ")), r.manual,
+      (me.features || []).includes("routes") && D ? el("div", { class: "actions", style: "margin-top:6px" },
+        el("button", { class: "btn", title: tx("It has been looked at, or is not to be: off the manual list"),
+          onclick: async () => { try { const now = await get(`owned/routes/${r.id}`); await send("DELETE", `owned/routes/${r.id}/manual?version=${now.version}`);
+            shownRoute = null; await loadArea(); render(); } catch (err) { problem = err.message; render(); } } },
+          tx("Take it off the list"))) : "") : "",
     r.discontinued && !r.sketch ? el("div", { class: "notice-box gone", id: "gone-said" }, el("strong", {}, tx("Discontinued. ")), goneSays(r).replace(/^Discontinued s/, "S")) : "",
     ...inForce(r.id).map(noticeBox),
     el("dl", { class: "facts" },

@@ -83,7 +83,7 @@ def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:
 def _listed(conn, which: str, a: dict, more: str = "") -> list[dict]:
     """The routes of an area that `which` holds for, each with how far it goes on foot, over water and over glacier."""
     return _rows(conn, f"""
-        SELECT t.id::text AS id, t.code, t.name, t.grading{more},
+        SELECT t.id::text AS id, t.code, t.name, t.grading, t.manual{more},
                round(coalesce(sum({_LEN}) FILTER (WHERE v.kind <> 'water'), 0))::int AS on_foot_m,
                round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'water'), 0))::int AS water_m,
                round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'glacier'), 0))::int AS glacier_m
@@ -100,6 +100,7 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     history, each with its length, since when and why: they are in none of
     the numbers. `sketches` is the routes laid out roughly by a script and not
     looked at (`sketch` says why), apart from both: also in none of the numbers.
+    Each route says what a person is to look at in it, if anything (`manual`).
 
     `statistics` counts ground once where routes share a stretch, and says
     how much of it is marked; the highest and lowest the routes go; how many

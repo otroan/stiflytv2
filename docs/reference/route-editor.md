@@ -297,6 +297,13 @@ follow. It ends at a place's arrival point or a junction of yours if one lies
 where it was dropped. Whether the new stretches are marked and signed is not
 known until you say so.
 
+**Where the route passes the spot.** Where the route itself passes the spot
+nearer than its end does (within 300 m, and at most half as far off), it is
+cut where it passes nearest and carried the last bit from there along the
+mapped path, when that is a short way: not carried on from its end along the
+way it came, out and back. Where no short mapped way leads there from where
+it passes, it is carried on from its end as above.
+
 **Straight, over a short gap.** Where the mapped paths and roads do not lead
 there either (none at the end, none where you let go, the two not joined, or
 joined only far round) and the spot is no more than 500 m off, the route goes
