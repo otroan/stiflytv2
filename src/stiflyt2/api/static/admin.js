@@ -17,6 +17,19 @@ const T = NB ? {
   reported: "Meldt inn", reportedLead: "Det folk og assistenter har sagt mangler eller er galt i verktøyet, og som ingen har sett på ennå.",
   times: "Ganger", latest: "Sist", said: "Sagt", none: "Ingenting.",
   token: "nøkkel", since: "siden",
+  nothing: "ingenting: ser bare", everywhere: "overalt",
+  may: { routes: "ruter og steder", signs: "skilt", issues: "saker", reports: "befaringer og dugnader", photos: "bilder", tracks: "spor" },
+  nightly: "Nattoppdateringen", checked: "Kildene sist sjekket", copied: "Siste kopi av rutene og stedene", copies: n => `${n} kopier`,
+  warnings: "Å se på", allWell: "Ingenting å varsle om.", source: "Kilde", scopes: "Deler", lastChecked: "Sist sjekket",
+  lastIn: "Sist hentet inn", lastNight: "Siste natt", newIn: n => `${n} nye`, same: n => `${n} uendret`, bad: n => `${n} feilet`,
+  kartverket: "Venter hos Kartverket", kvLead: "Det Kartverket skal bes om å endre i Turrutebasen for at den skal si det samme som våre ruter. Regnet ut fra Turrutebasen slik den sist ble hentet.",
+  working: "Regnes ut, det tar om lag et minutt …", workedOut: "Regnet ut", season: { summer: "Sommer (fotruter)", winter: "Vinter (skiløyper)" },
+  nChanges: (n, r) => `${n} endringer, ${r} rutenumre`, kind: "Slags endring", many: "Antall", topAreas: "Områdene med flest",
+  change: { geometry: "linja", attributes: "egenskaper", delete: "slett segment", "remove from route": "ta ut av rute", "add to route": "legg til rute",
+            "new segment": "nytt segment", "route attribute": "ruteegenskap", "route name": "rutenavn", "route code": "rutenummer" },
+  storage: "Disk og bøtte", disk: "Disken", freeOf: (f, t) => `${f} ledig av ${t}`, database: "Databasen", files: "Filer",
+  onDisk: "På disken", inBucket: n => `I bøtta (${n})`, noBucket: "Ingen bøtte er satt opp", waitingUp: n => `${n} venter på å bli lagt i bøtta`,
+  unreachable: "Fikk ikke kontakt med bøtta", kindOf: "Hva", sizeOf: "Størrelse", filesN: "Filer",
   type: {
     "route.reviewed": "merket ferdig", "route.reopened": "ikke ferdig likevel", "route.end_moved": "ende flyttet",
     "route.updated": "endret navn/kode", "route.manual": "satt til manuell", "route.manual_off": "tatt ut av manuell",
@@ -39,6 +52,18 @@ const T = NB ? {
   reported: "Reported", reportedLead: "What people and assistants have said is missing or wrong in the tool, and nobody has looked at yet.",
   times: "Times", latest: "Latest", said: "Said", none: "Nothing.",
   token: "token", since: "since",
+  nothing: "nothing: looks only", everywhere: "everywhere",
+  may: { routes: "routes and places", signs: "signs", issues: "issues", reports: "inspections and work parties", photos: "photos", tracks: "tracks" },
+  nightly: "The nightly refresh", checked: "The sources last checked", copied: "Latest copy of the routes and places", copies: n => `${n} copies`,
+  warnings: "To look at", allWell: "Nothing to warn of.", source: "Source", scopes: "Parts", lastChecked: "Last checked",
+  lastIn: "Last brought in", lastNight: "Last night", newIn: n => `${n} new`, same: n => `${n} unchanged`, bad: n => `${n} failed`,
+  kartverket: "Waiting at Kartverket", kvLead: "What Kartverket is to be asked to change in Turrutebasen, for it to say what our routes say. Worked out from Turrutebasen as last fetched.",
+  working: "Being worked out: it takes about a minute …", workedOut: "Worked out", season: { summer: "Summer (foot routes)", winter: "Winter (ski trails)" },
+  nChanges: (n, r) => `${n} changes, ${r} route numbers`, kind: "Kind of change", many: "How many", topAreas: "The areas with most",
+  change: {},
+  storage: "Disk and bucket", disk: "The disk", freeOf: (f, t) => `${f} free of ${t}`, database: "The database", files: "Files",
+  onDisk: "On the disk", inBucket: n => `In the bucket (${n})`, noBucket: "No bucket is set up", waitingUp: n => `${n} waiting to go to the bucket`,
+  unreachable: "The bucket could not be reached", kindOf: "What", sizeOf: "Size", filesN: "Files",
   type: {},
 };
 const h = (tag, attrs = {}, ...kids) => {
@@ -64,9 +89,10 @@ function peopleTable(a) {
       h("td", {}, h("strong", {}, p.name), h("div", { class: "quiet" }, p.email)),
       h("td", {}, p.role),
       h("td", {}, tags(p.given.map(f => `+${f}`)), tags(p.denied.map(f => `−${f}`), "off")),
-      h("td", {}, !p.may_areas && !p.may_maintainers ? T.all
-        : [p.may_areas ? `${T.inAreas} ${p.may_areas.join(", ")}` : "", p.may_areas && p.may_maintainers ? "; " : "",
-           p.may_maintainers ? `${T.ofAssoc} ${p.may_maintainers.join(", ")}` : ""]),
+      h("td", {}, !p.changes_what.length ? h("span", { class: "quiet" }, T.nothing)
+        : [p.changes_what.map(w => T.may[w] || w).join(", "), h("div", { class: "quiet" }, !p.may_areas && !p.may_maintainers ? T.everywhere
+          : [p.may_areas ? `${T.inAreas} ${p.may_areas.join(", ")}` : "", p.may_areas && p.may_maintainers ? "; " : "",
+             p.may_maintainers ? `${T.ofAssoc} ${p.may_maintainers.join(", ")}` : ""])]),
       h("td", {}, when(p.last_seen_at)),
       h("td", {}, T.n30(p.changes_30_days, p.changes), p.last_change_at ? h("div", { class: "quiet" }, `${T.last}: ${when(p.last_change_at)}`) : ""),
       h("td", {}, [...p.assistants.map(c => h("div", {}, `${c.name}`, h("span", { class: "quiet" }, ` ${T.since} ${day(c.since)}`))),
@@ -104,6 +130,49 @@ function reportedTable(rows) {
       h("td", {}, g.through.map(t => T.through[t] || t).join(", ")), h("td", { class: "n" }, String(g.times)), h("td", {}, when(g.latest))))));
 }
 
+const bytes = n => n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.round(n / 1e3)} kB`;
+// A part of the page that asks for its own answer, and shows it when it comes.
+function part(path, draw) {
+  const box = h("div", {}, h("p", { class: "quiet" }, path === "/kartverket" ? T.working : T.loading));
+  ask(path).then(a => box.replaceChildren(...[draw(a)].flat())).catch(err => box.replaceChildren(h("p", { class: "quiet" }, err.message)));
+  return box;
+}
+
+function nightlyPart(n) {
+  return [h("dl", {},
+      h("dt", {}, T.checked), h("dd", {}, when(n.checked_at)),
+      h("dt", {}, T.copied), h("dd", {}, when(n.copied_at), h("span", { class: "quiet" }, ` · ${T.copies(n.copies)}`)),
+      h("dt", {}, T.warnings), h("dd", {}, n.warnings.length ? n.warnings.map(w => h("div", {}, w)) : h("span", { class: "quiet" }, T.allWell))),
+    h("table", {}, h("thead", {}, h("tr", {}, [T.source, T.scopes, T.lastChecked, T.lastIn, T.lastNight].map(t => h("th", {}, t)))),
+      h("tbody", {}, n.sources.map(s => h("tr", {}, h("td", {}, s.source_key), h("td", { class: "n" }, String(s.scopes)), h("td", {}, when(s.checked_at)),
+        h("td", {}, when(s.imported_at)),
+        h("td", {}, [s.imported ? T.newIn(s.imported) : "", s.unchanged ? T.same(s.unchanged) : "", s.failed ? T.bad(s.failed) : ""].filter(Boolean).join(", "),
+          s.why ? h("div", { class: "quiet" }, s.why) : "")))))];
+}
+
+function kartverketPart(k) {
+  return [h("p", { class: "quiet" }, T.kvLead, " ", `${T.workedOut} ${when(k.worked_out_at)}.`),
+    ...Object.entries(k.seasons).flatMap(([season, s]) => [
+      h("h3", {}, `${T.season[season] || season}: ${T.nChanges(s.changes, s.route_numbers)}`),
+      h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T.kind), h("th", {}, T.many))),
+        h("tbody", {}, Object.entries(s.kinds).map(([kind, n]) => h("tr", {}, h("td", {}, T.change[kind] || kind), h("td", { class: "n" }, String(n)))))),
+      Object.keys(s.areas).length ? h("p", { class: "quiet" }, `${T.topAreas}: `, Object.entries(s.areas).map(([a, n]) => `${a} ${n}`).join(" · ")) : ""])];
+}
+
+function storagePart(s) {
+  const f = s.files, kinds = f.disk ? [...new Set([...Object.keys(f.disk), ...Object.keys(f.in_bucket || {})])].sort() : [];
+  return [h("dl", {},
+      h("dt", {}, T.disk), h("dd", {}, T.freeOf(bytes(s.disk.free), bytes(s.disk.total))),
+      h("dt", {}, T.database), h("dd", {}, bytes(s.database))),
+    f.unreachable ? h("p", { class: "quiet" }, `${T.unreachable}: ${f.unreachable}`) : [
+      f.bucket ? "" : h("p", { class: "quiet" }, T.noBucket),
+      f.waiting ? h("p", {}, T.waitingUp(f.waiting)) : "",
+      h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T.kindOf), h("th", {}, T.onDisk), f.in_bucket ? h("th", {}, T.inBucket(f.bucket)) : "")),
+        h("tbody", {}, kinds.map(k => h("tr", {}, h("td", {}, k),
+          h("td", {}, f.disk[k] ? `${f.disk[k].files} · ${bytes(f.disk[k].bytes)}` : "–"),
+          f.in_bucket ? h("td", {}, f.in_bucket[k] ? `${f.in_bucket[k].files} · ${bytes(f.in_bucket[k].bytes)}` : "–") : ""))))]];
+}
+
 let days = 14;
 const changesBox = h("div", {});
 async function showChanges() {
@@ -120,6 +189,9 @@ async function showChanges() {
     out.replaceChildren(
       h("p", { class: "quiet" }, T.changedHow, " ", h("code", {}, "stiflyt2 access …")),
       h("h2", {}, T.people), peopleTable(a),
+      h("h2", {}, T.nightly), part("/nightly", nightlyPart),
+      h("h2", {}, T.kartverket), part("/kartverket", kartverketPart),
+      h("h2", {}, T.storage), part("/storage", storagePart),
       h("h2", {}, T.changed, pick), changesBox,
       h("h2", {}, T.reported), h("p", { class: "quiet" }, T.reportedLead), reportedTable(reported),
       h("h2", {}, T.roles), rolesTable(a),

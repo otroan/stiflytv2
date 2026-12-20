@@ -6,9 +6,17 @@ named and counted, never shown.
 """
 from __future__ import annotations
 
+import shutil
+import threading
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
 from psycopg.rows import dict_row
 
-from stiflyt2 import access, feedback, oauth
+from stiflyt2 import access, feedback, filestore, health, oauth, seasons
+from stiflyt2.config import settings
+from stiflyt2.domain import corrections
 from stiflyt2.features import feature
 
 feature("admin", "see who is let in, as what, and what has been changed", "ask whoever runs Stiflyt")
@@ -39,7 +47,7 @@ def people(conn) -> dict:
             "name": p["name"], "email": p["email"], "role": p["role"], "added_at": p["added_at"],
             "added_by": p["added_by"], "last_seen_at": p["last_seen_at"],
             "may_areas": p["may_areas"], "may_maintainers": p["may_maintainers"],
-            "features": sorted(who.features or []),
+            "features": sorted(who.features or []), "changes_what": _may_change(who),
             "given": [f["feature"] for f in p["own"] if f["given"]],
             "denied": [f["feature"] for f in p["own"] if not f["given"]],
             "tokens": [{"through": t["through"], "label": t["label"], "last_used_at": t["last_used_at"]} for t in p["tokens"]],
@@ -48,6 +56,16 @@ def people(conn) -> dict:
             "changes": did.get("changes", 0), "changes_30_days": did.get("changes_30_days", 0),
             "last_change_at": did.get("last_change_at")})
     return {"people": listed, "roles": access.roles(conn), "features": access.features(conn)}
+
+
+def _may_change(who: access.Person) -> list[str]:
+    """What one may change, by what the service lets through: the routes (and places and lines) for one who has
+    `routes`; signs for one who has `signs`; issues, reports, photos and tracks for either of them who has the feature
+    too. Nothing for one who has neither, whatever else they may look at."""
+    if not (who.edits or who.operates):
+        return []
+    return ((["routes"] if who.edits else []) + (["signs"] if who.operates else [])
+            + [f for f in ("issues", "reports", "photos", "tracks") if who.has(f)])
 
 
 def changes(conn, days: int = CHANGES_DAYS) -> list[dict]:
@@ -77,3 +95,70 @@ def reported(conn, everything: bool = False) -> list[dict]:
     """What people and assistants have said is wrong or missing in the tool, entries that say the same counted
     together; without `everything`, only what nobody has looked at yet."""
     return [g for g in feedback.grouped(conn, everything) if g["kind"] == "reported"]
+
+
+BACKUPS = Path("var/backup")
+
+
+def nightly(conn) -> dict:
+    """The nightly jobs: when the sources were last checked and a copy last written, what there is to warn of (as the
+    route editor's foot says it), and each source: when it was last checked and last brought in, and how the checks of
+    the last night went, scope by scope."""
+    said = health.status(conn, BACKUPS)
+    said["sources"] = _rows(conn, """
+        SELECT source_key, count(DISTINCT scope)::int AS scopes, max(finished_at) AS checked_at,
+               max(finished_at) FILTER (WHERE outcome = 'imported') AS imported_at,
+               count(*) FILTER (WHERE finished_at > now() - interval '30 hours' AND outcome = 'imported')::int AS imported,
+               count(*) FILTER (WHERE finished_at > now() - interval '30 hours' AND outcome = 'unchanged')::int AS unchanged,
+               count(*) FILTER (WHERE finished_at > now() - interval '30 hours' AND outcome IN ('error', 'rejected'))::int AS failed,
+               (array_agg(left(detail, 200) ORDER BY finished_at DESC) FILTER (WHERE outcome IN ('error', 'rejected')
+                                                                      AND finished_at > now() - interval '30 hours'))[1] AS why
+        FROM import_control.check_log GROUP BY source_key ORDER BY source_key""", {})
+    return said
+
+
+KARTVERKET_FRESH_S = 3600     # what waits at Kartverket is worked out anew at most once an hour: it takes a minute
+_kartverket: dict = {}
+_kartverket_lock = threading.Lock()
+
+
+def kartverket(conn) -> dict:
+    """What Kartverket is to be asked to change in Turrutebasen so that it says what our routes say, in sum: for the
+    summer's foot routes and the winter's ski trails, how many changes of each kind, of how many route numbers, and the
+    areas with most. Worked out from Turrutebasen as last fetched, and kept for an hour."""
+    with _kartverket_lock:
+        if _kartverket and time.time() - _kartverket["at_s"] < KARTVERKET_FRESH_S:
+            return _kartverket["said"]
+        conn.execute("SET LOCAL statement_timeout = 300000")
+        said = {"worked_out_at": datetime.now(UTC), "seasons": {}}
+        for season in seasons.SEASONS:
+            found = corrections.corrections(conn, season=season)
+            kinds: dict[str, int] = {}
+            areas: dict[str, int] = {}
+            numbers: set[str] = set()
+            for c in found:
+                kinds[c["change"]] = kinds.get(c["change"], 0) + 1
+                numbers.update(c["rutenummer"])
+                for a in {n[:3].lower() for n in c["rutenummer"]} or {"–"}:
+                    areas[a] = areas.get(a, 0) + 1
+            said["seasons"][season] = {
+                "layer": seasons.CANDIDATES[season].layer, "changes": len(found), "route_numbers": len(numbers),
+                "kinds": dict(sorted(kinds.items(), key=lambda k: -k[1])),
+                "areas": dict(sorted(areas.items(), key=lambda a: -a[1])[:12])}
+        _kartverket.update(at_s=time.time(), said=said)
+        return said
+
+
+def storage(conn) -> dict:
+    """What it runs on: the disk the data is on, the database's size, and the files of photos, tracks, books and
+    copies: how much is on the disk and in the bucket, and what waits to go there."""
+    disk = shutil.disk_usage(settings.data_dir if settings.data_dir.exists() else Path("."))
+    said = {"disk": {"total": disk.total, "used": disk.used, "free": disk.free},
+            "database": conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]}
+    try:
+        files = filestore.status()
+        said["files"] = {"bucket": files["bucket"], "disk": files["disk"], "in_bucket": files["in_bucket"],
+                         "waiting": len(files["waiting"])}
+    except (filestore.Unreachable, OSError) as err:
+        said["files"] = {"unreachable": str(err)}
+    return said

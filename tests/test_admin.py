@@ -36,15 +36,30 @@ def test_who_is_let_in_and_what_has_been_changed(loaded, monkeypatch):
             assert kari["role"] == "operations" and kari["given"] == ["issues"] and "issues" in kari["features"]
             assert kari["may_areas"] == ["bre"] and kari["tokens"] == [{"through": "mcp", "label": "Kari's assistant", "last_used_at": None}]
             assert kari["changes"] == 1 and kari["changes_30_days"] == 1
+            assert kari["changes_what"][:2] == ["signs", "issues"] and "routes" not in kari["changes_what"]   # operations
+            access.add(owner, "les@example.org", "Les Leser", "reader", "test")
+            access.grant(owner, "les@example.org", "issues", True, "test")
+            les = next(p for p in client.get(f"{V1}/admin", headers=PAGE).json()["people"] if p["email"] == "les@example.org")
+            assert les["changes_what"] == [] and "issues" in les["features"]          # may look at issues, change nothing
             assert {r["name"] for r in told.json()["roles"]} >= {"reader", "operations", "editor"}
             assert next(f for f in told.json()["features"] if f["key"] == "admin")["state"] == "all"
             changed = client.get(f"{V1}/admin/changes", params={"days": 7}, headers=PAGE).json()
             ours = next(g for g in changed if g["author"] == "Kari Nordmann")
             assert ours["events"] == 1 and ours["through"] == ["mcp"] and ours["kinds"] == {"place.updated": 1} and ours["places"] == 1
             assert client.get(f"{V1}/admin/changes", params={"days": 0}, headers=PAGE).status_code == 422
+            night = client.get(f"{V1}/admin/nightly", headers=PAGE).json()
+            assert {"checked_at", "copied_at", "warnings", "sources"} <= set(night)       # in the tests nothing runs at night
+            assert "the nightly check is not running" in " ".join(night["warnings"])
+            waiting = client.get(f"{V1}/admin/kartverket", headers=PAGE).json()
+            assert set(waiting["seasons"]) == {"summer", "winter"} and waiting["seasons"]["summer"]["layer"]
+            assert all(isinstance(n, int) for n in waiting["seasons"]["summer"]["kinds"].values())
+            kept = client.get(f"{V1}/admin/storage", headers=PAGE).json()
+            assert kept["disk"]["free"] > 0 and kept["database"] > 0 and "files" in kept
             said = client.get(f"{V1}/admin/reported", headers=PAGE).json()
             assert "Could not carry the end to the hut" in [g["message"] for g in said]
         finally:
             owner.execute("DELETE FROM access.feature WHERE key = 'admin'")
             owner.execute("DELETE FROM feedback.entry WHERE who = 'Kari Nordmann'")
             access.remove(owner, "kari@example.org")
+            if owner.execute("SELECT 1 FROM access.person WHERE email = 'les@example.org'").fetchone():
+                access.remove(owner, "les@example.org")

@@ -40,6 +40,26 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
         with read.connection() as conn:
             return admin.changes(conn, days)
 
+    @app.get(f"{V1}/nightly")
+    def nightly(_: May) -> dict:
+        """The nightly jobs: when the sources were last checked and a copy last written, what to warn of, and each
+        source as last checked."""
+        with read.connection() as conn:
+            return admin.nightly(conn)
+
+    @app.get(f"{V1}/kartverket")
+    def kartverket(_: May) -> dict:
+        """What Kartverket is to be asked to change in Turrutebasen, in sum, of the summer's and the winter's
+        routes. Worked out at most once an hour: the first asking takes about a minute."""
+        with read.connection() as conn:
+            return admin.kartverket(conn)
+
+    @app.get(f"{V1}/storage")
+    def storage(_: May) -> dict:
+        """The disk, the database and the files: on the disk and in the bucket."""
+        with read.connection() as conn:
+            return admin.storage(conn)
+
     @app.get(f"{V1}/reported")
     def reported(_: May, everything: bool = False) -> list[dict]:
         """What people and assistants have said is wrong or missing in the tool; unless `everything`, only what

@@ -18,7 +18,10 @@ gives size and Last-Modified. Verified 2026-12-17:
   migrate through.
 - The boundary lines and points of the protected areas are not stored. They
   remain in the kept file.
-- datauttaksdato is excluded from the hash.
+- datauttaksdato is excluded from the hash, and so is `uuid`: the file is made
+  anew each day, and every row gets a new one (verified 2026-12-20: the same area
+  had another uuid the next day, and nothing else had changed, so every night
+  every area was taken to have changed and the delivery was refused).
 """
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ from stiflyt2.importer import core, fgdb
 
 SCOPE = "NO"
 STORE = "https://pgisnedlasting.blob.core.windows.net/data/nedlasting"
-_DROP = "- 'ogc_fid' - 'geom' - 'datauttaksdato' - 'shape_length' - 'shape_area'"
+_DROP = "- 'ogc_fid' - 'geom' - 'datauttaksdato' - 'uuid' - 'shape_length' - 'shape_area'"
 
 VERN = "vern"
 VERN_UUID = "5857ec0a-8d2c-4cd8-baa2-0dc54ae213b4"
@@ -54,7 +57,7 @@ def vern(file: Path | None = None) -> core.Result:
     """The protected areas of Norway: national parks, landscape protection areas, nature reserves and the rest."""
     with psycopg.connect(settings.import_dsn) as conn:
         _register(conn, VERN, "Naturvernområder", VERN_UUID)
-    return fgdb.run(key=VERN, uuid=VERN_UUID, scope=SCOPE, transform="vern-1",
+    return fgdb.run(key=VERN, uuid=VERN_UUID, scope=SCOPE, transform="vern-2",
                     layers=[("Naturvernområde", "nb_vern", True)], specs=VERN_SPECS, file=file, url=VERN_URL)
 
 
@@ -62,6 +65,6 @@ def villrein(file: Path | None = None) -> core.Result:
     """The wild reindeer areas of Norway, and what their parts are for."""
     with psycopg.connect(settings.import_dsn) as conn:
         _register(conn, VILLREIN, "Villreinområder", VILLREIN_UUID)
-    return fgdb.run(key=VILLREIN, uuid=VILLREIN_UUID, scope=SCOPE, transform="villrein-1",
+    return fgdb.run(key=VILLREIN, uuid=VILLREIN_UUID, scope=SCOPE, transform="villrein-2",
                     layers=[("villrein_omr", "nb_villrein", True)], specs=VILLREIN_SPECS, file=file,
                     url=VILLREIN_URL)

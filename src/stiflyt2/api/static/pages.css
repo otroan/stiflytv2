@@ -48,3 +48,5 @@ body.admin .codes { font-size: 13px; color: var(--muted); }
 body.admin .tag { display: inline-block; font: 500 13px var(--tight); background: var(--wash); border-radius: 9px; padding: 0 7px; margin: 0 3px 2px 0; }
 body.admin .tag.off { text-decoration: line-through; color: var(--muted); }
 body.admin .days { font: 15px var(--body); margin-left: 8px; }
+a.plate { color: #fff; text-decoration: none; }
+a.plate:hover h1 { text-decoration: underline; text-underline-offset: 4px; }
