@@ -218,6 +218,10 @@ def scripts_of(client, page: str) -> dict[str, str]:
     found = {"": "\n".join(re.findall(r"<script>\n(.*?)</script>", html, re.DOTALL))}
     for src in re.findall(r'<script src="(/static/[^"]+)"', html):
         got = client.get(src)
-        assert got.status_code == 200 and got.headers["cache-control"] == "no-cache", src
+        # The tool's own scripts are asked about every time; a library kept under its version is kept by the browser.
+        kept = "public, max-age=31536000, immutable" if src.startswith("/static/vendor/") else "no-cache"
+        assert got.status_code == 200 and got.headers["cache-control"] == kept, src
+        if src.startswith("/static/vendor/"):
+            continue                # not the tool's own: what the tests read of the pages' scripts is ours
         found[src] = got.text
     return found

@@ -13,6 +13,12 @@ from stiflyt2.api.app import create_app
 from stiflyt2.cli import app as cli
 
 
+@pytest.fixture(autouse=True)
+def roomy_disk(monkeypatch):
+    """However full the disk the tests run on is, the warnings asked about here are the ones a test made."""
+    monkeypatch.setattr(health, "FULL", 1.01)
+
+
 @pytest.fixture
 def owner(loaded):
     """As the database's owner. Nothing a test does here is kept."""
@@ -199,3 +205,15 @@ def test_a_warning_by_e_mail_is_sent_over_starttls_as_the_sender_signs_in(monkey
     assert health.send("A trial.", "Stiflyt v2: a trial of the warnings") == ["someone@example.org"]
     assert done == [("to", "smtp.example.org", 587), "starttls", ("login", "sender@example.org", "secret"),
                     ("sender@example.org", "someone@example.org", "Stiflyt v2: a trial of the warnings", "A trial.")]
+
+
+def test_a_disk_nearly_full_is_warned_of(owner, tmp_path, monkeypatch):
+    from collections import namedtuple
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(health, "FULL", 0.85)
+    monkeypatch.setattr(health.shutil, "disk_usage", lambda _: usage(160e9, 140e9, 20e9))
+    said = health.status(owner, tmp_path)["warnings"]
+    assert "The disk is 88 % full: 20.0 GB free. When it is full, nothing can be changed or copied." in said
+    monkeypatch.setattr(health.shutil, "disk_usage", lambda _: usage(160e9, 120e9, 40e9))
+    assert not any("The disk is" in w for w in health.status(owner, tmp_path)["warnings"])

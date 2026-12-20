@@ -27,13 +27,13 @@ from stiflyt2.domain.area_names import name as area_name
 from stiflyt2.say import tx
 
 STATIC = Path(__file__).parent / "static"
+VENDOR = "/static/vendor/maplibre-gl-4.7.1"      # the map library, served from here (it came from unpkg until 2026-12-20)
 PAGE, MANIFEST, WORKER, ICONS = field.PAGE, field.MANIFEST, field.WORKER, field.ICONS
 # What the page is made of: kept on the phone, and what its version is worked out from.
 FILES = ("felt/felt.html", "felt/felt.js", "felt/felt.css", "common.js", "basemap.js", "lang/nb.js", "felt/sw.js")
 SHELL = [PAGE, "/static/felt/felt.js", "/static/felt/felt.css", "/static/common.js", "/static/basemap.js",
          "/static/lang/nb.js", MANIFEST, *(f"/static/felt/{i}" for i in ICONS)]
-MAPLIBRE = ["https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
-            "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"]
+MAPLIBRE = [f"{VENDOR}/maplibre-gl.js", f"{VENDOR}/maplibre-gl.css"]
 FRESH = {"Cache-Control": "no-cache"}
 May = Annotated[str, Depends(auth.may("field"))]
 

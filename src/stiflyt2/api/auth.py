@@ -40,7 +40,8 @@ from stiflyt2.say import later, tx
 log = logging.getLogger("stiflyt2.auth")
 
 LOGIN, CALLBACK, LOGOUT, ME, REFUSED = (f"/api/v1/auth/{p}" for p in ("login", "callback", "logout", "me", "refused"))
-OPEN = (LOGIN, CALLBACK, REFUSED, *oauth.OPEN, *field.OPEN)      # reached without being signed in
+ALIVE = "/api/v1/alive"         # for a check from outside that the service answers, and the database with it
+OPEN = (LOGIN, CALLBACK, REFUSED, ALIVE, *oauth.OPEN, *field.OPEN)      # reached without being signed in
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "testserver")
 REMEMBER_S = 20                                     # how long a look-up of a person is trusted
 SESSION_DAYS = 30

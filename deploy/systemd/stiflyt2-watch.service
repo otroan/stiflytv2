@@ -1,0 +1,11 @@
+# Whether the service answers, every minute (stiflyt2-watch.timer): one that runs and does not answer is started again
+# (systemd itself starts one that has fallen over); the heartbeat "viewer" is sent where one is set up.
+[Unit]
+Description=Stiflyt v2: does the service answer
+After=stiflyt2-viewer.service
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/deploy/viewer.sh watch

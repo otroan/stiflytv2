@@ -31,6 +31,8 @@ pidfile=var/run/practice.pid
 mkdir -p var/log var/run "$dir"
 
 running() { [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; }
+unit=stiflyt2-practice
+by_systemd() { systemctl is-enabled --quiet "$unit" 2>/dev/null; }
 
 # The practice copy's settings over the checkout's own: what the service and the command line read.
 in_practice() {
@@ -43,11 +45,19 @@ in_practice() {
     export STIFLYT2_PRACTICE STIFLYT2_PRACTICE_KEY STIFLYT2_MIGRATE_URL="postgresql+psycopg:///$db"
 }
 
-start() {
-    if running; then echo "already running, pid $(cat "$pidfile")"; return; fi
+keyed() {
     [ -f "$dir/env" ] && [ -f "$dir/made" ] || { echo "no practice copy is made yet: deploy/practice.sh make"; exit 1; }
     # The word shared with the real service, which reads it from the same file: made once, read by nobody else.
     [ -s "$dir/key" ] || ( umask 077; .venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))' > "$dir/key" )
+}
+
+# In the foreground, for the systemd unit stiflyt2-practice.
+run() { keyed; in_practice; exec .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port "$port"; }
+
+start() {
+    if by_systemd; then keyed; sudo -n systemctl start "$unit" && echo "started by systemd"; return; fi
+    if running; then echo "already running, pid $(cat "$pidfile")"; return; fi
+    keyed
     (
         in_practice
         nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port "$port" >> var/log/practice.log 2>&1 < /dev/null &
@@ -57,6 +67,7 @@ start() {
 }
 
 stop() {
+    if by_systemd; then sudo -n systemctl stop "$unit"; return; fi
     if running; then kill "$(cat "$pidfile")"; fi
     rm -f "$pidfile"
 }
@@ -149,8 +160,11 @@ case "${1:-}" in
     make) make ;;
     start) start ;;
     stop) stop ;;
-    restart) stop; sleep 1; start ;;
-    status) if running; then echo "running, pid $(cat "$pidfile"), made $(cat "$dir/made" 2>/dev/null)"; else echo "not running"; exit 1; fi ;;
+    restart) if by_systemd; then sudo -n systemctl restart "$unit" && echo "started again by systemd"; else stop; sleep 1; start; fi ;;
+    status) if by_systemd; then
+                if systemctl is-active --quiet "$unit"; then echo "running, pid $(systemctl show -p MainPID --value "$unit"), made $(cat "$dir/made" 2>/dev/null) (systemd)"; else echo "not running (systemd)"; exit 1; fi
+            elif running; then echo "running, pid $(cat "$pidfile"), made $(cat "$dir/made" 2>/dev/null)"; else echo "not running"; exit 1; fi ;;
+    run) run ;;
     cli) shift; ( in_practice; .venv/bin/stiflyt2 "$@" ) ;;
-    *) echo "usage: $0 make|start|stop|restart|status|cli <stiflyt2 arguments>"; exit 2 ;;
+    *) echo "usage: $0 make|start|stop|restart|status|run|cli <stiflyt2 arguments>"; exit 2 ;;
 esac

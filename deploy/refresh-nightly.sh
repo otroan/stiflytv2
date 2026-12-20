@@ -28,4 +28,6 @@ fi
 .venv/bin/stiflyt2 height fill || .venv/bin/stiflyt2 feedback failed "nightly heights" "stiflyt2 height fill did not get every stretch: see var/log/refresh.log"
 # DNT's trail base for others: the day's GeoPackage and SQL for PostGIS, after the heights. Some minutes.
 .venv/bin/stiflyt2 trailbase build || .venv/bin/stiflyt2 feedback failed "the trail base" "stiflyt2 trailbase build did not finish: see var/log/refresh.log"
+# A heartbeat for the service outside: failed where the check of the sources ended badly.
+.venv/bin/stiflyt2 heartbeat refresh $([ $status -gt 1 ] && echo --failed)
 exit $status

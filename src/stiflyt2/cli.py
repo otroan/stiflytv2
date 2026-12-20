@@ -374,6 +374,51 @@ def files_nightly(backups: Annotated[Path, typer.Option(help="Where the nightly 
         raise typer.Exit(1)
 
 
+@files_app.command("fetch-copies")
+def files_fetch_copies(to: Annotated[Path, typer.Option(help="Where to put them")],
+                       day: Annotated[bool, typer.Option("--day", help="The newest copies of the day, not the night's")] = False) -> None:
+    """Fetch the newest copy of what is yours and of what is kept beside it from the bucket: for putting back, or a
+    drill of it on a database of its own. Says where they are."""
+    filestore = _bucket_or_exit()
+    prefix = f"{filestore.BACKUPS}{'day/' if day else ''}"
+    to.mkdir(parents=True, exist_ok=True)
+    s3 = filestore.bucket()
+    for kind in ("overlay", "tool"):
+        newest = sorted(n for n in filestore.listing(f"{prefix}{kind}-") if "/" not in n[len(prefix):])[-1:]
+        if not newest:
+            typer.echo(f"the bucket has no {kind} copy under {prefix}", err=True)
+            raise typer.Exit(1)
+        target = to / newest[0].rsplit("/", 1)[-1]
+        s3.download_file(settings.s3_bucket, filestore._key(newest[0]), str(target))
+        typer.echo(str(target))
+
+
+DAY_COPIES = 8          # copies of the day kept in the bucket: a day's worth, one every three hours
+
+
+@files_app.command("copy-now")
+def files_copy_now(to: Annotated[Path, typer.Option(help="Where the copies of the day are kept on the disk")] = Path("var/backup/day")) -> None:
+    """A copy of what is yours, and of what is kept beside it, now: between the nightly copies, so that a day's work
+    is not lost with the disk (from cron every three hours). The newest two stay on the disk, the newest eight in the
+    bucket (backups/day/). Exits 1, and says so with the feedback, where the copy or the bucket failed."""
+    from stiflyt2 import feedback, filestore, overlay
+
+    try:
+        made = [overlay.backup(to), overlay.backup_beside(to)]
+        overlay.prune(to, 2)
+        if filestore.bucket() is not None:
+            for file in made:
+                copied = filestore.backup(file, DAY_COPIES, f"{filestore.BACKUPS}day/")
+                typer.echo(f"copy {copied['copied']} ({_size(copied['bytes'])}) is in the bucket")
+        else:
+            typer.echo(f"copies written to {to}; no bucket is set up")
+    except (overlay.Failed, filestore.Unreachable) as err:
+        typer.echo(str(err), err=True)
+        with psycopg.connect(settings.api_dsn, autocommit=True) as conn:
+            feedback.record(conn, "failed", "job", "copy of the day", str(err)[-500:])
+        raise typer.Exit(1) from err
+
+
 @app.command("health")
 def health_now(
     alert: Annotated[bool, typer.Option(help="Also send it, where a way to send is set up (STIFLYT2_ALERT_*); "
@@ -1552,3 +1597,24 @@ def trailbase_list(
 
     for day in trailbase.available(to or settings.trailbase_dir):
         typer.echo(f"{day['day']}  " + ", ".join(f"{n} {k}" for k, n in day["counts"].items()))
+
+
+@app.command("heartbeat")
+def heartbeat(
+    job: Annotated[str, typer.Argument(help="Which job it is: nightly-copy, refresh, viewer")],
+    failed: Annotated[bool, typer.Option("--failed", help="The job failed")] = False,
+) -> None:
+    """Tell a service outside that a job has run (settings.heartbeat_url): when the heartbeats stop coming, or say
+    failed, that service tells somebody. Does nothing where no address is set; never fails the job itself."""
+    import httpx
+
+    if not settings.heartbeat_url:
+        return
+    at = f"{settings.heartbeat_url.rstrip('/')}/{job}" + ("/fail" if failed else "")
+    for _ in range(3):
+        try:
+            httpx.get(at, timeout=10)
+            return
+        except httpx.HTTPError:
+            continue
+    typer.echo(f"the heartbeat for {job} did not go through", err=True)

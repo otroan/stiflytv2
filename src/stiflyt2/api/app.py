@@ -29,6 +29,7 @@ from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
 from stiflyt2.api import issues as issues_api
 from stiflyt2.api import landowners as landowners_api
+from stiflyt2.api import limits
 from stiflyt2.api import lookup as lookup_api
 from stiflyt2.api import mcp as mcp_api
 from stiflyt2.api import numbers as numbers_api
@@ -63,7 +64,9 @@ class _Fresh(StaticFiles):
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
-        response.headers["Cache-Control"] = "no-cache"
+        # A library kept under its version (static/vendor/<name>-<version>/) never changes: the browser keeps it.
+        response.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if path.startswith("vendor/")
+                                             else "no-cache")
         return response
 
 
@@ -73,15 +76,18 @@ QUICK = "-c jit=off"
 
 
 def create_app() -> FastAPI:
+    # Reading: enough connections that the map's tiles do not wait behind a long report. Each is checked before it is
+    # lent, so that one the database dropped (it was restarted, for an upgrade) is not handed to a request.
     pool = ConnectionPool(
-        settings.api_dsn, min_size=1, max_size=4, open=False,
+        settings.api_dsn, min_size=2, max_size=12, open=False, timeout=20, check=ConnectionPool.check_connection,
         kwargs={"options": f"-c statement_timeout=15000 -c default_transaction_read_only=on {QUICK}"},
     )
 
-    # Changes to owned data go through their own small pool, which may write.
+    # Changes to owned data go through their own pool, which may write; so do signing in (when one was last here) and
+    # what is kept of refusals. Two were too few: a burst of 43 requests waited 30 s each and none was answered.
     # Each change is checked, as it is about to be kept, against what the one asking may change (`stiflyt2.scope`).
-    writes = ConnectionPool(settings.api_dsn, min_size=0, max_size=2, open=False, connection_class=scope.Checked,
-                            kwargs={"options": f"-c statement_timeout=15000 {QUICK}"})
+    writes = ConnectionPool(settings.api_dsn, min_size=1, max_size=6, open=False, timeout=10, connection_class=scope.Checked,
+                            check=ConnectionPool.check_connection, kwargs={"options": f"-c statement_timeout=15000 {QUICK}"})
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -102,6 +108,8 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     # Outermost: whatever is said while a request is answered, also a refusal by the gate, is in its language.
     app.add_middleware(say.Language)
+    # Outermost of all: a request larger than it may be is refused before anything reads it.
+    app.add_middleware(limits.BodyLimit)
 
     @app.exception_handler(scope.OutOfScope)
     def outside(request: Request, exc: Exception) -> JSONResponse:
@@ -142,6 +150,17 @@ def create_app() -> FastAPI:
         return FileResponse(STATIC / ("help.nb.html" if say.language() == "nb" else "help.html"), headers={"Cache-Control": "no-cache"})
 
     about_api.install(app, pool)
+
+    @app.get("/api/v1/alive")
+    def alive() -> JSONResponse:
+        """Whether the service answers and the database with it: for a check from outside, which needs no sign-in
+        and is told nothing else."""
+        try:
+            with pool.connection(timeout=5) as conn:
+                conn.execute("SELECT 1")
+        except Exception:      # noqa: BLE001 - whatever it is, the answer is the same: not alive
+            return JSONResponse({"alive": False}, status_code=503)
+        return JSONResponse({"alive": True})
 
     @app.get(f"{V1}/status")
     def status() -> list[dict]:

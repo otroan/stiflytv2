@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Respo
 from fastapi.responses import FileResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from stiflyt2 import height, seasons
 from stiflyt2.api import auth, mcp
@@ -81,10 +82,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         `only_along`, one that follows no route here for half a kilometre is not kept (200, `kept` false, and how
         far it did go along them)."""
         data = await request.body()
-        with write.connection() as conn:
-            along = tracks.areas_here(conn) if only_along else None
-            made = undo.kept_as_made(conn, author, lambda: tracks.add(conn, author, data, name=name, area=area,
-                                                                      filename=filename, only_along=along))
+
+        def keep() -> dict:     # off the event loop: a track is read and measured, which takes a while
+            with write.connection() as conn:
+                along = tracks.areas_here(conn) if only_along else None
+                return undo.kept_as_made(conn, author, lambda: tracks.add(conn, author, data, name=name, area=area,
+                                                                          filename=filename, only_along=along))
+        made = await run_in_threadpool(keep)
         if made.get("kept") is False:
             response.status_code = 200
         return made

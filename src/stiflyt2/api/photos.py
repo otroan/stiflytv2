@@ -11,6 +11,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Quer
 from fastapi.responses import FileResponse, RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
@@ -61,10 +62,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                   report: Annotated[str | None, Query(max_length=40)] = None) -> dict:
         """Add a photo: the file as the body. Placed where the camera says, else at `lon`, `lat`, else it waits."""
         data = await request.body()
-        with write.connection() as conn:
-            made = undo.kept_as_made(conn, author, lambda: photos.add(
-                conn, author, data, lon=lon, lat=lat, entry=entry, caption=caption, area=area, origin=origin or "upload",
-                report=report))
+
+        def keep() -> dict:     # off the event loop: a photo is decoded and made smaller, which takes a while
+            with write.connection() as conn:
+                return undo.kept_as_made(conn, author, lambda: photos.add(
+                    conn, author, data, lon=lon, lat=lat, entry=entry, caption=caption, area=area,
+                    origin=origin or "upload", report=report))
+        made = await run_in_threadpool(keep)
         # Its files are on the disk. Where a bucket is set up they go there too, once this has been answered.
         if filestore.bucket() is not None:
             background.add_task(filestore.push_quietly, photos.paths(made["sha256"], made["ext"]))

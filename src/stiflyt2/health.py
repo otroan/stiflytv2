@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from psycopg.rows import dict_row
 from stiflyt2.say import later, tx
 
 LATE = timedelta(hours=30)      # a nightly job not heard from for this long has missed a night
+FULL = 0.85                     # warned of when the disk the data is on is fuller than this: a full disk stops it all
 
 
 def _rows(conn, sql: str, params: dict) -> list[dict]:
@@ -34,7 +36,7 @@ def _ago(then: datetime, now: datetime) -> str:
 # The nightly jobs, as they name themselves when one fails (`stiflyt2 feedback failed`): said in the page's language.
 JOBS = (later("nightly check of the sources"), later("nightly copy"), later("nightly copy to the bucket"),
         later("nightly alert"), later("nightly heights"), later("the planner's network"), later("the tracks' check"),
-        later("the trail base"))
+        later("the trail base"), later("copy of the day"), later("the viewer"))
 
 
 def status(conn, backups: Path, now: datetime | None = None) -> dict:
@@ -77,6 +79,10 @@ def status(conn, backups: Path, now: datetime | None = None) -> dict:
     elif now - copied > LATE:
         warnings.append(tx("The last copy of your places and routes is {0} old: the nightly copy is not running.",
                            _ago(copied, now)))
+    disk = shutil.disk_usage(backups if backups.is_dir() else Path("."))
+    if disk.used / disk.total > FULL:
+        warnings.append(tx("The disk is {0} % full: {1} GB free. When it is full, nothing can be changed or copied.",
+                           round(100 * disk.used / disk.total), round(disk.free / 1e9, 1)))
     for job in _rows(conn, """
             SELECT what, message, at FROM feedback.entry
             WHERE through = 'job' AND kind = 'failed' AND seen_at IS NULL ORDER BY id DESC LIMIT 3""", {}):

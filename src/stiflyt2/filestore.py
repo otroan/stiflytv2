@@ -402,18 +402,18 @@ def link_to(named: str, content_type: str | None = None, download_as: str | None
     return s3.generate_presigned_url("get_object", Params=params, ExpiresIn=settings.s3_link_seconds)
 
 
-def backup(file: Path, keep_newest: int = 14) -> dict:
-    """Put a nightly copy of the database in the bucket, under its own name, and keep the newest of its kind (the
-    name up to the first hyphen: overlay, tool)."""
+def backup(file: Path, keep_newest: int = 14, prefix: str = BACKUPS) -> dict:
+    """Put a copy of the database in the bucket, under its own name, and keep the newest of its kind (the name up to
+    the first hyphen: overlay, tool). The nightly copies are under backups/, those of the day under backups/day/."""
     s3, file = bucket(), Path(file)
-    named = f"{BACKUPS}{file.name}"
+    named = f"{prefix}{file.name}"
     size = file.stat().st_size
     if held(named) != size:
         _asked("take a copy", lambda: s3.upload_file(str(file), settings.s3_bucket, _key(named)))
         if held(named) != size:
             raise Unreachable(f"the bucket did not keep {named} whole")
     kind = file.name.split("-")[0]
-    older = sorted(n for n in listing(f"{BACKUPS}{kind}-"))[:-keep_newest] if keep_newest > 0 else []
+    older = sorted(n for n in listing(f"{prefix}{kind}-"))[:-keep_newest] if keep_newest > 0 else []
     for gone in older:
         _asked("take a copy away", lambda gone=gone: s3.delete_object(Bucket=settings.s3_bucket, Key=_key(gone)))
     return {"copied": named, "bytes": size, "taken_away": len(older)}

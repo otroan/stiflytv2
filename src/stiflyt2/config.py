@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # The files reports were written as (PDF, Word, spreadsheets), each kept once by the digest of its file. With a
     # bucket set up they are taken off this disk once the bucket has them, and fetched from there by a link.
     documents_dir: Path = Path("var/documents")
+    # A heartbeat for a service outside that says when it stops coming (healthchecks.io and the like): the address,
+    # to which the job's name is added (`<address>/<job>`, and `/fail` after it when the job failed). Unset: none sent.
+    heartbeat_url: str = ""
     # DNT's trail base for others (`stiflyt2.trailbase`): the files made every night, a directory for each day.
     trailbase_dir: Path = Path("var/trailbase")
     # What Garmin Connect gives a person who has signed in there from the command line, to fetch their tracks

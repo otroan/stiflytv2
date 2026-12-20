@@ -102,13 +102,51 @@ A token for an assistant or a script, acting as a listed person:
 `.venv/bin/stiflyt2 access token ola@… "Claude Code" --through mcp`. It is
 shown once. The program sends it as `Authorization: Bearer …`.
 
-Starts by itself: the crontab has `@reboot … deploy/viewer.sh start`
-and, at 03:50 UTC, `deploy/backup-nightly.sh` (a copy of `core` and
-`history`, and one of `access` and `feedback`, the newest 14 of each kept in
-`var/backup/`, on the same disk as the database: it guards against mistakes,
-not against losing the disk; for that the same script pushes the newest
-copies to a private git repository, see the [reference](../reference/working-together.md), "At night"). The page tells an editor when the nightly
-check or copy did not run or failed. Nothing is sent anywhere: no mail.
+## Keeping it running, and knowing when it does not (2026-12-20)
+
+**systemd** keeps the service and the practice copy running: `stiflyt2-viewer` and `stiflyt2-practice` (started
+again 5 s after they fall over, and at boot) and `stiflyt2-watch.timer` (every minute, `deploy/viewer.sh watch`: one
+that runs and does not answer is started again; the heartbeat "viewer"). Installed once by the server's owner:
+
+    sudo deploy/systemd/install.sh
+
+which also lets the service's user start the two again without a password (`/etc/sudoers.d/stiflyt2`), so
+`deploy/viewer.sh restart` and `deploy/practice.sh restart` go on working (through systemd), and takes the start at
+boot out of the crontab. Until it is installed, the two are started as before (`@reboot`, by hand).
+
+What the crontab of the service's user has, all from the checkout:
+
+    20 */3 * * * .venv/bin/stiflyt2 files copy-now >> var/log/backup.log 2>&1   # what is yours, every 3 hours
+    50 3 * * *  deploy/backup-nightly.sh         # the nightly copies; heartbeat "nightly-copy"
+    0 7 * * *   deploy/refresh-nightly.sh        # the sources, heights, trail base; heartbeat "refresh"
+
+- **Alive:** `GET /api/v1/alive` answers anybody, signed in or not, `{"alive": true}` when the service and its
+  database answer (503 when the database does not). For a check from outside (UptimeRobot and the like).
+- **The watch** (`deploy/viewer.sh watch`, every minute) starts the service again where it runs and does not answer
+  at all, and says so in `var/log/watch.log` and with the feedback. systemd does not tell anybody anything: what
+  tells is the heartbeats and the check from outside.
+- **Heartbeats:** with `STIFLYT2_HEARTBEAT_URL` set (healthchecks.io: `https://hc-ping.com/<ping key>`), each job
+  sends `<address>/<job>` when it has run, and `/fail` after it when it failed: `viewer` every minute,
+  `nightly-copy`, `refresh`. The service outside tells somebody when they stop coming, or say failed: also when
+  the whole server is gone, which nothing on it can tell.
+- **Alerts:** what the page warns of (`stiflyt2 health`) is sent after the nightly copy, by e-mail
+  (`STIFLYT2_SMTP_*`, `STIFLYT2_ALERT_TO`) and to a push address (`STIFLYT2_ALERT_URL`), where they are set.
+  It warns also when the disk is more than 85 % full.
+- **Copies:** the nightly copies (newest 14 on the disk and in the bucket, `backups/`), compressed since
+  2026-12-20, and a copy of what is yours every three hours (newest 2 on the disk, 8 in the bucket,
+  `backups/day/`). The copy to a git repository stopped on 2026-12-12 (over 100 MB a file).
+- **Putting them back:** `deploy/restore-drill.sh` fetches the newest copies from the bucket, puts them back on a
+  database of its own made from nothing, compares what they hold with the real one, and takes it away again
+  (`var/log/drill.log`). Every quarter, and after a large change to the tables.
+- **Logs:** `var/log/viewer.log` (what the service says, with times) and `viewer-access.log`, each kept to
+  20 MB a file (`deploy/logging.json`); a crash before logging is set up goes to `viewer.out`.
+- **What it is built from:** `requirements.lock` has the versions running; MapLibre is served from
+  `static/vendor/`, not from a CDN.
+
+Left for the server's owner (root, or an account outside the tool): installing the systemd units (above); a check
+from outside of `/api/v1/alive`, and the heartbeats' service (`STIFLYT2_HEARTBEAT_URL`); a limit on a request's size and compression in Caddy (`request_body { max_size 50MB }`, `encode zstd
+gzip`); versioning or an object lock on the bucket, so that the server's own key cannot delete the copies; archiving
+of the database's write-ahead log, so that minutes, not hours, can be lost; the reboot the server waits for.
 
 ## Sign-in for an assistant (2026-12-01)
 
@@ -245,7 +283,8 @@ hostname, deploy timer and backup. None of them is shared with v2:
    reaches whatever the proxy serves by default, which may be v1.
 2. Create OS user `stiflyt2`, `/opt/stiflyt2`, `/var/lib/stiflyt2`.
 3. Run `bootstrap.sql` as superuser: database, roles, schemas, extensions.
-4. Clone, create venv, run both Alembic tracks as `stiflyt2_migrate`.
+4. Clone, create venv, install the versions in `requirements.lock` (`pip install -r requirements.lock`, then
+   `pip install --no-deps -e .`), run both Alembic tracks as `stiflyt2_migrate`.
 5. Install and start the two systemd units.
 6. Add the v2 backup timer.
 

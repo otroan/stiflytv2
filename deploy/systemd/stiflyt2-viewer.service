@@ -1,0 +1,19 @@
+# The service (127.0.0.1:8100), started again by systemd when it falls over, and at boot.
+# Installed by deploy/systemd/install.sh, which puts in the user (@USER@) and the checkout (@DIR@).
+[Unit]
+Description=Stiflyt v2: the service on 127.0.0.1:8100
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/deploy/viewer.sh run
+Restart=always
+RestartSec=5
+StandardOutput=append:@DIR@/var/log/viewer.out
+StandardError=append:@DIR@/var/log/viewer.out
+
+[Install]
+WantedBy=multi-user.target

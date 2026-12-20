@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "said": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s", "datefmt": "%Y-%m-%dT%H:%M:%S%z"},
+    "asked": {"()": "uvicorn.logging.AccessFormatter", "fmt": "%(asctime)s %(client_addr)s \"%(request_line)s\" %(status_code)s",
+              "datefmt": "%Y-%m-%dT%H:%M:%S%z", "use_colors": false}
+  },
+  "handlers": {
+    "said": {"class": "logging.handlers.RotatingFileHandler", "formatter": "said", "filename": "var/log/viewer.log",
+             "maxBytes": 20000000, "backupCount": 5, "encoding": "utf-8"},
+    "asked": {"class": "logging.handlers.RotatingFileHandler", "formatter": "asked", "filename": "var/log/viewer-access.log",
+              "maxBytes": 20000000, "backupCount": 3, "encoding": "utf-8"}
+  },
+  "loggers": {
+    "uvicorn": {"handlers": ["said"], "level": "INFO", "propagate": false},
+    "uvicorn.error": {"handlers": ["said"], "level": "INFO", "propagate": false},
+    "uvicorn.access": {"handlers": ["asked"], "level": "INFO", "propagate": false}
+  },
+  "root": {"handlers": ["said"], "level": "WARNING"}
+}

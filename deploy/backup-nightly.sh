@@ -16,7 +16,8 @@ cd "$(dirname "$0")/.." || exit 1
 mkdir -p var/log var/backup
 exec >> var/log/backup.log 2>&1
 echo "== $(date -u +%FT%TZ)"
-trap '.venv/bin/stiflyt2 health --alert' EXIT
+# Last, whatever happened: what the page would warn of is sent, and a heartbeat (failed where the copy did).
+trap 'done=$?; .venv/bin/stiflyt2 health --alert; .venv/bin/stiflyt2 heartbeat nightly-copy $([ $done -ne 0 ] && echo --failed)' EXIT
 out=$(.venv/bin/stiflyt2 overlay backup --to var/backup --keep 14 2>&1)
 status=$?
 echo "$out"

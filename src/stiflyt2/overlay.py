@@ -42,9 +42,9 @@ COUNTED_BESIDE = {"people": "access.person", "feedback entries": "feedback.entry
                   "reports": "ops.report", "photos": "ops.photo", "tracks": "ops.track", "sign sites decided on": "ops.sign_site"}
 
 
-# Not compressed: the nightly copies also go into a git repository off the server, which keeps only what
-# differs from one night to the next and does its own compressing.
-_FORMAT = ("--format=custom", "--compress=0")
+# Compressed (since 2026-12-20): they went uncompressed while a git repository off the server took them too, which
+# stopped on 2026-12-12 when the copy of what is yours grew past 100 MB. pg_restore reads either.
+_FORMAT = ("--format=custom", "--compress=6")
 
 
 class Failed(Exception):

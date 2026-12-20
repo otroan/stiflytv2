@@ -883,5 +883,8 @@
 "that file is not what its name says it is ({0})": "fila er ikke det navnet sier den er ({0})",
 "the file is not to be found": "fila finnes ikke",
 "a file added to a report": "en fil lagt ved en rapport",
-"a file taken off a report": "en fil tatt av en rapport"
+"a file taken off a report": "en fil tatt av en rapport",
+"The disk is {0} % full: {1} GB free. When it is full, nothing can be changed or copied.": "Disken er {0} % full: {1} GB ledig. Når den er full, kan ingenting endres eller kopieres.",
+"copy of the day": "dagens kopi",
+"the viewer": "tjenesten"
 }

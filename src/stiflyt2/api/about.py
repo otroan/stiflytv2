@@ -44,8 +44,10 @@ SOURCES = [
     {"index": None, "name": "Høydedata (punkt)", "by": "Kartverket", "licence": "CC BY 4.0",
      "what": "heights along the routes"},
 ]
-# Libraries the pages load in the browser, as their addresses say: name@version.
-_LOADED = re.compile(r"(?:unpkg\.com|cdn\.jsdelivr\.net/npm)/((?:@[\w.-]+/)?[\w.-]+)@([\w.-]+)")
+# Libraries the pages load in the browser, as their addresses say: name@version from a CDN, or name-version among
+# the tool's own files (static/vendor/).
+_LOADED = re.compile(r"(?:unpkg\.com|cdn\.jsdelivr\.net/npm)/((?:@[\w.-]+/)?[\w.-]+)@([\w.-]+)"
+                     r"|/static/vendor/([\w.-]+?)-(\d[\w.-]*)/")
 
 
 def _packages() -> list[dict]:
@@ -68,8 +70,8 @@ def _packages() -> list[dict]:
 def _in_the_browser() -> list[dict]:
     seen: dict[str, str] = {}
     for page in sorted(STATIC.rglob("*.html")):
-        for name, version in _LOADED.findall(page.read_text(encoding="utf-8")):
-            seen.setdefault(name, version)
+        for name, version, here, here_version in _LOADED.findall(page.read_text(encoding="utf-8")):
+            seen.setdefault(name or here, version or here_version)
     return [{"name": n, "version": v} for n, v in sorted(seen.items())]
 
 

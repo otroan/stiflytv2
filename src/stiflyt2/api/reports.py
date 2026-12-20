@@ -11,6 +11,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Quer
 from fastapi.responses import FileResponse, RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
@@ -154,8 +155,11 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         if size > reports.MOST_FILE_BYTES:
             raise HTTPException(413, tx("a report's file can be at most {0} MB", reports.MOST_FILE_BYTES // 1_000_000))
         data = await request.body()
-        with write.connection() as conn:
-            made = undo.kept_as_made(conn, author, lambda: reports.add_file(conn, author, report, data, name))
+
+        def keep() -> dict:     # off the event loop, as every other change
+            with write.connection() as conn:
+                return undo.kept_as_made(conn, author, lambda: reports.add_file(conn, author, report, data, name))
+        made = await run_in_threadpool(keep)
         # On the disk now; where a bucket is set up, there too once this has been answered.
         if filestore.bucket() is not None:
             background.add_task(filestore.push_quietly, [reports.file_path(made["sha256"], made["ext"])])
