@@ -11,23 +11,17 @@ one line.
 """
 from __future__ import annotations
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import seasons
 from stiflyt2.domain import kept, places, routes, worklist
 from stiflyt2.domain.places import AUTOMATIC
 from stiflyt2.say import listed, num, tx
+from stiflyt2.sql import rows as _rows
 
 TWIG_M = 100        # an extra end no longer than this is proposed taken out
 GAP_M = 150         # pieces no further apart than this are proposed joined on foot
 SNAP_MOVE_M = 60    # a stretch is proposed laid on a road when no point of it moves further
 SNAP_WORTH_M = 3    # and when some point of it moves at least this far: less is not worth a change
 ALONG_A_WAY = ("BV", "TR", "TV", "SB", "GS")   # Turrutebasen says the segment follows a road or track
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _metres(m: float) -> str:

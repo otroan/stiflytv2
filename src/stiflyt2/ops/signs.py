@@ -66,7 +66,6 @@ import weakref
 from collections import Counter
 
 import psycopg
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import seasons
@@ -76,6 +75,7 @@ from stiflyt2.domain.routes import abroad as routes_abroad
 from stiflyt2.ops import anchor, undo
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 FACTOR = 1.05               # walked against the line, as v1 measured it
 DESTINATIONS = ("hut", "parking")
@@ -104,11 +104,6 @@ DIRECTIONS = ("venstre", "høyre")       # a sign's arrow is one of its two ends
 COLOURS = ("trehvit", "grønn")
 VIA = {"glacier": ("bre", "til brekanten"), "water": ("båt", "til båt")}
 _LEN = "r.length_m"        # kept with the revision (d0028)
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 def shown_km(metres: float | None, factor: float = FACTOR) -> float | None:

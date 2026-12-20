@@ -11,18 +11,23 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2 import access
+from stiflyt2 import access, digest
 from stiflyt2.api import auth
 from stiflyt2.ops import areas, undo
 from stiflyt2.say import tx
 
 Editor = Annotated[str, Depends(auth.editor)]
 Area = Annotated[str, Path(pattern="^[A-Za-z]{3}$")]
+Mailed = Annotated[auth.Author, Depends(auth.may("digest"))]
 
 
 class Profile(BaseModel):
     areas: Annotated[list[Annotated[str, Field(pattern="^[A-Za-z]{3}$")]], Field(max_length=40)] = []
     maintainer: str | None = Field(None, max_length=120)
+
+
+class Digest(BaseModel):
+    on: bool = Field(description="Whether to be sent the morning e-mail")
 
 
 class Added(BaseModel):
@@ -46,6 +51,22 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                 return access.set_profile(conn, who, body.areas, body.maintainer)
         except access.Refused as e:
             raise HTTPException(422, str(e)) from e
+
+    @app.put("/api/v1/profile/digest")
+    def mail_me(body: Digest, request: Request, _: Mailed) -> dict:
+        """Switch your morning e-mail on or off: what others say on the routes of your areas, and notices that end
+        within a week (`stiflyt2.digest`)."""
+        try:
+            with write.connection() as conn:
+                return access.set_digest(conn, auth.person_of(request), body.on)
+        except access.Refused as e:
+            raise HTTPException(403, str(e)) from e
+
+    @app.get("/api/v1/profile/digest")
+    def what_i_would_be_sent(request: Request, _: Mailed) -> dict:
+        """What your next morning e-mail would say, were it made now (where it is off: of the last week)."""
+        with read.connection() as conn:
+            return digest.preview(conn, auth.person_of(request))
 
     @app.get("/api/v1/areas/added")
     def added() -> dict:

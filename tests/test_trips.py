@@ -230,7 +230,7 @@ def test_the_planner_is_a_feature_of_its_own_and_is_refused_and_hidden_without_i
         start = (client.get(f"{V1}/undo").json() or {"txid": 0})["txid"]
         try:
             ask = {"routes": ["bre18"]}
-            assert client.get(f"{V1}/auth/me").json()["features"] == ["lines", "routes", "signs"]
+            assert client.get(f"{V1}/auth/me").json()["features"] == ["digest", "lines", "routes", "signs"]
             no = client.post(f"{V1}/trips/plan", json=ask)
             assert (no.status_code, no.json()["detail"]) == (403, "that is not switched on for you: ask to be given the feature `trips`")
             assert "plan_trip" not in {t["name"] for t in rpc(client, "tools/list")["result"]["tools"]}
@@ -238,7 +238,7 @@ def test_the_planner_is_a_feature_of_its_own_and_is_refused_and_hidden_without_i
 
             # Switched on for all who are let in: it is there, in the page's list of what one has and for an assistant.
             access.set_state(owner, "trips", "all", "test")
-            assert client.get(f"{V1}/auth/me").json()["features"] == ["lines", "routes", "signs", "trips"]
+            assert client.get(f"{V1}/auth/me").json()["features"] == ["digest", "lines", "routes", "signs", "trips"]
             assert "plan_trip" in {t["name"] for t in rpc(client, "tools/list")["result"]["tools"]}
             found = client.get(f"{V1}/routes", params={"q": "bre18"}).json()[0]
             assert client.post(f"{V1}/owned/routes", json={"candidate_id": found["id"], "code": "bre18"}).status_code == 201
@@ -259,4 +259,4 @@ def test_the_command_line_knows_the_feature_though_it_loads_no_part_of_the_servi
     """Asked which features there are, the modules that are features are loaded: one can be given from the command line."""
     said = subprocess.run([sys.executable, "-c", "from stiflyt2 import features; print(sorted(features.load()))"],
                           capture_output=True, text=True, check=True).stdout
-    assert said.strip() == "['admin', 'assistant', 'authorities', 'books', 'field', 'issues', 'landowners', 'lines', 'numbers', 'photos', 'planner', 'practice', 'presence', 'reports', 'routes', 'signs', 'tracks', 'trailbase', 'trips']"
+    assert said.strip() == "['admin', 'assistant', 'authorities', 'books', 'digest', 'field', 'issues', 'landowners', 'lines', 'numbers', 'photos', 'planner', 'practice', 'presence', 'reports', 'routes', 'signs', 'tracks', 'trailbase', 'trips']"

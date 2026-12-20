@@ -21,11 +21,9 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import uuid
 from pathlib import Path, PurePath
 from urllib.parse import urlparse
 
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, filestore, seasons
@@ -36,6 +34,8 @@ from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import later, tx
+from stiflyt2.sql import is_uuid as _uuid
+from stiflyt2.sql import rows as _rows
 
 features.feature("reports", "report inspections and work parties on the routes, and see when each was last done",
                  "ask to be given the feature `reports`")
@@ -53,19 +53,6 @@ MOST_FILE_BYTES = 25_000_000
 _ZIP, _OLE = b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _BEGINS = {"pdf": b"%PDF-", "docx": _ZIP, "xlsx": _ZIP, "pptx": _ZIP, "odt": _ZIP, "ods": _ZIP, "doc": _OLE, "xls": _OLE,
            "rtf": b"{\\rtf"}
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
-
-
-def _uuid(some) -> bool:
-    try:
-        uuid.UUID(str(some))
-        return True
-    except ValueError:
-        return False
 
 
 def _event(conn, author, subject: str, some_id: str, type_: str, payload: dict) -> None:

@@ -11,21 +11,15 @@ from __future__ import annotations
 
 import uuid
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import seasons
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import anchor
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 ON_ROUTE_M = 50                         # a click this near a route's line is on it
 MOST_PARTS = 20
 _POINT = "ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833)"
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 class Route:

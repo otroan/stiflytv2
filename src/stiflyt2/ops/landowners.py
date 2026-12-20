@@ -24,13 +24,12 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import features
 from stiflyt2.config import settings
 from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.say import day, tx
+from stiflyt2.sql import rows as _rows
 
 features.feature("landowners", "see who owns the ground the routes cross", "ask to be given the feature `landowners`")
 
@@ -44,11 +43,6 @@ _ROLES = {"H": "owner"}  # the register's own word is given beside it ("Hjemmels
 
 class Unavailable(Exception):
     """The register cannot be asked: no account set up here, or it did not answer."""
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 # --- the properties -------------------------------------------------------------------------------------------------

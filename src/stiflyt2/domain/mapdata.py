@@ -7,16 +7,11 @@ that prefix lie.
 """
 from __future__ import annotations
 
-from psycopg.rows import dict_row
+from stiflyt2.sql import rows as _rows
 
 MARGIN_M = 2000       # map data is fetched this far beyond the area's routes
 APART_M = 5000        # routes whose boxes lie further apart than this are fetched in boxes of their own
 NEAR_M = 1000         # a municipality counts for an area when one of its place names lies this near a route
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _has(conn, table: str) -> bool:

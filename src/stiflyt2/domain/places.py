@@ -15,10 +15,9 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from psycopg.rows import dict_row
-
 from stiflyt2.domain import identity
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 KINDS = ("hut", "parking", "glacier_edge", "other")
 # The author of places made by default. A place it made stays "not reviewed"
@@ -40,11 +39,6 @@ class Conflict(Exception):
 
 class Invalid(Exception):
     pass
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def current_changeset(conn, author: str) -> str:

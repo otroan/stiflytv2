@@ -313,6 +313,26 @@ function describedBoth(route, none) {
 // The person's menu, at the right end of the red band on every page: one's initials in a ring, which open who one is
 // and as what, the pages that are one's own (Admin, Assistants, On the phone), Help and About, and Sign out.
 // `me` is what auth/me answered; `box` is where in the band it goes.
+// The morning e-mail (the feature `digest`): switched on and off by each for themselves. It tells what others say
+// on the routes of one's areas, and the notices there that end within a week.
+function morningMail(me) {
+  if (!(me.features || []).includes("digest") || !me.email || !me.profile) return "";
+  const areas = me.profile.areas || [];
+  const box = el("input", { type: "checkbox", checked: me.profile.digest ? "" : false });
+  const said = el("div", { class: "person-mail-sub" });
+  const tell = () => said.textContent = !me.profile.digest ? tx("What is new on the routes of your areas, each morning there is something")
+    : areas.length ? tx`Of ${areas.join(", ")}, to ${me.email}` : tx("Choose your areas on the front page: until then nothing comes");
+  tell();
+  box.addEventListener("change", async () => {
+    box.disabled = true;
+    try { me.profile = await send("PUT", "profile/digest", { on: box.checked }); }
+    catch (err) { box.checked = !box.checked; said.textContent = err.message; box.disabled = false; return; }
+    box.disabled = false; tell();
+  });
+  return el("label", { class: "person-mail", title: tx("One e-mail in the morning, when there is something: the issues and notices others have said on the routes of your areas, and notices there that end within a week") },
+    box, el("span", {}, tx("Morning e-mail"), said));
+}
+
 function personMenu(me, box) {
   if (!box) return;
   const has = f => (me.features || []).includes(f);
@@ -330,6 +350,7 @@ function personMenu(me, box) {
     item("/hjelp", tx("Help"), tx("What the pages are for, and answers to what people ask")),
     item("/om", tx("About Stiflyt"), tx("The version that is running, who made it, and the sources the map is made from")),
     el("div", { class: "person-lang" }, el("span", {}, tx("Language")), lang),
+    morningMail(me),
     me.sign_in ? el("button", { type: "button", role: "menuitem", class: "person-out",
       onclick: async () => { try { await fetch(new URL("auth/logout", REAL_API), { method: "POST", headers: THROUGH }); } finally { location.href = "/"; } } },
       tx("Sign out")) : "");

@@ -35,10 +35,9 @@ from __future__ import annotations
 
 import json
 
-from psycopg.rows import dict_row
-
 from stiflyt2.domain.places import Conflict, current_changeset
 from stiflyt2.say import later, many, speaking, tx
+from stiflyt2.sql import rows as _rows
 
 # How an action is described, by the kinds of event it left.
 _WHAT = {
@@ -101,11 +100,6 @@ _WHAT = {
     "number.used": later("a route number taken into use"),
 }
 _STATUS = ("route", "node", "edge", "place")     # tables whose added rows are marked undone
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _describe(conn, txid: int) -> str:

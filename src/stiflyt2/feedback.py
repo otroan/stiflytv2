@@ -16,10 +16,10 @@ from __future__ import annotations
 
 import json
 
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 MESSAGE_MAX = 2000
 TRACE_MAX = 8000
@@ -30,11 +30,6 @@ ORDER = ("reported", "failed", "refused")
 
 class NotFound(Exception):
     pass
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def record(conn, kind: str, through: str, what: str, message: str, *, who: str | None = None,

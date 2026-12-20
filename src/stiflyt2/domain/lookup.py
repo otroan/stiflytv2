@@ -16,13 +16,12 @@ import itertools
 import math
 import re
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import seasons
 from stiflyt2.domain import numbers, routes, worklist
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.say import listed, num, tx
 from stiflyt2.seasons import WINTER_CODE
+from stiflyt2.sql import rows as _rows
 
 HERE_M = 200            # how far around a point is looked, unless said
 HERE_MAX_M = 2000
@@ -44,11 +43,6 @@ FOLLOWS = {"ST": "path", "BV": "road", "TR": "tractor road", "SB": "forest road"
 NOT_A_MAINTAINER = re.compile(r"\b(test|dummy|prøve)", re.IGNORECASE)
 JOINED_M = 2            # legs whose ends lie this near each other are walked on from one to the next
 _PADDED = re.compile(r"^([a-z]{3})0+([1-9][0-9]*[a-z]?)$")
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _has(conn, table: str) -> bool:

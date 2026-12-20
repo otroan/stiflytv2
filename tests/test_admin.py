@@ -31,7 +31,7 @@ def test_who_is_let_in_and_what_has_been_changed(loaded, monkeypatch):
             assert client.get(f"{V1}/admin", headers=PAGE).status_code == 403
             access.set_state(owner, "admin", "all", "test")
             told = client.get(f"{V1}/admin", headers=PAGE)
-            assert told.status_code == 200 and token not in told.text and "digest" not in told.text
+            assert told.status_code == 200 and token not in told.text and access._digest(token) not in told.text
             kari = next(p for p in told.json()["people"] if p["email"] == "kari@example.org")
             assert kari["role"] == "operations" and kari["given"] == ["issues"] and "issues" in kari["features"]
             assert kari["may_areas"] == ["bre"] and kari["tokens"] == [{"through": "mcp", "label": "Kari's assistant", "last_used_at": None}]

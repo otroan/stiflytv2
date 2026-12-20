@@ -17,8 +17,6 @@ import itertools
 import json
 import math
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import height, seasons
 from stiflyt2.domain import area_names, identity, numbers, whose
 from stiflyt2.domain.places import (
@@ -31,6 +29,7 @@ from stiflyt2.domain.places import (
     suggest,
 )
 from stiflyt2.say import later, tx
+from stiflyt2.sql import rows as _rows
 
 
 class NoWay(Invalid):
@@ -56,11 +55,6 @@ REACH_M = 60       # each end of the stretch must have a mapped path this close
 # A glacier is walked and signposted but never marked.
 _FACTS = {"water": (False, None), "glacier": (False, True), "other": (None, None),
           "connector": (None, None)}
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _event(conn, author: str, type_: str, subject_id: str, payload: dict,

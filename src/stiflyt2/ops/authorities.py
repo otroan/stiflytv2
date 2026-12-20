@@ -24,14 +24,13 @@ from __future__ import annotations
 
 import uuid
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import features, seasons
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.index.query import WEB_MERCATOR_WIDTH
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import later, tx
+from stiflyt2.sql import rows as _rows
 
 features.feature("authorities", "see who manages the land the routes cross: municipalities, protected areas, "
                  "reindeer herding and wild reindeer", "ask to be given the feature `authorities`")
@@ -56,11 +55,6 @@ USES = {LIVING: later("living area"), "kalvingsområde": later("calving area"), 
         "beiteområde": later("grazing area")}
 PERIODS = {"heleÅret": later("all year"), "vinter": later("winter"), "vår": later("spring"),
            "sommerHøst": later("summer and autumn")}
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 def _said(words: dict, key: str | None) -> str | None:

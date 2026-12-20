@@ -17,12 +17,11 @@ import hashlib
 import secrets
 from dataclasses import dataclass, replace
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import features as known_features
 from stiflyt2 import scope
 from stiflyt2.features import STATES
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 # A reader looks. Operations changes what is kept about signs and work, and not the routes. An
 # editor, the route responsible, changes the routes, and may do what operations does.
@@ -127,11 +126,6 @@ def resolved(conn, who: Person) -> Person:
     areas, maintainers = limits or (None, None)
     return replace(who, features=has, look_as=look, may_areas=frozenset(areas) if areas else None,
                    may_maintainers=frozenset(maintainers) if maintainers else None)
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _digest(token: str) -> str:
@@ -373,8 +367,10 @@ def profile(conn, who) -> dict:
     """What a person has said they work with: their areas (the first is the one the pages open with), and whose
     routes are theirs (None: the home maintainer)."""
     key = _profile_key(who)
-    found = conn.execute("SELECT areas, maintainer FROM access.profile WHERE who = %s", (key,)).fetchone() if key else None
-    return {"areas": list(found[0]) if found else [], "maintainer": found[1] if found else None}
+    found = conn.execute("SELECT areas, maintainer, digest_since FROM access.profile WHERE who = %s",
+                         (key,)).fetchone() if key else None
+    return {"areas": list(found[0]) if found else [], "maintainer": found[1] if found else None,
+            "digest": bool(found and found[2]), "digest_since": found[2] if found else None}
 
 
 def set_profile(conn, who, areas: list[str], maintainer: str | None) -> dict:
@@ -389,3 +385,14 @@ def set_profile(conn, who, areas: list[str], maintainer: str | None) -> dict:
                  (key, areas, (maintainer or "").strip() or None))
     return profile(conn, who)
 
+
+def set_digest(conn, who, on: bool) -> dict:
+    """Switch one's morning e-mail on (what is new from now on is told) or off (`digest`)."""
+    key = _profile_key(who)
+    if not key or not getattr(who, "email", None):
+        raise Refused(tx("only one who signs in has an e-mail address to be sent to"))
+    conn.execute("""INSERT INTO access.profile (who, digest_since) VALUES (%(who)s, CASE WHEN %(on)s THEN now() END)
+                    ON CONFLICT (who) DO UPDATE SET digest_since = CASE WHEN %(on)s
+                        THEN coalesce(access.profile.digest_since, now()) END, updated_at = now()""",
+                 {"who": key, "on": on})
+    return profile(conn, who)

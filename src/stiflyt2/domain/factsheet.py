@@ -16,11 +16,10 @@ from __future__ import annotations
 
 import itertools
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import height
 from stiflyt2.domain import routes
 from stiflyt2.say import later, tx
+from stiflyt2.sql import rows as _rows
 
 NEAR_M = 200            # a name this near the line is passed
 WIDE_M = 600            # what is large is passed at a distance: its name lies in the middle of it
@@ -55,11 +54,6 @@ NOT_KNOWN = [
      "route harder than that."),
 ]
 _LEN = "r.length_m"        # kept with the revision (d0028)
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _steep(run: list[list], least_m: float = STEEP_OVER_M) -> list[dict]:

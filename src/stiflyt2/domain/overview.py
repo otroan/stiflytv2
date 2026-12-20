@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from collections import Counter
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import height, seasons
 from stiflyt2.domain import area_names, routes, whose
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.sql import rows as _rows
 
 # In use, and of the season asked for (%(season)s).
 _IN_USE = ("t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL "
@@ -21,11 +20,6 @@ _SKETCH = "t.status = 'active' AND t.season = %(season)s AND t.sketch IS NOT NUL
 _LEGS = """core.route t JOIN core.route_leg l ON l.route_id = t.id
            JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id"""
 _LEN = "v.length_m"        # kept with the revision (d0028)
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 def areas(conn, *, season: str = seasons.SUMMER) -> list[dict]:

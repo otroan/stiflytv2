@@ -15,17 +15,12 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from psycopg.rows import dict_row
-
+from stiflyt2 import mail
 from stiflyt2.say import later, tx
+from stiflyt2.sql import rows as _rows
 
 LATE = timedelta(hours=30)      # a nightly job not heard from for this long has missed a night
 FULL = 0.85                     # warned of when the disk the data is on is fuller than this: a full disk stops it all
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _ago(then: datetime, now: datetime) -> str:
@@ -36,7 +31,7 @@ def _ago(then: datetime, now: datetime) -> str:
 # The nightly jobs, as they name themselves when one fails (`stiflyt2 feedback failed`): said in the page's language.
 JOBS = (later("nightly check of the sources"), later("nightly copy"), later("nightly copy to the bucket"),
         later("nightly alert"), later("nightly heights"), later("the planner's network"), later("the tracks' check"),
-        later("the trail base"), later("copy of the day"), later("viewer"))
+        later("the trail base"), later("copy of the day"), later("viewer"), later("the morning e-mail"))
 
 
 def status(conn, backups: Path, now: datetime | None = None) -> dict:
@@ -124,20 +119,8 @@ def send(text: str, subject: str = SUBJECT) -> list[str]:
 
         httpx.post(settings.alert_url, content=text.encode(), headers={"Title": subject}, timeout=30).raise_for_status()
         ways.append(settings.alert_url.split("//")[-1].split("/")[0])
-    if settings.alert_to and settings.smtp_host:
-        import smtplib
-        from email.message import EmailMessage
-
-        mail = EmailMessage()
-        mail["Subject"], mail["From"], mail["To"] = subject, settings.alert_from or settings.smtp_user, settings.alert_to
-        mail.set_content(text)
-        with (smtplib.SMTP_SSL if settings.smtp_port == 465 else smtplib.SMTP)(settings.smtp_host, settings.smtp_port,
-                                                                                timeout=30) as smtp:
-            if settings.smtp_port != 465:
-                smtp.starttls()
-            if settings.smtp_user:
-                smtp.login(settings.smtp_user, settings.smtp_password)
-            smtp.send_message(mail)
+    if settings.alert_to and mail.can():
+        mail.send(settings.alert_to, subject, text)
         ways.append(settings.alert_to)
     return ways
 

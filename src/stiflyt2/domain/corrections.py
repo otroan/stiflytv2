@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import re
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import height, seasons
 from stiflyt2.domain import routes, whose
 from stiflyt2.say import later, listed, tx
+from stiflyt2.sql import rows as _rows
 
 OFFSET_M = 1.0    # a line that has moved less than this is not reported
 COVERED = 0.95    # a withdrawn route this much of which other routes of yours run over was one number too many
@@ -54,11 +53,6 @@ def _marked_as_said(marked: bool, merking: str | None, marks: tuple[str, ...]) -
     """Whether Turrutebasen's merking says what you say: marked by any of the season's values (JA or SM in the
     winter, a trail marked for good being marked too)."""
     return merking in marks if marked else merking == "NEI"
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str = seasons.SUMMER,

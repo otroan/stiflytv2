@@ -43,7 +43,6 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, filestore, seasons
@@ -51,6 +50,8 @@ from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import tx
+from stiflyt2.sql import is_uuid as _uuid
+from stiflyt2.sql import rows as _rows
 
 features.feature("tracks", "see GPX tracks walked on the routes, and add them where one may change routes or signs",
                  "ask to be given the feature `tracks`")
@@ -94,23 +95,10 @@ ROUTES = """
     WHERE w.area_prefix = ANY(%(areas)s) AND w.maintainer ~ '(^|; )DNT'"""
 
 
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
-
-
 def _event(conn, author, track: str, type_: str, payload: dict) -> None:
     conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
                     VALUES (%s, %s, 'track', %s, %s, %s)""",
                  (str(author), getattr(author, "through", "viewer"), track, type_, Jsonb(payload)))
-
-
-def _uuid(some) -> bool:
-    try:
-        uuid.UUID(str(some))
-        return True
-    except ValueError:
-        return False
 
 
 def path(sha: str) -> Path:

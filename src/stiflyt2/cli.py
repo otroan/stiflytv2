@@ -48,6 +48,8 @@ basemap_app = typer.Typer(no_args_is_help=True, help="Kartverket's map kept on t
 app.add_typer(basemap_app, name="basemap")
 trailbase_app = typer.Typer(no_args_is_help=True, help="DNT's trail base for others: the nightly files")
 app.add_typer(trailbase_app, name="trailbase")
+digest_app = typer.Typer(no_args_is_help=True, help="The morning e-mail: what is new on the routes of one's areas")
+app.add_typer(digest_app, name="digest")
 signs_app = typer.Typer(no_args_is_help=True, help="Sign posts and what hangs on them")
 app.add_typer(signs_app, name="signs")
 
@@ -1597,6 +1599,57 @@ def trailbase_list(
 
     for day in trailbase.available(to or settings.trailbase_dir):
         typer.echo(f"{day['day']}  " + ", ".join(f"{n} {k}" for k, n in day["counts"].items()))
+
+
+@digest_app.command("send")
+def digest_send(
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Say what would be sent; send nothing, move nothing on")] = False,
+) -> None:
+    """Send each who has the morning e-mail on what there is to tell them. The nightly job, after the refresh."""
+    from stiflyt2 import digest
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        for line in digest.run(conn, dry=dry_run):
+            typer.echo(line)
+
+
+@digest_app.command("on")
+def digest_on(email: Annotated[str, typer.Argument(help="Who: the address they sign in with")]) -> None:
+    """Switch the morning e-mail on for someone (each can do so in the menu of the pages)."""
+    _digest_switch(email, True)
+
+
+@digest_app.command("off")
+def digest_off(email: Annotated[str, typer.Argument(help="Who: the address they sign in with")]) -> None:
+    """Switch the morning e-mail off for someone."""
+    _digest_switch(email, False)
+
+
+def _digest_switch(email: str, on: bool) -> None:
+    from stiflyt2 import access
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        who = access.person(conn, email)
+        if not who:
+            raise typer.BadParameter(f"{email} is not listed")
+        mine = access.set_digest(conn, who, on)
+    typer.echo(f"{who.name}: the morning e-mail is {'on' if mine['digest'] else 'off'}"
+               + (f", of {', '.join(mine['areas'])}" if mine["areas"] else ", and no areas are chosen yet: nothing will come"
+                  if mine["digest"] else ""))
+
+
+@digest_app.command("show")
+def digest_show(email: Annotated[str, typer.Argument(help="Who: the address they sign in with")]) -> None:
+    """What someone's next morning e-mail would say, were it made now."""
+    from stiflyt2 import access, digest
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        who = access.person(conn, email)
+        if not who:
+            raise typer.BadParameter(f"{email} is not listed")
+        told = digest.preview(conn, who)
+    typer.echo(f"{'on' if told['on'] else 'off'}; areas {', '.join(told['areas']) or 'none'}; since {told['since']:%Y-%m-%d %H:%M}")
+    typer.echo(f"\n{told['subject']}\n\n{told['text']}" if told["subject"] else "nothing to tell")
 
 
 @app.command("heartbeat")

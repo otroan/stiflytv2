@@ -23,23 +23,17 @@ from __future__ import annotations
 
 import re
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import seasons
 from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.features import feature
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 FEATURE = feature("numbers", "keep route numbers back for routes to come, and let them go",
                   "ask for route numbers to be added to your role")
 
 FORM = re.compile(r"^([a-z]{3})([1-9][0-9]*)([a-z]?)(v?)$")
 THEIRS = 0.5        # a Turrutebasen route at least this much of which is a route of ours is that route
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def provisional(code: str) -> bool:

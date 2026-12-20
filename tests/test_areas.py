@@ -87,9 +87,11 @@ def test_a_person_says_what_they_work_with_and_an_editor_what_an_area_is(conn, m
     route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
     code = conn.execute("SELECT code FROM core.route WHERE id = %s", (route,)).fetchone()[0]
     with TestClient(create_app()) as client:
-        assert client.get(f"{V1}/auth/me", headers=PAGE).json()["profile"] == {"areas": [], "maintainer": None}
+        assert client.get(f"{V1}/auth/me", headers=PAGE).json()["profile"] == {"areas": [], "maintainer": None,
+                                                                                "digest": False, "digest_since": None}
         said = client.put(f"{V1}/profile", json={"areas": ["bre", "jot", "BRE"], "maintainer": "DNT Oslo og omegn"}, headers=PAGE)
-        assert said.status_code == 200 and said.json() == {"areas": ["bre", "jot"], "maintainer": "DNT Oslo og omegn"}
+        assert said.status_code == 200 and said.json() == {"areas": ["bre", "jot"], "maintainer": "DNT Oslo og omegn",
+                                                       "digest": False, "digest_since": None}
         assert client.get(f"{V1}/auth/me", headers=PAGE).json()["profile"]["areas"] == ["bre", "jot"]
         assert client.put(f"{V1}/profile", json={"areas": ["breh"]}, headers=PAGE).status_code == 422
         added = client.post(f"{V1}/areas/sun/added", json={"code": code}, headers=PAGE)

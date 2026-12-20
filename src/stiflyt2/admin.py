@@ -12,22 +12,15 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import access, feedback, filestore, health, oauth, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain import corrections
 from stiflyt2.features import feature
+from stiflyt2.sql import rows as _rows
 
 feature("admin", "see who is let in, as what, and what has been changed", "ask whoever runs Stiflyt")
 
 CHANGES_DAYS = 14       # how far back the changes are listed, unless asked otherwise
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(sql, params)
-        return cur.fetchall()
 
 
 def people(conn) -> dict:

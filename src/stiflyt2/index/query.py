@@ -7,16 +7,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import seasons
+from stiflyt2.sql import rows as _rows
 
 WEB_MERCATOR_WIDTH = 40075016.686
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _has(conn, table: str) -> bool:

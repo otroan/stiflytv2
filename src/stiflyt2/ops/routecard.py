@@ -23,14 +23,13 @@ import math
 import uuid
 from datetime import UTC, datetime
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import height, utno
 from stiflyt2.domain import factsheet
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import authorities, issues, photos, reports, signs
 from stiflyt2.say import day, language, later, tx
+from stiflyt2.sql import rows as _rows
 
 # What may be on a card, in the order it comes, with whether it is chosen when nobody has said.
 PARTS = {
@@ -56,11 +55,6 @@ GROUND = {"trail": later("path"), "tractor_road": later("tractor road"), "road":
           "water": later("over water"), "off_trail": later("no path"), "connector": later("connector")}
 ISSUE_WORDS = {"closed": later("Closed"), "warning": later("Warning")}
 e = html.escape
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 def chosen(asked: str | None, has=lambda feature: True) -> list[str]:

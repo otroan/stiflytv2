@@ -57,7 +57,7 @@ def test_run_locally_it_answers_only_what_is_asked_straight_of_localhost(loaded,
         assert client.get(f"{V1}/areas").status_code == 200
         assert client.get(f"{V1}/auth/me").json() == {
             "name": "Test Editor", "email": None, "role": "editor", "edits": True, "operates": True, "through": "api",
-                "features": ["lines", "routes", "signs"], "sign_in": False, "really": None, "may_look_as": [], "profile": {"areas": [], "maintainer": None},
+                "features": ["digest", "lines", "routes", "signs"], "sign_in": False, "really": None, "may_look_as": [], "profile": {"areas": [], "maintainer": None, "digest": False, "digest_since": None},
                 "practice": None, "practice_offered": False, "may_change": None}
         # Passed on by a proxy, or asked for under the public name: this way of running is not for the world.
         for headers in ({"X-Forwarded-For": "203.0.113.9"}, {"Host": "stiflyt2.example.org"}):
@@ -102,7 +102,7 @@ def test_signing_in_with_google_lets_in_only_who_is_listed(signed, owner, monkey
     assert (back.status_code, back.headers["location"]) == (302, "/?area=jot")
     assert signed.get(f"{V1}/auth/me").json() == {
         "name": "Kari Nordmann", "email": KARI, "role": "reader", "edits": False, "operates": False, "through": "viewer",
-        "features": [], "sign_in": True, "really": None, "may_look_as": [], "profile": {"areas": [], "maintainer": None},
+        "features": ["digest"], "sign_in": True, "really": None, "may_look_as": [], "profile": {"areas": [], "maintainer": None, "digest": False, "digest_since": None},
                 "practice": None, "practice_offered": False, "may_change": None}
     assert signed.get("/").status_code == 200 and signed.get(f"{V1}/areas").status_code == 200
     assert "How to use it" in signed.get("/guide").text
@@ -153,7 +153,7 @@ def test_a_token_acts_as_its_person_and_what_it_does_is_recorded_as_having_come_
     as_her, as_him = {"Authorization": f"Bearer {hers}"}, {"Authorization": f"Bearer {his}"}
     assert signed.get(f"{V1}/auth/me", headers=as_her).json() == {
         "name": "Kari Nordmann", "email": KARI, "role": "editor", "edits": True, "operates": True, "through": "mcp",
-        "features": ["lines", "routes", "signs"], "sign_in": True, "really": None, "may_look_as": [], "profile": {"areas": [], "maintainer": None},
+        "features": ["digest", "lines", "routes", "signs"], "sign_in": True, "really": None, "may_look_as": [], "profile": {"areas": [], "maintainer": None, "digest": False, "digest_since": None},
                 "practice": None, "practice_offered": False, "may_change": None}
     said = signed.post(f"{V1}/feedback", headers=as_her, json={"what": "report_gap", "message": "No way to do that"})
     assert owner.execute("SELECT who, through, what FROM feedback.entry WHERE id = %s", (said.json()["id"],)).fetchone() == (
@@ -238,6 +238,10 @@ def test_one_who_may_change_things_can_look_at_the_pages_as_one_who_may_do_less(
 
 def test_a_role_is_a_bundle_of_features_and_a_person_or_a_feature_can_be_set_apart(signed, owner):
     """Three things decide what somebody may use: how the feature stands, their role, and what they are given by name."""
+    # How the features stand as the migrations left them, put back afterwards. The morning e-mail, which is for all,
+    # is set apart here: what is counted is what the roles and names give.
+    stood = owner.execute("SELECT key, state, by FROM access.feature").fetchall()
+    access.set_state(owner, "digest", "off", "test")
     try:
         access.add(owner, KARI, "Kari Nordmann", "reader", "test")
         hers = {"Authorization": f"Bearer {access.new_token(owner, KARI, 'api', 'for the test')}"}
@@ -296,6 +300,8 @@ def test_a_role_is_a_bundle_of_features_and_a_person_or_a_feature_can_be_set_apa
             access.set_state(owner, "signs", "perhaps", "test")
     finally:
         owner.execute("DELETE FROM access.feature")
+        for key, state, by in stood:
+            owner.execute("INSERT INTO access.feature (key, state, by) VALUES (%s, %s, %s)", (key, state, by))
         owner.execute("DELETE FROM access.person WHERE email LIKE '%@example.org'")
         owner.execute("DELETE FROM access.role WHERE name = 'sign-orderer'")
 
@@ -308,9 +314,9 @@ def test_the_pages_can_be_looked_at_as_any_role_that_may_do_less_of_what_one_may
         page = {"X-Stiflyt-Through": "viewer"}
         with TestClient(create_app()) as client:
             me = client.get(f"{V1}/auth/me", headers=page).json()
-            assert (me["role"], me["features"], me["may_look_as"]) == ("editor", ["lines", "routes", "signs"], ["reader", "operations", "sign-orderer"])
+            assert (me["role"], me["features"], me["may_look_as"]) == ("editor", ["digest", "lines", "routes", "signs"], ["reader", "operations", "sign-orderer"])
             as_orderer = client.get(f"{V1}/auth/me", headers={**page, "X-Stiflyt-As": "sign-orderer"}).json()
-            assert (as_orderer["role"], as_orderer["really"], as_orderer["features"], as_orderer["edits"]) == ("sign-orderer", "editor", ["signs"], False)
+            assert (as_orderer["role"], as_orderer["really"], as_orderer["features"], as_orderer["edits"]) == ("sign-orderer", "editor", ["digest", "signs"], False)
             assert as_orderer["may_look_as"] == me["may_look_as"]
     finally:
         owner.execute("DELETE FROM access.role WHERE name = 'sign-orderer'")

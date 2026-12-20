@@ -24,10 +24,10 @@ from __future__ import annotations
 from contextvars import ContextVar
 
 import psycopg
-from psycopg.rows import dict_row
 
 from stiflyt2.domain import whose
 from stiflyt2.say import listed, tx
+from stiflyt2.sql import rows as _rows
 
 CURRENT: ContextVar = ContextVar("stiflyt2_person", default=None)        # who the request in hand is for
 
@@ -41,11 +41,6 @@ _OPS_AREA = ("entry", "report", "photo", "track", "sign_site", "area_route")
 _OPS_ROUTE = ("entry", "report_part", "area_route")
 _OPS_NODE = ("sign", "sign_post")
 _OPS_EDGE = ("sign_point",)
-
-
-def _rows(conn, sql: str, params) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _images(conn, schema: str, logged: list[dict]) -> list[tuple[str, dict]]:

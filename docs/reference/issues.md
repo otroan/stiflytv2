@@ -53,5 +53,8 @@ unless told otherwise), when the person has the feature. Kept in `ops.entry`
 (import migrations `0017`, `0018`), where reports from work parties and
 inspections are to come as well.
 
+Who has [the morning e-mail](digest.md) on is told of new issues and notices on the routes of their areas, and of
+notices that end within a week.
+
 Not yet: notices in what is handed to UT.no; replacing a sign tied to the
 sign order; planning a work trip round the open issues.

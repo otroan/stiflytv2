@@ -25,11 +25,11 @@ from __future__ import annotations
 
 import json
 
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2.domain.places import Conflict
 from stiflyt2.say import later, many, speaking, tx
+from stiflyt2.sql import rows as _rows
 
 # What an action is called, by the first kind of event it left.
 _WHAT = {
@@ -69,11 +69,6 @@ _WHAT = {
     "area.route_added": later("a route added to an area"),
     "area.route_taken_out": later("a route taken out of an area"),
 }
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _whose(author) -> dict:

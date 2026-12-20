@@ -1,18 +1,12 @@
 """What needs attention in an area, as a list a person can work through."""
 from __future__ import annotations
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import seasons
 from stiflyt2.domain import corrections, kept, network, routes
 from stiflyt2.say import day, tx
+from stiflyt2.sql import rows as _rows
 
 LOW_SHARE = 0.5   # a route with less than this within 20 m of a mapped path is listed
-
-
-def _rows(conn, sql: str, params: dict) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def routes_of(conn, area: str, discontinued: bool | None = False, *, season: str = seasons.SUMMER) -> list[str]:

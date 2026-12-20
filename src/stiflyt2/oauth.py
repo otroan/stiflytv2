@@ -33,10 +33,10 @@ from collections.abc import Callable, Mapping
 from urllib.parse import urlsplit
 
 import httpx
-from psycopg.rows import dict_row
 
 from stiflyt2 import access, features
 from stiflyt2.config import settings
+from stiflyt2.sql import rows as _rows
 
 log = logging.getLogger("stiflyt2.oauth")
 
@@ -74,11 +74,6 @@ def on() -> bool:
 def issuer() -> str:
     """The service's own address, as it names itself: what a client compares with, letter for letter."""
     return settings.public_url.rstrip("/")
-
-
-def _rows(conn, sql: str, params: Mapping | tuple) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 def _digest(secret: str) -> str:

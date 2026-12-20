@@ -886,5 +886,19 @@
 "a file taken off a report": "en fil tatt av en rapport",
 "The disk is {0} % full: {1} GB free. When it is full, nothing can be changed or copied.": "Disken er {0} % full: {1} GB ledig. Når den er full, kan ingenting endres eller kopieres.",
 "copy of the day": "dagens kopi",
-"viewer": "tjenesten"
+"viewer": "tjenesten",
+"the morning e-mail": "morgenvarselet",
+"only one who signs in has an e-mail address to be sent to": "bare den som logger inn har en e-postadresse å sende til",
+"new issue or notice|new issues and notices": "ny sak eller oppslag|nye saker og oppslag",
+"notice that ends soon|notices that end soon": "oppslag som snart går ut|oppslag som snart går ut",
+"Hello {0},": "Hei {0},",
+"New on the routes of your areas ({0}) since {1}:": "Nytt på rutene i områdene dine ({0}) siden {1}:",
+"Said by {0}, {1}.": "Meldt av {0}, {1}.",
+"From {0} until {1}.": "Fra {0} til {1}.",
+"Until {0}.": "Til {0}.",
+"From {0}.": "Fra {0}.",
+"Notices that end within a week: put the date on, or let them end.": "Oppslag som går ut innen en uke: flytt datoen, eller la dem gå ut.",
+"Ends {0}.": "Går ut {0}.",
+"You are sent this because you switched on the morning e-mail in Stiflyt. It is switched off in the menu at the top right of the pages: {0}": "Du får denne fordi du har slått på morgenvarselet i Stiflyt. Det slås av i menyen øverst til høyre på sidene: {0}",
+"Stiflyt: {0}": "Stiflyt: {0}"
 }

@@ -28,12 +28,11 @@ import threading
 from functools import lru_cache
 from pathlib import Path
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import features, filestore
 from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.say import tx
+from stiflyt2.sql import rows as _rows
 
 features.feature("books", "read the guidebooks the routes were described in, page by page, and search them",
                  "ask to be given the feature `books`")
@@ -49,11 +48,6 @@ def key_of(series: str, edition: int) -> str:
 
 def path(key: str) -> Path:
     return Path(settings.books_dir) / f"{key}.pdf"
-
-
-def _rows(conn, sql: str, params: dict | tuple = ()) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params).fetchall()
 
 
 # --- the scans ----------------------------------------------------------------------------------------------------

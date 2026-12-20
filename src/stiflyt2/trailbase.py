@@ -27,11 +27,10 @@ import tempfile
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from psycopg.rows import dict_row
-
 from stiflyt2 import filestore, seasons
 from stiflyt2.domain import export, routes
 from stiflyt2.features import feature
+from stiflyt2.sql import rows as _rows
 
 feature("trailbase", "download DNT's trail base every night: the routes, places, stretches and notices, as a "
         "GeoPackage and as SQL for PostGIS", "ask whoever runs Stiflyt")
@@ -50,11 +49,6 @@ FILES = (f"{NAME}.gpkg", f"{NAME}.sql.gz", "about.json", "SHA256SUMS")
 LARGE = (f"{NAME}.gpkg", f"{NAME}.sql.gz")       # with a bucket, only the newest day's are kept on the disk
 PREFIX = "trailbase/"                           # what a day's files are called in the bucket: trailbase/<day>/<file>
 log = logging.getLogger(__name__)
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 def _collection(features: list[dict], srid: int | None = SRID) -> dict:

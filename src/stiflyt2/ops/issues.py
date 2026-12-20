@@ -26,9 +26,7 @@ Every change is an event and can be taken back (`ops/undo.py`).
 from __future__ import annotations
 
 import datetime as dt
-import uuid
 
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, seasons
@@ -37,6 +35,8 @@ from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import later, tx
+from stiflyt2.sql import is_uuid as _uuid
+from stiflyt2.sql import rows as _rows
 
 features.feature("issues", "mark on the map what is wrong or to be done on a route, and say when a route is closed",
                  "ask to be given the feature `issues`")
@@ -49,19 +49,6 @@ ABOUT = ("spot", "part", "route")
 STATES = (later("reported"), later("planned"), later("done"), later("dismissed"))
 OPEN = ("reported", "planned")
 MOST_PARTS = on_route.MOST_PARTS
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
-
-
-def _uuid(some) -> bool:
-    try:
-        uuid.UUID(str(some))
-        return True
-    except ValueError:
-        return False
 
 
 def _event(conn, author, entry: str, type_: str, payload: dict) -> None:

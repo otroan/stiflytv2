@@ -52,6 +52,9 @@ button.person:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   letter-spacing: 0; text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .person-menu [role=menuitem]:hover, .person-menu [role=menuitem]:focus-visible { background: #f1f4f6; outline: none; }
 .person-menu .person-out { border-top: 1px solid #dfe4e8; margin-top: 4px; }
+.person-menu .person-mail { display: flex; align-items: flex-start; gap: 8px; padding: 6px 14px; font-size: 14px; cursor: pointer; }
+.person-menu .person-mail input { margin-top: 3px; }
+.person-menu .person-mail-sub { color: #5a6872; font-size: 12px; max-width: 220px; }
 .person-menu .person-lang { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 14px; color: #5a6872; font-size: 14px; }
 .person-menu .lang-switch { border-color: #c5ccd2; }
 .person-menu .lang-switch button { color: #16242e; opacity: 1; }

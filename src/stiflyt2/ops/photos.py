@@ -21,12 +21,10 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import io
-import uuid
 from pathlib import Path
 
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, filestore, seasons
@@ -34,6 +32,8 @@ from stiflyt2.config import settings
 from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.say import tx
+from stiflyt2.sql import is_uuid as _uuid
+from stiflyt2.sql import rows as _rows
 
 pillow_heif.register_heif_opener()
 
@@ -50,11 +50,6 @@ SIZES = ("thumb", "1600", "original")
 _EXT = {"JPEG": "jpg", "MPO": "jpg", "PNG": "png", "HEIF": "heic", "WEBP": "webp"}
 _TYPE = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic", "webp": "image/webp"}
 _POINT = "ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833)"
-
-
-def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
-    with conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(sql, params or {}).fetchall()
 
 
 def _event(conn, author, photo: str, type_: str, payload: dict) -> None:
@@ -132,14 +127,6 @@ def _area_at(conn, lon: float, lat: float) -> str | None:
         WHERE ST_DWithin(v.geom, q.p, %(near)s) ORDER BY ST_Distance(v.geom, q.p) LIMIT 1""",
         {"lon": lon, "lat": lat, "near": AREA_M}).fetchone()
     return found[0] if found else None
-
-
-def _uuid(some) -> bool:
-    try:
-        uuid.UUID(str(some))
-        return True
-    except ValueError:
-        return False
 
 
 def _entry(conn, entry: str | None) -> dict | None:
