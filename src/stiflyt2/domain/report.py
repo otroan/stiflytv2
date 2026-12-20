@@ -23,13 +23,13 @@ def report(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     todo = worklist.worklist(conn, area, season=season)
     mine = worklist.routes_of(conn, area, season=season)
     routes_on_foot, = conn.execute("""
-        SELECT coalesce(sum(ST_Length(ST_Transform(r.geom, 4326)::geography)), 0)
+        SELECT coalesce(sum(r.length_m), 0)
         FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE l.route_id = ANY(%s::uuid[]) AND r.kind <> 'water'""", (mine,)).fetchone()
     length, by = Counter(), Counter()
     for kind, marked, m in conn.execute("""
-            SELECT r.kind, r.marked, ST_Length(ST_Transform(r.geom, 4326)::geography)
+            SELECT r.kind, r.marked, r.length_m
             FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
             WHERE e.id IN (SELECT edge_id FROM core.route_leg WHERE route_id = ANY(%s::uuid[]))""",
             (mine,)):
@@ -44,7 +44,7 @@ def report(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     # different maintainers share, or that has shared responsibility, counts for each of them.
     for who, m in conn.execute("""
             SELECT x.who, sum(x.m) FROM (
-                SELECT DISTINCT e.id, who, ST_Length(ST_Transform(r.geom, 4326)::geography) AS m
+                SELECT DISTINCT e.id, who, r.length_m AS m
                 FROM core.route_leg l JOIN core.route t ON t.id = l.route_id
                 JOIN core.edge e ON e.id = l.edge_id
                 JOIN core.edge_revision r ON r.id = e.current_revision_id,
@@ -120,7 +120,7 @@ def as_text(r: dict) -> str:
     return "\n".join(lines)
 
 
-_GROUND = "ST_Length(ST_Transform(v.geom, 4326)::geography)"
+_GROUND = "v.length_m"     # kept with the revision (d0028)
 
 
 def areas(conn, maintainer: str | None = None, *, season: str = seasons.SUMMER) -> dict:

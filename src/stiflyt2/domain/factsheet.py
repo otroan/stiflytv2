@@ -54,7 +54,7 @@ NOT_KNOWN = [
      "rests; a grading by the numbers is what length and climb alone give, and the ground can only make a "
      "route harder than that."),
 ]
-_LEN = "ST_Length(ST_Transform(r.geom, 4326)::geography)"
+_LEN = "r.length_m"        # kept with the revision (d0028)
 
 
 def _rows(conn, sql: str, params: dict) -> list[dict]:

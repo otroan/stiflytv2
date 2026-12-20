@@ -188,20 +188,28 @@ def _segment_edges(conn, author: str, which: str, value: str, *, season: str) ->
 
 def _graph(conn, route_id: str) -> dict:
     """The route's legs as a graph: its connected pieces, in walking order, and its loose ends."""
+    return _graphs(conn, [route_id])[str(route_id)]
+
+
+def _graphs(conn, route_ids: list[str]) -> dict[str, dict]:
+    """`_graph` of many routes, with two questions for them all: their legs, and where their junctions are."""
     legs = _rows(conn, """
-        SELECT l.edge_id::text AS edge, r.a_node::text AS a, r.b_node::text AS b
+        SELECT l.route_id::text AS route, l.edge_id::text AS edge, r.a_node::text AS a, r.b_node::text AS b
         FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision r ON r.id = e.current_revision_id
-        WHERE l.route_id = %(id)s ORDER BY l.seq""", {"id": route_id})
-    at = {str(n): (x, y) for n, x, y in conn.execute(
-        """SELECT n.id, ST_X(n.geom), ST_Y(n.geom) FROM core.node n
-           WHERE n.id IN (SELECT r.a_node FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
-                          JOIN core.edge_revision r ON r.id = e.current_revision_id
-                          WHERE l.route_id = %(id)s
-                          UNION
-                          SELECT r.b_node FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
-                          JOIN core.edge_revision r ON r.id = e.current_revision_id
-                          WHERE l.route_id = %(id)s)""", {"id": route_id})}
+        WHERE l.route_id = ANY(%(ids)s::uuid[]) ORDER BY l.route_id, l.seq""", {"ids": [str(i) for i in route_ids]})
+    at = {n: (x, y) for n, x, y in conn.execute(
+        "SELECT n.id::text, ST_X(n.geom), ST_Y(n.geom) FROM core.node n WHERE n.id = ANY(%s::uuid[])",
+        (list({n for g in legs for n in (g["a"], g["b"])}),))}
+    of: dict[str, list[dict]] = {}
+    for leg in legs:
+        of.setdefault(leg.pop("route"), []).append(leg)
+    return {str(r): _graph_of(conn, of.get(str(r), []), at) for r in route_ids}
+
+
+def _graph_of(conn, legs: list[dict], everywhere: dict) -> dict:
+    """The graph of one route's legs (edge, a, b; in their order), with where each junction is among `everywhere`."""
+    at = {n: everywhere[n] for g in legs for n in (g["a"], g["b"])}
     # A leg that starts and ends at the same node (a few metres inside a place) is
     # walked but does not make that node a junction.
     touching: dict[str, list[dict]] = {}
@@ -731,7 +739,7 @@ def _revise(conn, edge_id: str, author: str, origin: str | None = None, wkt: str
     """A new revision of an edge: other geometry, other end nodes, or other facts about the stretch."""
     found = _rows(conn, """
         SELECT r.rev_no, r.kind, r.marked, r.signed, r.maintainers, r.origin, r.a_node, r.b_node,
-               round(ST_Length(ST_Transform(r.geom, 4326)::geography))::int AS length_m
+               round(r.length_m)::int AS length_m
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id = %(id)s AND e.status = 'active' FOR UPDATE OF e""", {"id": edge_id})
     if not found:
@@ -1045,7 +1053,7 @@ def _trace(conn, edge_id: str) -> dict:
     found = _rows(conn, """
         SELECT r.geom, r.kind, ST_X(a.geom) AS ax, ST_Y(a.geom) AS ay, ST_X(b.geom) AS bx,
                ST_Y(b.geom) AS by, ST_Length(r.geom) AS planar,
-               round(ST_Length(ST_Transform(r.geom, 4326)::geography))::int AS length_m
+               round(r.length_m)::int AS length_m
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         JOIN core.node a ON a.id = r.a_node JOIN core.node b ON b.id = r.b_node
         WHERE e.id = %(id)s AND e.status = 'active'""", {"id": edge_id})
@@ -1206,7 +1214,7 @@ TRACK_SIMPLE_M = 1.0    # a line laid on a track keeps its corners to a metre: a
 def _stretch_ends(conn, edge_id: str) -> dict:
     found = _rows(conn, """
         SELECT r.kind, ST_X(a.geom) AS ax, ST_Y(a.geom) AS ay, ST_X(b.geom) AS bx, ST_Y(b.geom) AS by,
-               ST_Length(r.geom) AS planar, round(ST_Length(ST_Transform(r.geom, 4326)::geography))::int AS length_m
+               ST_Length(r.geom) AS planar, round(r.length_m)::int AS length_m
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         JOIN core.node a ON a.id = r.a_node JOIN core.node b ON b.id = r.b_node
         WHERE e.id = %(id)s AND e.status = 'active'""", {"id": edge_id})
@@ -3643,7 +3651,7 @@ def retire(conn, route_id: str, author: str, why: str | None = None) -> None:
     _event(conn, author, "route.retired", route_id, {"why": why} if why else {})
 
 
-_LEN = "ST_Length(ST_Transform(r.geom, 4326)::geography)"
+_LEN = "r.length_m"        # kept with the revision (d0028)
 
 
 def doubles(conn, route_id: str) -> list[dict]:
@@ -3825,15 +3833,7 @@ def detail(conn, route_id: str) -> dict:
         {"r": route_id}).fetchone()
     names = {str(e["id"]): e["place"] for e in route["ends"]}
     route["walked"] = {"from": names.get(way[0]) if way else None, "to": names.get(way[1]) if way else None}
-    # For a route in pieces: the closest pair of loose ends between neighbouring pieces.
-    at, gaps = graph["at"], []
-    for i in range(len(graph["pieces"]) - 1):
-        pairs = [(math.dist(at[a], at[b]), a, b) for a in graph["pieces"][i]["ends"] or
-                 graph["pieces"][i]["nodes"] for b in graph["pieces"][i + 1]["ends"] or
-                 graph["pieces"][i + 1]["nodes"]]
-        metres, a, b = min(pairs)
-        gaps.append({"from_node": a, "to_node": b, "metres": round(metres)})
-    route["gaps"] = gaps
+    route["gaps"] = _gaps(graph)
     route["twigs"] = _twigs(conn, route_id) if graph["shape"] == "branched" else []
     route["twin"] = twin(conn, route_id)
     route["doubles"] = doubles(conn, route_id) if graph["shape"] == "doubled" else []
@@ -3864,6 +3864,75 @@ def detail(conn, route_id: str) -> dict:
         WHERE subject_type = 'route' AND subject_id = %(id)s ORDER BY seq DESC LIMIT 30""",
         {"id": route_id})
     return route
+
+
+def _gaps(graph: dict) -> list[dict]:
+    """For a route in pieces: the closest pair of loose ends between neighbouring pieces."""
+    at, gaps = graph["at"], []
+    for i in range(len(graph["pieces"]) - 1):
+        pairs = [(math.dist(at[a], at[b]), a, b) for a in graph["pieces"][i]["ends"] or
+                 graph["pieces"][i]["nodes"] for b in graph["pieces"][i + 1]["ends"] or
+                 graph["pieces"][i + 1]["nodes"]]
+        metres, a, b = min(pairs)
+        gaps.append({"from_node": a, "to_node": b, "metres": round(metres)})
+    return gaps
+
+
+def _rounded(metres: float) -> int:
+    """Rounded as the database rounds (half away from zero), so that a sum here says what `detail` says."""
+    return math.floor(metres + 0.5)
+
+
+def summaries(conn, route_ids: list[str]) -> dict[str, dict]:
+    """What a list of routes says of each, for many routes at once, as `detail` has it: its code and name (or the
+    name its ends give), whether it is done, discontinued, not published or on the manual list, its shape, ends,
+    gaps and doubles, its length and who maintains it. An end says only its node and its place.
+
+    A few questions for them all, where `detail` asks some twenty for each: the to-do list of a large area asked
+    1,900. Routes not in use (withdrawn) are left out.
+    """
+    found = {r["id"]: r for r in _rows(conn, """
+        SELECT r.id::text AS id, r.code, r.code_provisional, r.name, r.reviewed, r.maintainers AS maintained_by,
+               r.discontinued_since, r.discontinued_why, r.unpublished_why, r.manual
+        FROM core.route r WHERE r.id = ANY(%(ids)s::uuid[]) AND r.status = 'active'""",
+        {"ids": [str(i) for i in route_ids]})}
+    graphs = _graphs(conn, list(found))
+    legs: dict[str, list[dict]] = {}
+    for leg in _rows(conn, """
+            SELECT l.route_id::text AS route, r.kind, r.marked, r.length_m AS m,
+                   coalesce(l.maintainers, t.maintainers) AS who
+            FROM core.route_leg l JOIN core.route t ON t.id = l.route_id JOIN core.edge e ON e.id = l.edge_id
+            JOIN core.edge_revision r ON r.id = e.current_revision_id
+            WHERE l.route_id = ANY(%(ids)s::uuid[])""", {"ids": list(found)}):
+        legs.setdefault(leg["route"], []).append(leg)
+    place = dict(conn.execute("""
+        SELECT n.id::text, p.name FROM core.node n JOIN core.place p ON p.id = n.place_id AND p.status = 'confirmed'
+        WHERE n.id = ANY(%s::uuid[])""", ([n for g in graphs.values() for n in g["ends"]],)).fetchall())
+    out = {}
+    for route_id, route in found.items():
+        graph, walked = graphs[route_id], legs.get(route_id, [])
+        on_foot = [g for g in walked if g["kind"] != "water"]
+        since, why = route.pop("discontinued_since"), route.pop("discontinued_why")
+        kept_back = route.pop("unpublished_why")
+        by: dict[str, float] = {}
+        for g in on_foot:
+            for name in g["who"] or []:
+                by[name] = by.get(name, 0.0) + g["m"]
+        ends = [{"id": n, "place": place.get(n)} for n in graph["ends"]]
+        out[route_id] = {
+            **route, "discontinued": {"since": since, "why": why} if since else None,
+            "unpublished": {"why": kept_back} if kept_back else None,
+            "shape": graph["shape"], "pieces": len(graph["pieces"]), "ends": ends,
+            "generated_name": named_after(graph["shape"], [e["place"] for e in ends]),
+            "gaps": _gaps(graph), "doubles": doubles(conn, route_id) if graph["shape"] == "doubled" else [],
+            "length": {"on_foot_m": _rounded(sum(g["m"] for g in on_foot)),
+                       "water_m": _rounded(sum(g["m"] for g in walked if g["kind"] == "water")),
+                       "glacier_m": _rounded(sum(g["m"] for g in walked if g["kind"] == "glacier")),
+                       "unmarked_m": _rounded(sum(g["m"] for g in on_foot if g["marked"] is False)),
+                       "legs": len(walked)},
+            "maintainers": sorted(({"name": n, "length_m": _rounded(m)} for n, m in by.items()),
+                                  key=lambda x: (-x["length_m"], x["name"]))}
+    return out
 
 
 # A stretch as the map shows it: one row per stretch that an active route of yours uses.

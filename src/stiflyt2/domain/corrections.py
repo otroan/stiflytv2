@@ -215,7 +215,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     ids = sorted({m["id"] for m in made})
     legs = _rows(conn, f"""
         SELECT l.route_id::text AS route, e.id::text AS edge, ad.external_id AS lokalid, t.codes,
-               t.attrs->>'versjonid' AS versjonid, rv.kind, round({routes._LEN.replace('r.geom', 'rv.geom')})::int AS metres,
+               t.attrs->>'versjonid' AS versjonid, rv.kind, round(rv.length_m)::int AS metres,
                {routes.abroad('rv.geom')} AS abroad,
                CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(rv.geom, %(srid)s), %(digits)s)::json END AS geometry,
                ARRAY[ST_X(c.p), ST_Y(c.p)] AS at

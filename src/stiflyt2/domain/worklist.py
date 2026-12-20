@@ -175,11 +175,12 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                       "problem": "shape", "text": tx("Not yours yet: {0}", what)})
 
     mine = routes_of(conn, area, season=season)
+    gone = routes_of(conn, area, discontinued=True, season=season)
     made_from: dict[str, list] = {}
     for route_id, candidate in conn.execute(
             """SELECT subject_id::text, detail->>'candidate_id' FROM core.source_reference
                WHERE subject_type = 'route' AND ref_type = 'adopted_from' AND subject_id = ANY(%s::uuid[])""",
-            ([str(m) for m in [*mine, *routes_of(conn, area, discontinued=True, season=season)]],)):
+            ([str(m) for m in [*mine, *gone]],)):
         made_from.setdefault(route_id, []).append(candidate)
     made_ids = [c for cs in made_from.values() for c in cs if c]
     on_dnt.update(i for i, names in conn.execute(
@@ -187,9 +188,10 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         if whose.BARE in {whose.norm(n) for n in names or []} and whose.HOME not in {whose.norm(n) for n in names or []})
     mapped = routes.mapped_lines(conn)      # paths, and roads where they are loaded
     share = near_mapped(conn, mine, mapped)
+    told = routes.summaries(conn, [*mine, *gone])         # each route as the list needs it, all at once
     reviewed, yours = 0, []
     for route_id in mine:
-        r = routes.detail(conn, route_id)
+        r = told[route_id]
         reviewed += r["reviewed"]
         yours.append({"id": r["id"], "code": r["code"], "name": r["name"] or r["generated_name"],
                       "reviewed": r["reviewed"], "shape": r["shape"], "maintainers": _who(r),
@@ -245,8 +247,8 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                 "whole": f.get("whole", False), "bbox": f.get("bbox")}
         (accepted if f["key"] in settled else items).append(item)
     # Discontinued routes are kept and listed, and nothing is asked of them.
-    for route_id in routes_of(conn, area, discontinued=True, season=season):
-        r = routes.detail(conn, route_id)
+    for route_id in gone:
+        r = told[route_id]
         rows.append({"kind": "yours", "id": r["id"], "code": r["code"], "name": r["name"] or r["generated_name"],
                      "km": round(r["length"]["on_foot_m"] / 1000, 1), "done": r["reviewed"], "discontinued": True,
                      "maintainers": _who(r), "dnt": dnt(made_from.get(str(r["id"]), []), _who(r)),

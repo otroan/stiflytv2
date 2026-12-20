@@ -2081,3 +2081,34 @@ def test_the_lines_of_an_area_are_read_by_themselves_and_the_area_says_where_it_
     area = next(a for a in overview.areas(conn) if a["area"] == "bre")
     w, s, e, n = area["bbox"]
     assert w < e and s < n and routes.bounds(conn, area="bre") == pytest.approx([w, s, e, n], abs=1e-4)
+
+
+def test_what_a_list_needs_of_many_routes_is_what_each_says_by_itself(conn):
+    """The to-do list of an area asks for its routes all at once (`summaries`, `_graphs`, `of_routes`): what that
+    says of each is what `detail` says of it by itself, whatever its shape."""
+    from stiflyt2 import height
+
+    made = [routes.make(conn, c, AUTHOR) for (c,) in conn.execute(
+        "SELECT id FROM source_index.route ORDER BY label").fetchall() if not routes.owner_of(conn, c)]
+    places.adopt(conn, "place:799507", AUTHOR)
+    # One in pieces (a stretch taken out of its middle), one given up, one whose stretch says another maintainer.
+    long = max(made, key=lambda r: routes.detail(conn, r)["length"]["legs"])
+    middle = conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s ORDER BY seq",
+                          (long,)).fetchall()
+    routes.remove_leg(conn, long, routes.detail(conn, long)["version"], middle[len(middle) // 2][0], AUTHOR)
+    given_up = next(r for r in made if r != long)
+    routes.discontinue(conn, given_up, routes.detail(conn, given_up)["version"], AUTHOR, "the bridge is gone")
+    conn.execute("UPDATE core.route_leg SET maintainers = ARRAY['Somebody else'] WHERE route_id = %s "
+                 "AND seq = 1", (made[-1],))
+    told = routes.summaries(conn, made)
+    assert set(told) == {str(r) for r in made}
+    assert told[str(long)]["shape"] == "pieces"
+    heights = height.of_routes(conn, made)
+    for route_id in made:
+        whole, short = routes.detail(conn, route_id), told[str(route_id)]
+        for key in ("code", "code_provisional", "name", "reviewed", "maintained_by", "manual", "discontinued",
+                    "unpublished", "shape", "pieces", "generated_name", "gaps", "doubles", "length", "maintainers"):
+            assert short[key] == whole[key], (whole["code"], key)
+        assert short["ends"] == [{"id": e["id"], "place": e["place"]} for e in whole["ends"]]
+        assert heights[str(route_id)] == whole["height"]
+        assert routes._graphs(conn, [route_id])[str(route_id)]["shape"] == whole["shape"]

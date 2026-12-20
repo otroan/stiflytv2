@@ -51,7 +51,7 @@ STEEP_DOWN_COUNTS = 0.5
 # What length and climb alone make of a route, by the marking handbook (Merkehåndboka, as DNT gives it):
 # the first grade whose limits it stays under, walked one way. Black has no limits.
 GRADES = (("G", 5_000, 300), ("B", 10_000, 600), ("R", 20_000, 1_000))
-_LEN = "ST_Length(ST_Transform(r.geom, 4326)::geography)"
+_LEN = "r.length_m"        # kept with the revision (d0028)
 
 
 class Unavailable(Exception):
@@ -269,9 +269,15 @@ def of_route(conn, route_id: str, samples: bool = False, ground: bool = False) -
     the next piece begins. And the places passed. With `ground`,
     each point also says what the height service calls the ground there.
     """
+    return of_routes(conn, [route_id], samples, ground)[str(route_id)]
+
+
+def of_routes(conn, route_ids: list[str], samples: bool = False, ground: bool = False) -> dict[str, dict]:
+    """`of_route` of many routes, by their ids, with one question for them all (and one more each for the places
+    passed, with `samples`)."""
     with conn.cursor(row_factory=dict_row) as cur:
-        legs = cur.execute(f"""
-            SELECT l.reversed, {_LEN} AS metres, p.at_m, p.z, p.ground, p.source,
+        rows = cur.execute(f"""
+            SELECT l.route_id::text AS route, l.reversed, {_LEN} AS metres, p.at_m, p.z, p.ground, p.source,
                    (CASE WHEN l.reversed THEN r.b_node ELSE r.a_node END)::text AS a,
                    (CASE WHEN l.reversed THEN r.a_node ELSE r.b_node END)::text AS b,
                    CASE WHEN %(samples)s THEN ST_AsGeoJSON(ST_Transform(p.sampled, 4326), 5)::json->'coordinates'
@@ -279,8 +285,16 @@ def of_route(conn, route_id: str, samples: bool = False, ground: bool = False) -
             FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
             JOIN core.edge_revision r ON r.id = e.current_revision_id
             LEFT JOIN height.profile p ON p.line = md5(ST_AsEWKB(r.geom))
-            WHERE l.route_id = %(id)s AND r.kind <> 'water' ORDER BY l.seq""",
-            {"id": route_id, "samples": samples}).fetchall()
+            WHERE l.route_id = ANY(%(ids)s::uuid[]) AND r.kind <> 'water' ORDER BY l.route_id, l.seq""",
+            {"ids": [str(i) for i in route_ids], "samples": samples}).fetchall()
+    of: dict[str, list[dict]] = {}
+    for leg in rows:
+        of.setdefault(leg.pop("route"), []).append(leg)
+    return {str(r): _climbed(conn, of.get(str(r), []), samples, ground) for r in route_ids}
+
+
+def _climbed(conn, legs: list[dict], samples: bool, ground: bool) -> dict:
+    """`of_route` of one route's legs, in their order."""
     walked = known = ice = up = down = steep_up = steep_down = 0.0
     low = high = None
     profile: list[list] = []

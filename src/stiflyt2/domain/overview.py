@@ -20,7 +20,7 @@ _GONE = ("t.status = 'active' AND t.season = %(season)s AND t.discontinued_since
 _SKETCH = "t.status = 'active' AND t.season = %(season)s AND t.sketch IS NOT NULL AND t.unpublished_why IS NULL"
 _LEGS = """core.route t JOIN core.route_leg l ON l.route_id = t.id
            JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id"""
-_LEN = "ST_Length(ST_Transform(v.geom, 4326)::geography)"
+_LEN = "v.length_m"        # kept with the revision (d0028)
 
 
 def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
@@ -116,13 +116,14 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
     gone = _listed(conn, f"{_GONE} AND {here}", a, ", t.discontinued_since AS since, t.discontinued_why AS why")
     sketches = _listed(conn, f"{_SKETCH} AND {here}", a, ", t.sketch AS sketch, t.discontinued_since AS since, "
                                                          "t.discontinued_why AS why")
-    graphs = {r["id"]: routes._graph(conn, r["id"]) for r in listed + gone + sketches}
+    graphs = routes._graphs(conn, [r["id"] for r in listed + gone + sketches])
+    heights = height.of_routes(conn, [r["id"] for r in listed])      # the area's at once, not route by route
     place = {n["id"]: n["name"] for n in _rows(conn, """
         SELECT n.id::text AS id, p.name FROM core.node n
         JOIN core.place p ON p.id = n.place_id AND p.status = 'confirmed'
         WHERE n.id = ANY(%(ids)s::uuid[])""", {"ids": [n for g in graphs.values() for n in g["ends"]]})}
     for r in listed:
-        graph, high = graphs[r["id"]], height.of_route(conn, r["id"])
+        graph, high = graphs[r["id"]], heights[r["id"]]
         by_numbers = height.harder(high["there"]["at_least"], high["back"]["at_least"]) if high["there"] else None
         grading, said_by = routes.grading_of({"grading": r["grading"], "grading_by_numbers": by_numbers})
         r.update(name=r["name"] or routes.named_after(graph["shape"], [place.get(n) for n in graph["ends"]]),

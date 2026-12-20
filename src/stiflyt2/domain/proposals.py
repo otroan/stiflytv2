@@ -328,7 +328,10 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
                 JOIN core.edge_revision v ON v.id = e.current_revision_id AND v.a_node <> v.b_node
                      AND v.kind <> 'connector',
                      LATERAL (VALUES (v.a_node), (v.b_node)) x(n)
-                GROUP BY 1, 2)
+                GROUP BY 1, 2),
+            -- Asked of each arrival point as sets, not by reading all of touch for each (3 s for jot).
+            ours AS (SELECT DISTINCT node FROM touch WHERE route_id = ANY(%(ids)s::uuid[])),
+            ending AS (SELECT DISTINCT node FROM touch WHERE legs = 1)
             SELECT p.id::text AS place, p.name, n.id::text AS node,
                    round(ST_Distance(n.geom, pn.geom))::int AS metres,
                    ST_X(ST_Transform(n.geom, 4326)) AS lon, ST_Y(ST_Transform(n.geom, 4326)) AS lat,
@@ -337,8 +340,8 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             FROM core.place p JOIN core.node pn ON pn.id = p.primary_node_id
             JOIN core.node n ON n.place_id = p.id AND n.status = 'active' AND n.id <> p.primary_node_id
             WHERE p.status = 'confirmed'
-              AND EXISTS (SELECT 1 FROM touch x WHERE x.node = n.id AND x.route_id = ANY(%(ids)s::uuid[]))
-              AND NOT EXISTS (SELECT 1 FROM touch x WHERE x.node = n.id AND x.legs = 1)
+              AND n.id IN (SELECT node FROM ours)
+              AND n.id NOT IN (SELECT node FROM ending)
               AND NOT EXISTS (
                   SELECT 1 FROM source_index.{seasons.CANDIDATES[season].segment} s
                   WHERE ST_DWithin(s.geom, n.geom, %(near)s) AND GeometryType(s.geom) = 'LINESTRING'

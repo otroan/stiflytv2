@@ -103,7 +103,7 @@ _HANGS = {"høyre": 0, "venstre": 1}     # the order of the groups on a post
 DIRECTIONS = ("venstre", "høyre")       # a sign's arrow is one of its two ends
 COLOURS = ("trehvit", "grønn")
 VIA = {"glacier": ("bre", "til brekanten"), "water": ("båt", "til båt")}
-_LEN = "ST_Length(ST_Transform(r.geom, 4326)::geography)"
+_LEN = "r.length_m"        # kept with the revision (d0028)
 
 
 def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
