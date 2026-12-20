@@ -198,7 +198,7 @@ what to tell Kartverket, and the numbers for the area. A route with more than tw
 from the fork and offers to take that end out.
 
 The proposed repairs, the odd things to look at, what to tell Kartverket and the route numbers take a while to work
-out for a large area (the odd things of Jotunheimen half a minute). They are worked out when the area is chosen. After
+out for a large area (the proposed repairs of Jotunheimen 12 s). They are worked out when the area is chosen. After
 a change, a fold that is open is worked out anew; one that is shut shows what it said before, and is worked out anew
 when it is opened. The server keeps what it worked out until something changes, so choosing the area again with
 nothing changed is quick.
