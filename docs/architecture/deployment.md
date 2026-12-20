@@ -150,8 +150,8 @@ What the crontab of the service's user has, all from the checkout:
   restart starts them anew.
 
 Left for the server's owner (root, or an account outside the tool): installing the systemd units (above); a check
-from outside of `/api/v1/alive`, and the heartbeats' service (`STIFLYT2_HEARTBEAT_URL`); a limit on a request's size and compression in Caddy (`request_body { max_size 50MB }`, `encode zstd
-gzip`); versioning or an object lock on the bucket, so that the server's own key cannot delete the copies; archiving
+from outside of `/api/v1/alive`, and the heartbeats' service (`STIFLYT2_HEARTBEAT_URL`); a limit on a request's size in Caddy (`request_body {
+max_size 50MB }`; the service compresses its answers itself); versioning or an object lock on the bucket, so that the server's own key cannot delete the copies; archiving
 of the database's write-ahead log, so that minutes, not hours, can be lost; the reboot the server waits for.
 
 ## Sign-in for an assistant (2026-12-01)
