@@ -15,7 +15,7 @@ from typing import Annotated
 import psycopg
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
@@ -29,7 +29,7 @@ from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
 from stiflyt2.api import issues as issues_api
 from stiflyt2.api import landowners as landowners_api
-from stiflyt2.api import limits
+from stiflyt2.api import limits, pages
 from stiflyt2.api import lookup as lookup_api
 from stiflyt2.api import mcp as mcp_api
 from stiflyt2.api import numbers as numbers_api
@@ -59,14 +59,16 @@ Text = Annotated[str, Query(min_length=1, max_length=80)]
 
 
 class _Fresh(StaticFiles):
-    """Scripts and styles that the browser asks about every time: a page and its scripts change together,
-    and a page run with yesterday's script fails in ways nobody can make sense of."""
+    """Scripts and styles. Asked for by a page, each with the mark of what is in it (`pages`): the browser keeps it
+    for good, since what changes gets another address. Asked for without (by a script, or the field app), the
+    browser asks about it every time: a page and its scripts change together, and a page run with yesterday's
+    script fails in ways nobody can make sense of."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
         # A library kept under its version (static/vendor/<name>-<version>/) never changes: the browser keeps it.
-        response.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if path.startswith("vendor/")
-                                             else "no-cache")
+        keep = path.startswith("vendor/") or b"v=" in scope.get("query_string", b"")
+        response.headers["Cache-Control"] = pages.KEPT if keep and response.status_code == 200 else "no-cache"
         return response
 
 
@@ -120,34 +122,34 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "the question took too long to answer"}, status_code=504)
 
     @app.get("/", include_in_schema=False)
-    def operations() -> FileResponse:
+    def operations(request: Request) -> Response:
         """The front door: operations. What happens to the routes: signs, and later work and reports."""
-        return FileResponse(STATIC / "drift.html", headers={"Cache-Control": "no-cache"})
+        return pages.page(request, "drift.html")
 
     @app.get("/ruter", include_in_schema=False)
-    def page() -> FileResponse:
+    def page(request: Request) -> Response:
         """The route editor: where the routes and the graph themselves are put right."""
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+        return pages.page(request, "index.html")
 
     @app.get("/guide", include_in_schema=False)
-    def guide() -> FileResponse:
+    def guide(request: Request) -> Response:
         """How to use it, for someone new: in the language the pages were last shown in."""
-        return FileResponse(STATIC / ("guide.nb.html" if say.language() == "nb" else "guide.html"), headers={"Cache-Control": "no-cache"})
+        return pages.page(request, ("guide.nb.html" if say.language() == "nb" else "guide.html"))
 
     @app.get("/om", include_in_schema=False)
-    def about_page() -> FileResponse:
+    def about_page(request: Request) -> Response:
         """About Stiflyt: what is running, who made it, and the sources and their licences."""
-        return FileResponse(STATIC / ("about.nb.html" if say.language() == "nb" else "about.html"), headers={"Cache-Control": "no-cache"})
+        return pages.page(request, ("about.nb.html" if say.language() == "nb" else "about.html"))
 
     @app.get("/bok", include_in_schema=False)
-    def book_page() -> FileResponse:
+    def book_page(request: Request) -> Response:
         """A page of a guidebook as it was scanned (the feature `books`): /bok?b=til-fots-i-norge-2005&s=124."""
-        return FileResponse(STATIC / ("book.nb.html" if say.language() == "nb" else "book.html"), headers={"Cache-Control": "no-cache"})
+        return pages.page(request, ("book.nb.html" if say.language() == "nb" else "book.html"))
 
     @app.get("/hjelp", include_in_schema=False)
-    def help_page() -> FileResponse:
+    def help_page(request: Request) -> Response:
         """Help: what Stiflyt is, its pages, and questions people ask."""
-        return FileResponse(STATIC / ("help.nb.html" if say.language() == "nb" else "help.html"), headers={"Cache-Control": "no-cache"})
+        return pages.page(request, ("help.nb.html" if say.language() == "nb" else "help.html"))
 
     about_api.install(app, pool)
 

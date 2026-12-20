@@ -19,7 +19,7 @@ const seasonColour = () => season === "winter" ? WINTER_COLOUR : css("--sign");
 const map = new maplibregl.Map({
   container: "map", hash: true, center: [7.6, 61.7], zoom: 9, maxZoom: 19,
   style: {
-    version: 8, glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    version: 8, glyphs: `${location.origin}/static/vendor/glyphs-1/{fontstack}/{range}.pbf`,
     sources: {
       ...baseSources(),
       // The routes of ours, as tiles made for the season (`/api/v1/tiles/owned`): the page holds none of the lines.

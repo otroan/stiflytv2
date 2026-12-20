@@ -47,7 +47,7 @@ SOURCES = [
 # Libraries the pages load in the browser, as their addresses say: name@version from a CDN, or name-version among
 # the tool's own files (static/vendor/).
 _LOADED = re.compile(r"(?:unpkg\.com|cdn\.jsdelivr\.net/npm)/((?:@[\w.-]+/)?[\w.-]+)@([\w.-]+)"
-                     r"|/static/vendor/([\w.-]+?)-(\d[\w.-]*)/")
+                     r"|/static/vendor/([\w.-]+?)-(\d+\.[\w.-]*)/")      # a library's version; not a font's own number
 
 
 def _packages() -> list[dict]:

@@ -11,7 +11,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2 import height, seasons, utno
-from stiflyt2.api import auth
+from stiflyt2.api import auth, kept
 from stiflyt2.api.params import Season
 from stiflyt2.api.places import Editor, Liner
 from stiflyt2.domain import (
@@ -232,20 +232,20 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                      season: Season = seasons.SUMMER) -> dict:
         """Every area side by side: ground covered and how much of it is marked, shared stretches counted once."""
         with read.connection() as conn:
-            return report.areas(conn, maintainer, season=season)
+            return kept.answer(conn, "report.areas", (maintainer, season), lambda: report.areas(conn, maintainer, season=season))
 
     @app.get("/api/v1/owned/areas")
     def areas_in_use(season: Season = seasons.SUMMER) -> list[dict]:
         """The areas that have routes of yours of the season in use: how many, and how far they go."""
         with read.connection() as conn:
-            return overview.areas(conn, season=season)
+            return kept.answer(conn, "overview.areas", (season,), lambda: overview.areas(conn, season=season))
 
     @app.get("/api/v1/owned/areas/{area}")
     def area_in_use(area: Area, season: Season = seasons.SUMMER) -> dict:
         """One area: its routes of the season in use with length, climb, time and grading, and what they add up
         to."""
         with read.connection() as conn:
-            return overview.area(conn, area, season=season)
+            return kept.answer(conn, "overview.area", (area.lower(), season), lambda: overview.area(conn, area, season=season))
 
     @app.get("/api/v1/maintainers")
     def who_maintains() -> dict:
@@ -259,7 +259,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def area_report(area: Area, season: Season = seasons.SUMMER) -> dict:
         """Where an area stands in a season: routes, lengths, maintainers, the network, and what is left."""
         with read.connection() as conn:
-            return report.report(conn, area, season=season)
+            return kept.answer(conn, "report.report", (area.lower(), season), lambda: report.report(conn, area, season=season))
 
     @app.get("/api/v1/current/{subject}/{subject_id}")
     def stands_for(subject: Literal["route", "node", "edge", "place"],
@@ -430,7 +430,8 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """Repairs simple enough to approve at a glance. Each is tried out first; nothing is kept."""
         with write.connection() as conn:
             try:
-                return proposals.proposals(conn, area, season=season)
+                return kept.answer(conn, "proposals", (area.lower(), season),
+                                   lambda: proposals.proposals(conn, area, season=season))
             finally:
                 conn.rollback()
 
@@ -454,7 +455,8 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """What to ask Kartverket to change in Turrutebasen, by its own segment ids: of the summer's routes in its
         foot routes, of the winter's in its ski trails (each says its `layer`)."""
         with read.connection() as conn:
-            found = corrections.corrections(conn, area, season=season)
+            found = kept.answer(conn, "corrections.list", ((area or "").lower(), season),
+                                lambda: corrections.corrections(conn, area, season=season, lines=False))
         return [{k: v for k, v in c.items() if k not in ("geometry", "was_geometry")} for c in found]
 
     @app.get("/api/v1/corrections.geojson")

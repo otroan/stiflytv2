@@ -137,3 +137,11 @@ def test_a_number_held_by_a_piece_that_is_a_route_of_yours_says_so_and_what_to_d
     # Withdrawn, the piece holds it no more.
     routes.retire(conn, piece, AUTHOR, "a stray piece")
     assert numbers.why_taken(conn, "bre62", route_id=other) is None
+
+
+def test_a_route_of_ours_under_a_code_that_is_no_number_is_listed_last(conn):
+    # Of routes withdrawn long ago, some have a code with a nought (jot03): the register is read all the same.
+    made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    conn.execute("UPDATE core.route SET code = 'bre03', status = 'retired' WHERE id = %s", (made,))
+    listed = numbers.register(conn, "bre")["numbers"]
+    assert listed[-1]["code"] == "bre03" and listed[-1]["state"] == "withdrawn"

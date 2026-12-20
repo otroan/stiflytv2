@@ -61,7 +61,8 @@ def _rows(conn, sql: str, params: dict) -> list[dict]:
         return cur.execute(sql, params).fetchall()
 
 
-def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str = seasons.SUMMER) -> list[dict]:
+def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str = seasons.SUMMER,
+                lines: bool = True) -> list[dict]:
     """Every change to Turrutebasen that follows from your routes of a season, for one area prefix or for all.
 
     Kinds of change: geometry, attributes, delete (a segment that is no stretch
@@ -72,11 +73,13 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     ski trails (skiloype) are, where DNT's winter routes are: each against its own layer, by that layer's ids, and
     each correction says which layer it is about. A winter route's line is its normal line: where it is staked
     in a given winter is not told.
+
+    With `lines` false, the lines are left out (None): for a list, which shows where each is and what it says.
     """
     season = seasons.known(season)
     T = seasons.CANDIDATES[season]
     digits = 7 if srid == 4326 else 2
-    params = {"area": (area or "").lower(), "srid": srid, "digits": digits, "season": season}
+    params = {"area": (area or "").lower(), "srid": srid, "digits": digits, "season": season, "lines": lines}
     out: list[dict] = []
 
     def add(change, text, *, lokalid=None, versjonid=None, rutenummer=(), was=None, now=None,
@@ -108,9 +111,9 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                                     t.geom) AS moved,
                round(t.length_m)::int AS was_m,
                round(sum({routes._LEN}) FILTER (WHERE e.status = 'active'))::int AS now_m,
-               ST_AsGeoJSON(ST_Transform(ST_LineMerge(ST_Collect(r.geom) FILTER (WHERE e.status = 'active')),
-                                         %(srid)s), %(digits)s)::json AS geometry,
-               ST_AsGeoJSON(ST_Transform(t.geom, %(srid)s), %(digits)s)::json AS was_geometry,
+               CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(ST_LineMerge(ST_Collect(r.geom) FILTER (WHERE e.status = 'active')),
+                                         %(srid)s), %(digits)s)::json END AS geometry,
+               CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(t.geom, %(srid)s), %(digits)s)::json END AS was_geometry,
                ARRAY[ST_X(c.p), ST_Y(c.p)] AS at,
                (SELECT array_agg(DISTINCT x.source_key) FROM core.source_reference x
                 JOIN core.edge xe ON xe.id = x.subject_id AND xe.status = 'active'
@@ -214,7 +217,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
         SELECT l.route_id::text AS route, e.id::text AS edge, ad.external_id AS lokalid, t.codes,
                t.attrs->>'versjonid' AS versjonid, rv.kind, round({routes._LEN.replace('r.geom', 'rv.geom')})::int AS metres,
                {routes.abroad('rv.geom')} AS abroad,
-               ST_AsGeoJSON(ST_Transform(rv.geom, %(srid)s), %(digits)s)::json AS geometry,
+               CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(rv.geom, %(srid)s), %(digits)s)::json END AS geometry,
                ARRAY[ST_X(c.p), ST_Y(c.p)] AS at
         FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision rv ON rv.id = e.current_revision_id
@@ -257,7 +260,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
     dropped = _rows(conn, f"""
         SELECT DISTINCT ON (c.code, t.id) c.code AS rutenummer, t.id AS lokalid, t.codes,
                t.attrs->>'versjonid' AS versjonid, round(t.length_m)::int AS metres,
-               ST_AsGeoJSON(ST_Transform(t.geom, %(srid)s), %(digits)s)::json AS geometry,
+               CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(t.geom, %(srid)s), %(digits)s)::json END AS geometry,
                ARRAY[ST_X(p.p), ST_Y(p.p)] AS at,
                -- A few metres with both ends inside one arrival point: never made a stretch.
                (SELECT coalesce(pl.name, '') FROM core.node n LEFT JOIN core.place pl ON pl.id = n.place_id
@@ -323,7 +326,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                   AND r.discontinued_since IS NULL
                   AND (%(area)s = '' OR lower(c.code) ~ ('^' || %(area)s || '[0-9]')))
             SELECT g.code AS rutenummer, g.why, t.id AS lokalid, t.codes, t.attrs->>'versjonid' AS versjonid,
-                   t.length_m AS metres, ST_AsGeoJSON(ST_Transform(t.geom, %(srid)s), %(digits)s)::json AS geometry,
+                   t.length_m AS metres, CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(t.geom, %(srid)s), %(digits)s)::json END AS geometry,
                    ARRAY[ST_X(p.p), ST_Y(p.p)] AS at,
                    (SELECT array_agg(DISTINCT y.code ORDER BY y.code) FROM core.source_reference ad
                     JOIN core.route_leg l ON l.edge_id = ad.subject_id
@@ -373,7 +376,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                    coalesce(l.maintainers, r.maintainers) AS now,
                    array_agg(rs.segment_id ORDER BY rs.segment_id) AS lokalids,
                    (SELECT count(*) FROM core.route_leg x WHERE x.route_id = r.id) AS legs,
-                   ST_AsGeoJSON(ST_Transform(ST_Collect(t.geom), %(srid)s), %(digits)s)::json AS geometry
+                   CASE WHEN %(lines)s THEN ST_AsGeoJSON(ST_Transform(ST_Collect(t.geom), %(srid)s), %(digits)s)::json END AS geometry
             FROM core.route r
             -- A route made of two pieces of one number (hul19/1 and hul19/2) is that number once.
             JOIN (SELECT DISTINCT subject_id, external_id FROM core.source_reference

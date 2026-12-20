@@ -197,6 +197,12 @@ asks which. Below the list, folded away: findings in the network, places,
 what to tell Kartverket, and the numbers for the area. A route with more than two ends lists each end with its distance
 from the fork and offers to take that end out.
 
+The proposed repairs, the odd things to look at, what to tell Kartverket and the route numbers take a while to work
+out for a large area (the odd things of Jotunheimen half a minute). They are worked out when the area is chosen. After
+a change, a fold that is open is worked out anew; one that is shut shows what it said before, and is worked out anew
+when it is opened. The server keeps what it worked out until something changes, so choosing the area again with
+nothing changed is quick.
+
 ## A route laid out between points
 
 "New route between points" (in the area section) makes a route without a

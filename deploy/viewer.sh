@@ -65,7 +65,7 @@ watch() {
     fi
     echo "$(date -u +%FT%TZ) not answering ($said): started again" >> var/log/watch.log
     restart >> var/log/watch.log 2>&1
-    .venv/bin/stiflyt2 feedback failed "the viewer" "it did not answer ($said), and was started again by the watch" >/dev/null 2>&1
+    .venv/bin/stiflyt2 feedback failed "viewer" "it did not answer ($said), and was started again by the watch" >/dev/null 2>&1
     # The practice copy, where there is one, is started again with it.
     if [ -f var/practice/made ] && ! deploy/practice.sh status > /dev/null; then deploy/practice.sh start >> var/log/watch.log 2>&1; fi
 }

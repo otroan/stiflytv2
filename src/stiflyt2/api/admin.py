@@ -4,28 +4,24 @@ The page is /admin. Who is listed, the roles and the features are changed from t
 """
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Query, Request, Response
 from psycopg_pool import ConnectionPool
 
 from stiflyt2 import admin, say
-from stiflyt2.api import auth
+from stiflyt2.api import auth, pages
 
 V1 = "/api/v1/admin"
-STATIC = Path(__file__).parent / "static"
 May = Annotated[auth.Author, Depends(auth.may("admin"))]
 
 
 def register(app: FastAPI, read: ConnectionPool) -> None:
     @app.get("/admin", include_in_schema=False)
-    def page() -> FileResponse:
+    def page(request: Request) -> Response:
         """The page: who is let in, as what, and what has been changed. It asks the server for each part, which
         answers only one who has the feature."""
-        return FileResponse(STATIC / ("admin.nb.html" if say.language() == "nb" else "admin.html"),
-                            headers={"Cache-Control": "no-cache"})
+        return pages.page(request, "admin.nb.html" if say.language() == "nb" else "admin.html")
 
     @app.get(V1)
     def people(_: May) -> dict:

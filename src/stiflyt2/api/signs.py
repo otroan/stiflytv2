@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2.api import auth
+from stiflyt2.api import auth, kept
 from stiflyt2.ops import sheet, signs, undo
 
 V1 = "/api/v1/signs"
@@ -115,7 +115,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def sites(area: Area) -> dict:
         """The sign sites of an area: each with its posts, and what the signs on them say."""
         with read.connection() as conn:
-            return signs.listing(conn, area)
+            return kept.answer(conn, "signs.listing", (area.lower(),), lambda: signs.listing(conn, area))
 
     @app.patch(f"{V1}/sites/{{key}}", status_code=204)
     def site(key: str, body: Site, author: Operator) -> Response:

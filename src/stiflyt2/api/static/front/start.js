@@ -15,6 +15,11 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
 
 (async () => {
   try {
+    // Asked for at once, side by side with who one is: the areas every page waits on, and the mark the route tiles
+    // are asked with (so they are loaded once, with it, not first without it and again).
+    const areasAsked = get("owned/areas", { season });
+    const drawn = showLines().catch(() => {});
+    areasAsked.catch(() => {});
     me = await get("auth/me");
     practiceMark(me, document.getElementById("who"));
     roleSwitch(me, document.getElementById("who"));
@@ -36,8 +41,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     document.getElementById("tab-plan").hidden = !hasPlanner() && !(me.features || []).includes("trips");
     // Who one is and as what, one's own pages, Help, About and Sign out: in the menu at the right end of the band.
     personMenu(me, document.getElementById("person"));
-    areas = areasKept[season] = await get("owned/areas", { season });
-    const drawn = showLines().catch(() => {});
+    areas = areasKept[season] = await areasAsked;
     get("places.geojson").then(all => whenLoaded(() => map.getSource("places").setData({ type: "FeatureCollection", features: all.features.filter(f => f.properties.type === "place") }))).catch(() => {});
     // The address says where to start. With none, the area last looked at; with no such, the areas.
     const at = here();

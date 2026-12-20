@@ -1110,6 +1110,7 @@ const NB = {
 "ski trails (skiloype)": "skiløyper (skiloype)",
 "foot routes (fotrute)": "fotruter (fotrute)",
 "For Kartverket ({0})": "Til Kartverket ({0})",
+"For Kartverket": "Til Kartverket",
 "What your changes mean for Turrutebasen's {0}, by its own segment ids. As a file:": "Hva endringene dine betyr for Turrutebasens {0}, etter dens egne segment-id-er. Som fil:",
 "Nothing of yours differs from Turrutebasen's {0} yet.": "Ingenting av vårt avviker fra Turrutebasens {0} ennå.",
 "GeoJSON in UTM 33": "GeoJSON i UTM 33",

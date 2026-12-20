@@ -629,8 +629,7 @@ def _owners(found: dict) -> str:
 PAGE = """<!doctype html>
 <html lang="{lang}"><head><meta charset="utf-8"><title>{title}: {kind}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/static/vendor/barlow-1/barlow.css">
 <style>
 @page {{ size: A4; margin: 11mm 10mm; }}
 :root {{ --ink: #16242e; --muted: #5a6872; --line: #dfe4e8; --band: #c8161d; --route: #7a1e2c; }}

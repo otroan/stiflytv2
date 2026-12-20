@@ -212,16 +212,26 @@ def loaded(small, monkeypatch):
     build.build()
 
 
+@pytest.fixture(autouse=True)
+def nothing_kept():
+    """Answers kept in memory by the service (`api/kept.py`) are not carried from one test to the next."""
+    from stiflyt2.api import kept
+    kept.forget()
+    yield
+    kept.forget()
+
+
 def scripts_of(client, page: str) -> dict[str, str]:
     """A page's own scripts by address, as the browser would fetch them; what is written in the page itself under ''."""
     html = client.get(page).text
     found = {"": "\n".join(re.findall(r"<script>\n(.*?)</script>", html, re.DOTALL))}
     for src in re.findall(r'<script src="(/static/[^"]+)"', html):
         got = client.get(src)
-        # The tool's own scripts are asked about every time; a library kept under its version is kept by the browser.
-        kept = "public, max-age=31536000, immutable" if src.startswith("/static/vendor/") else "no-cache"
+        # Addressed by what is in it (the mark the pages give, or a library's version), the browser keeps it for good;
+        # without (the field app), it asks about it every time.
+        kept = "public, max-age=31536000, immutable" if src.startswith("/static/vendor/") or "?v=" in src else "no-cache"
         assert got.status_code == 200 and got.headers["cache-control"] == kept, src
         if src.startswith("/static/vendor/"):
             continue                # not the tool's own: what the tests read of the pages' scripts is ours
-        found[src] = got.text
+        found[src.split("?")[0]] = got.text
     return found

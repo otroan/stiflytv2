@@ -36,7 +36,7 @@ def _ago(then: datetime, now: datetime) -> str:
 # The nightly jobs, as they name themselves when one fails (`stiflyt2 feedback failed`): said in the page's language.
 JOBS = (later("nightly check of the sources"), later("nightly copy"), later("nightly copy to the bucket"),
         later("nightly alert"), later("nightly heights"), later("the planner's network"), later("the tracks' check"),
-        later("the trail base"), later("copy of the day"), later("the viewer"))
+        later("the trail base"), later("copy of the day"), later("viewer"))
 
 
 def status(conn, backups: Path, now: datetime | None = None) -> dict:

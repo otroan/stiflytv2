@@ -278,7 +278,8 @@ def register(conn, area: str) -> dict:
                       else "before" if n["before"] else "turrutebasen")
         n["twice"] = len(live) > 1        # two routes of ours have it (Turrutebasen's: `checks`)
         told.append(n)
-    told.sort(key=lambda n: parse(n["code"])[1:])
+    # A route of ours may have a code that is no number (jot03, of a route withdrawn long ago): listed last.
+    told.sort(key=lambda n: (False, *parse(n["code"])[1:]) if parse(n["code"]) else (True, 0, n["code"], False))
     return {"area": area, "next": next_free(conn, area), "numbers": told,
             "not_numbers": [{"code": t["code"], "label": t["label"], "name": t["name"], "maintainers": t["maintainers"],
                              "metres": t["metres"], "season": t["season"]} for t in odd]}

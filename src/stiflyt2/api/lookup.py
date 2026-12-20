@@ -12,6 +12,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2 import seasons
+from stiflyt2.api import kept
 from stiflyt2.api.params import Season
 from stiflyt2.domain import lookup
 
@@ -59,4 +60,4 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
     def checks(area: Area, season: Season = seasons.SUMMER) -> dict:
         """The odd things of an area's routes of a season: where to look, not what is wrong."""
         with read.connection() as conn:
-            return lookup.checks(conn, area, season=season)
+            return kept.answer(conn, "lookup.checks", (area.lower(), season), lambda: lookup.checks(conn, area, season=season))

@@ -886,5 +886,5 @@
 "a file taken off a report": "en fil tatt av en rapport",
 "The disk is {0} % full: {1} GB free. When it is full, nothing can be changed or copied.": "Disken er {0} % full: {1} GB ledig. Når den er full, kan ingenting endres eller kopieres.",
 "copy of the day": "dagens kopi",
-"the viewer": "tjenesten"
+"viewer": "tjenesten"
 }

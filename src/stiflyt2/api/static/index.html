@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stiflyt v2</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<link rel="stylesheet" href="/static/vendor/barlow-1/barlow.css">
 <link rel="stylesheet" href="/static/vendor/maplibre-gl-4.7.1/maplibre-gl.css">
 <script src="/static/vendor/maplibre-gl-4.7.1/maplibre-gl.js"></script>
 <link rel="stylesheet" href="/static/profile.css">
@@ -258,7 +256,7 @@ const map = new maplibregl.Map({
   container: "map", hash: true, center: [7.5, 61.7], zoom: 9, maxZoom: 18,
   style: {
     version: 8,
-    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    glyphs: `${location.origin}/static/vendor/glyphs-1/{fontstack}/{range}.pbf`,
     sources: {
       ...baseSources(),
       trails: vector("trails", 7), winter: vector("winter", 7), paths: vector("paths", 11), roads: vector("roads", 11), osm: vector("osm", 11), info_points: vector("info_points", 10),
@@ -769,6 +767,10 @@ function showArea() {
 // After a change to a route or place the area's numbers and to-do list are stale: work them out again, a moment later.
 let areaTimer = null, areaSeq = 0, areaFilter = "all";
 let areaGot = null;         // the area as it was last fetched: { area, got: [anchors, report] }
+// The area's folds that take long to work out (proposals, odd things, corrections, numbers), as last fetched:
+// { key: "area|season", proposals: { found, stale }, ... }. After a change only the folds that are open are asked
+// for anew; one that is shut is shown as it was, and asked for when it is opened.
+let areaParts = null;
 let othersToo = false;      // list the routes of an area that the chosen maintainer does not look after, too
 let mappedSeen = null;    // the area's routes compared with the mapped paths: { area, found }. Kept, since it takes a while.
 function refreshArea() {
@@ -805,6 +807,32 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
     areaSpots = { area: area.toLowerCase(), found: anchors };
     if (areaSelect.value !== area || seq !== areaSeq) return;
     const reload = () => loadArea(false);
+    // The folds open now: those open before, and one opened since whose stale content is being asked for anew.
+    const opened = new Set(wasOpen || []);
+    if (!areaParts || areaParts.key !== `${area}|${season}`) areaParts = { key: `${area}|${season}` };
+    // A fold's content. What was fetched last is shown at once, till the new comes. It is asked for anew when the
+    // area is loaded, and after a change if the fold is open; if it is shut, when it is opened. When only the list
+    // changed (again), not at all. A fold left empty (no proposals) stays so till the area is loaded anew.
+    const part = (name, title, box, ask, show, failed) => {
+      const fetch = () => ask().then(found => {
+        if (seq !== areaSeq) return;
+        areaParts[name] = { found, stale: false };
+        show(found);
+      }).catch(err => { if (seq === areaSeq) failed(err); });
+      const had = areaParts[name];
+      if (had) show(had.found);
+      if (!had || !quiet || (!again && opened.has(title))) return fetch();
+      if (!again) had.stale = true;
+      if (!had.stale) return;
+      const anew = e => {
+        if (!e.target.open || e.target.parentElement !== box) return;
+        box.removeEventListener("toggle", anew, true);
+        if (areaParts[name] !== had || seq !== areaSeq) return;
+        opened.add(title);
+        fetch();
+      };
+      box.addEventListener("toggle", anew, true);
+    };
     const open = i => i.about === "network" ? showFinding(i) : i.about === "route" ? openOwnedRoute(i.id) : i.about === "place" ? openPlace(i.id) : selectRoute(i.id);
     const R = report.routes, L = report.length, N = report.network, items = report.items;
     whenStyled(() => map.getSource("findings").setData({ type: "FeatureCollection", features: items.filter(i => i.about === "network" && !i.whole).map(i => (
@@ -968,9 +996,8 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
       whenStyled(() => map.getSource("draft").setData({ type: "FeatureCollection", features: p.geometry ? [{ type: "Feature", properties: {}, geometry: p.geometry }] : [] }));
       showFinding({ lon: p.lon, lat: p.lat, label: p.label, text: p.text });
     };
-    get(`areas/${area}/proposals`, { season }).then(found => {
-      if (seq !== areaSeq) return;
-      const was = wasOpen || new Set();
+    part("proposals", tx("Proposed repairs"), proposed, () => get(`areas/${area}/proposals`, { season }), found => {
+      const was = opened;
       if (!found.length) { proposed.replaceChildren(); return; }
       proposed.replaceChildren(el("details", { open: was.has(tx("Proposed repairs")) },
         el("summary", {}, tx`Proposed repairs (${found.length})`),
@@ -985,27 +1012,27 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
               el("span", { class: "grow", style: "white-space:normal" }, p.text),
               LINES ? el("button", { class: "btn quiet", onclick: e => { e.stopPropagation(); approve([p], e.target); } }, tx("Approve")) : "")))) : "";
         })));
-    }).catch(err => { proposed.replaceChildren(el("div", { class: "error" }, tx`Could not work out proposals: ${err.message}`)); });
+    }, err => { proposed.replaceChildren(el("div", { class: "error" }, tx`Could not work out proposals: ${err.message}`)); });
     // The odd things: where to look, not what is wrong. A click shows the spot; the code opens the route.
     const odd = el("li", {});
-    get(`areas/${area}/checks`, { season }).then(found => {
-      if (seq !== areaSeq || !found.checks.length) return;
+    part("checks", tx("Odd things to look at"), odd, () => get(`areas/${area}/checks`, { season }), found => {
+      if (!found.checks.length) { odd.replaceChildren(); return; }
       const spot = c => { if (c.lon !== null) showFinding({ lon: c.lon, lat: c.lat, label: c.routes.map(r => r.code).join(tx(" and ")), text: c.text }); };
-      odd.replaceChildren(el("details", { open: (wasOpen || new Set()).has(tx("Odd things to look at")) },
+      odd.replaceChildren(el("details", { open: opened.has(tx("Odd things to look at")) },
         el("summary", {}, tx`Odd things to look at (${found.checks.length})`),
         el("div", { class: "sub" }, tx("Found by counting what is otherwise only seen on the map: one line under two numbers, a route of a few metres, a number that looks misspelt, a maintainer that is none, a line that goes out and back, ice that is not said to be ice. None is certainly wrong.")),
         el("ul", {}, ...found.checks.map(c => el("li", { class: "hit", tabindex: 0, title: c.text, onclick: () => spot(c), onkeydown: k => { if (k.key === "Enter") spot(c); } },
           el("span", { class: "grow", style: "white-space:normal" }, c.text),
           ...c.routes.map(r => el("button", { class: "btn quiet", title: r.yours ? tx("Open the route") : tx("Open it as Turrutebasen has it"),
             onclick: e => { e.stopPropagation(); if (r.yours) openOwnedRoute(r.id); else selectRoute(r.id); } }, r.code)))))));
-    }).catch(err => { odd.replaceChildren(el("div", { class: "error" }, tx`Could not look for odd things: ${err.message}`)); });
+    }, err => { odd.replaceChildren(el("div", { class: "error" }, tx`Could not look for odd things: ${err.message}`)); });
     // What differs from Turrutebasen, to hand to Kartverket. Worked out after the rest is shown.
     const kartverket = el("li", {});
     // The winter's routes are told against Turrutebasen's ski trails, the summer's against its foot routes.
-    get("corrections", { area, season }).then(found => {
+    part("corrections", tx("For Kartverket"), kartverket, () => get("corrections", { area, season }), found => {
       const file = srid => new URL(`corrections.geojson?area=${area}&srid=${srid}&season=${season}${TEXTS ? "&lang=nb" : ""}`, API).href;
       const layer = season === "winter" ? tx("ski trails (skiloype)") : tx("foot routes (fotrute)");
-      kartverket.replaceChildren(el("details", {},
+      kartverket.replaceChildren(el("details", { open: opened.has(tx("For Kartverket")) },
         el("summary", {}, tx`For Kartverket (${found.length})`),
         el("div", { class: "sub" }, found.length ? tx`What your changes mean for Turrutebasen's ${layer}, by its own segment ids. As a file: ` : tx`Nothing of yours differs from Turrutebasen's ${layer} yet.`,
           found.length ? el("a", { href: file(4326), download: "" }, "GeoJSON") : "", found.length ? tx(" or ") : "",
@@ -1014,11 +1041,10 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
             onclick: () => { if (c.lon) showFinding({ lon: c.lon, lat: c.lat, label: c.lokalid ? tx`Segment ${c.lokalid}` : c.rutenummer.join(", "), text: c.text }); },
             onkeydown: k => { if (k.key === "Enter" && c.lon) showFinding({ lon: c.lon, lat: c.lat, label: c.lokalid ? tx`Segment ${c.lokalid}` : c.rutenummer.join(", "), text: c.text }); } },
           el("span", { class: "code" }, c.rutenummer[0] || ""), el("span", { class: "grow" }, c.text))))));
-    }).catch(err => { kartverket.replaceChildren(el("div", { class: "error" }, tx`Could not work out the corrections: ${err.message}`)); });
+    }, err => { kartverket.replaceChildren(el("div", { class: "error" }, tx`Could not work out the corrections: ${err.message}`)); });
     // The register of route numbers: what has each number, what is kept back for routes to come, the next free one.
     const register = el("li", {});
-    get(`numbers/${area}`).then(reg => {
-      if (seq !== areaSeq) return;
+    part("numbers", tx("Route numbers"), register, () => get(`numbers/${area}`), reg => {
       const told = n => n.kept_back ? tx`kept back: ${n.kept_back.why}`
         : n.routes.some(r => r.status === "active") ? n.routes.filter(r => r.status === "active").map(r => r.name || r.code).join(tx(" and "))
         : n.state === "withdrawn" ? tx("a route that is withdrawn")
@@ -1031,14 +1057,14 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
       const letGo = n => myFeatures.includes("numbers") && n.kept_back ? el("button", { class: "btn quiet",
         onclick: () => send("DELETE", `numbers/kept/${n.code}`).then(() => loadArea(true)).catch(err => alert(err.message)) }, tx("Let go")) : "";
       const strays = [...new Set(reg.not_numbers.map(n => n.code))];
-      register.replaceChildren(el("details", { open: (wasOpen || new Set()).has(tx("Route numbers")) },
+      register.replaceChildren(el("details", { open: opened.has(tx("Route numbers")) },
         el("summary", {}, tx`Route numbers (${reg.numbers.length})`),
         el("div", { class: "sub" }, tx`The next free number is ${reg.next}. A number is given once: not one a route of ours has or had, nor one Turrutebasen has for another line.`,
           strays.length ? " " + tx`Turrutebasen has ${reg.not_numbers.length} routes here under a code that is no number: ${strays.join(", ")}.` : ""),
         keep,
         el("ul", {}, ...reg.numbers.map(n => el("li", { title: told(n) },
           el("span", { class: "code" }, n.code), el("span", { class: "grow", style: "white-space:normal" }, n.twice ? tx`${told(n)}: two routes of ours have it` : told(n)), letGo(n))))));
-    }).catch(err => { register.replaceChildren(el("div", { class: "error" }, tx`Could not read the route numbers: ${err.message}`)); });
+    }, err => { register.replaceChildren(el("div", { class: "error" }, tx`Could not read the route numbers: ${err.message}`)); });
     const apart = anchors.filter(a => a.spots > 1).length;
     areaRoutes.replaceChildren(routesBox, proposed, odd, againstMapped, findings,
       el("li", {}, el("details", {}, el("summary", {}, tx`Places (${report.places.places})`),

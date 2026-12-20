@@ -140,8 +140,14 @@ What the crontab of the service's user has, all from the checkout:
   (`var/log/drill.log`). Every quarter, and after a large change to the tables.
 - **Logs:** `var/log/viewer.log` (what the service says, with times) and `viewer-access.log`, each kept to
   20 MB a file (`deploy/logging.json`); a crash before logging is set up goes to `viewer.out`.
-- **What it is built from:** `requirements.lock` has the versions running; MapLibre is served from
-  `static/vendor/`, not from a CDN.
+- **What it is built from:** `requirements.lock` has the versions running; MapLibre, the pages' fonts (Barlow) and
+  the map's labels (Open Sans glyphs) are served from `static/vendor/`, not from a CDN, Google Fonts or a demo server.
+- **What the browser keeps:** a page names each script and style of the tool's own with a mark of what is in it
+  (`/static/common.js?v=…`, `api/pages.py`), and what is asked for under such an address, or under `static/vendor/`,
+  the browser keeps for good. The page itself is asked about every time and answered "unchanged" (304) when it is.
+- **Answers kept:** the heavy answers (the list of areas, an area's report, its signs, proposals, odd things,
+  corrections) are kept in the service's memory until the data they are made from changes (`api/kept.py`); a
+  restart starts them anew.
 
 Left for the server's owner (root, or an account outside the tool): installing the systemd units (above); a check
 from outside of `/api/v1/alive`, and the heartbeats' service (`STIFLYT2_HEARTBEAT_URL`); a limit on a request's size and compression in Caddy (`request_body { max_size 50MB }`, `encode zstd

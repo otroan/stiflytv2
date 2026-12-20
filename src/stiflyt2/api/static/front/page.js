@@ -103,7 +103,9 @@ function arriveAt(to, fitting) {
   tracksAll = trackLines = tracksFor = trackShown = null;
   if (area) localStorage.setItem("stiflyt2.area", area); else if (to.view !== "planner") localStorage.removeItem("stiflyt2.area");
   render();
-  return (area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks()]) : Promise.resolve()).then(() => fitting && view !== "planner" ? fit() : null);
+  // The map goes to the area at once (its bounds are asked for by themselves); what is shown in it comes as it comes.
+  const fitted = fitting && view !== "planner" ? fit() : null;
+  return Promise.all([fitted, area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks()]) : null]).then(() => {});
 }
 async function loadArea() {
   const asked = area;
