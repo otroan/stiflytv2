@@ -141,9 +141,14 @@ is told, and the command line. The words are those
 of the [glossary](norwegian-glossary.md); how a text is marked is in
 [development](development.md), "The language of the pages".
 
-## Help and About
+## Help and About, and the person menu
 
-At the foot of the front page, and in the route editor's footer, **Help**
+At the right end of the red band, on the front page, in the route editor and
+on the admin page, one's initials in a ring open the **person menu**: who one
+is and as what, and what one may change where it is limited; then the pages
+that are one's own (Admin, Assistants, On the phone, for one who has them),
+Help, About Stiflyt, and Sign out. A click elsewhere or Escape closes it. The
+stone and the name in the band lead to the front page. **Help**
 (`/hjelp`) says what Stiflyt is, what each page is for, what the roles may do,
 and answers what people ask (why a change is refused, what "done" and a
 sketch are, how the signs and walking times are worked out, how to report

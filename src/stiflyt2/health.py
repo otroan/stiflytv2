@@ -16,6 +16,8 @@ from pathlib import Path
 
 from psycopg.rows import dict_row
 
+from stiflyt2.say import later, tx
+
 LATE = timedelta(hours=30)      # a nightly job not heard from for this long has missed a night
 
 
@@ -26,7 +28,12 @@ def _rows(conn, sql: str, params: dict) -> list[dict]:
 
 def _ago(then: datetime, now: datetime) -> str:
     hours = (now - then).total_seconds() / 3600
-    return f"{hours:.0f} hours" if hours < 72 else f"{hours / 24:.0f} days"
+    return tx("{0} hours", f"{hours:.0f}") if hours < 72 else tx("{0} days", f"{hours / 24:.0f}")
+
+
+# The nightly jobs, as they name themselves when one fails (`stiflyt2 feedback failed`): said in the page's language.
+JOBS = (later("nightly check of the sources"), later("nightly copy"), later("nightly copy to the bucket"),
+        later("nightly alert"), later("nightly heights"), later("the planner's network"), later("the tracks' check"))
 
 
 def status(conn, backups: Path, now: datetime | None = None) -> dict:
@@ -40,10 +47,10 @@ def status(conn, backups: Path, now: datetime | None = None) -> dict:
                                 AND finished_at > now() - make_interval(hours => 30))::int AS failed
         FROM import_control.check_log""", {})
     if checked["at"] is None:
-        warnings.append("The sources have never been checked for news: the nightly check is not running.")
+        warnings.append(tx("The sources have never been checked for news: the nightly check is not running."))
     elif now - checked["at"] > LATE:
-        warnings.append(f"The sources were last checked for news {_ago(checked['at'], now)} ago: "
-                        "the nightly check is not running.")
+        warnings.append(tx("The sources were last checked for news {0} ago: the nightly check is not running.",
+                           _ago(checked['at'], now)))
     elif checked["failed"]:
         bad = _rows(conn, """
             SELECT DISTINCT ON (source_key, scope) source_key, scope, outcome, left(detail, 200) AS detail
@@ -54,25 +61,25 @@ def status(conn, backups: Path, now: datetime | None = None) -> dict:
             # A delivery that was refused: said as what it means for the one who works here, and without
             # the way round the check, which is for whoever looks after the server to decide on.
             why = (bad[0]["detail"] or "").split("; set STIFLYT2_")[0]
-            warnings.append(f"A new delivery of {bad[0]['source_key']} was refused last night, as it looks faulty "
-                            f"({why}). The one before it is still in use, and nothing of yours is changed."
-                            + (f" {len(bad) - 1} more of the sources could not be checked." if len(bad) > 1 else ""))
+            warnings.append(tx("A new delivery of {0} was refused last night, as it looks faulty ({1}). The one before it "
+                               "is still in use, and nothing of yours is changed.", bad[0]['source_key'], why)
+                            + (" " + tx("{0} more of the sources could not be checked.", len(bad) - 1) if len(bad) > 1 else ""))
         elif bad:
-            warnings.append(f"The nightly check failed for {len(bad)} of the sources, first "
-                            f"{bad[0]['source_key']} {bad[0]['scope']}: {bad[0]['detail']}")
+            warnings.append(tx("The nightly check failed for {0} of the sources, first {1} {2}: {3}",
+                               len(bad), bad[0]['source_key'], bad[0]['scope'], bad[0]['detail']))
     if checked["at"] is not None:
         warnings += _not_caught_up(conn, now)
     copies = sorted(backups.glob(f"overlay-{database}-*.dump")) if backups.is_dir() else []
     copied = datetime.fromtimestamp(copies[-1].stat().st_mtime, UTC) if copies else None
     if copied is None:
-        warnings.append("No copy of your places and routes has been written: the nightly copy is not running.")
+        warnings.append(tx("No copy of your places and routes has been written: the nightly copy is not running."))
     elif now - copied > LATE:
-        warnings.append(f"The last copy of your places and routes is {_ago(copied, now)} old: "
-                        "the nightly copy is not running.")
+        warnings.append(tx("The last copy of your places and routes is {0} old: the nightly copy is not running.",
+                           _ago(copied, now)))
     for job in _rows(conn, """
             SELECT what, message, at FROM feedback.entry
             WHERE through = 'job' AND kind = 'failed' AND seen_at IS NULL ORDER BY id DESC LIMIT 3""", {}):
-        warnings.append(f"The {job['what']} failed on {job['at']:%-d %b at %H:%M}: {job['message'][:200]}")
+        warnings.append(tx("The {0} failed on {1}: {2}", tx(job['what']), f"{job['at']:%-d.%-m. %H:%M}", job['message'][:200]))
     return {"checked_at": checked["at"], "copied_at": copied, "copies": len(copies), "warnings": warnings}
 
 
@@ -90,9 +97,9 @@ def _not_caught_up(conn, now: datetime) -> list[str]:
             continue
         if r["reached"] is not None and now - r["reached"] <= timedelta(days=EVERY_DAYS.get(r["source_key"], 1) + 1):
             continue
-        since = f"for {_ago(r['reached'], now)}" if r["reached"] else "since it was first loaded"
-        said.append(f"{r['source_key']} {r['scope']} has not been reached {since} ({r['detail']}). "
-                    "What was fetched before is still in use, and it is asked again every night.")
+        since = tx("for {0}", _ago(r['reached'], now)) if r["reached"] else tx("since it was first loaded")
+        said.append(tx("{0} {1} has not been reached {2} ({3}). What was fetched before is still in use, and it is "
+                       "asked again every night.", r['source_key'], r['scope'], since, r['detail']))
     return said
 
 

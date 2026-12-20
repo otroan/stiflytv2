@@ -5,7 +5,7 @@ no connection. Why it is a page and not an app: ADR-009.
 
 ## Putting it on the phone
 
-Open `/felt` on the phone, signed in (the link **On the phone** at the foot of
+Open `/felt` on the phone, signed in (the link **On the phone** in the person menu, at the right end of the band of
 the front page, for those with the feature). Then:
 
 - **iPhone**: in Safari, tap Share, then **Add to Home Screen**. It opens as an

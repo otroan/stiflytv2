@@ -1137,18 +1137,15 @@ The route responsible asked for a tab for whoever looks after the tool: who is
 let in and as what, and perhaps a list of changes. Built: the page `/admin`
 (the feature `admin`, [reference](reference/admin.md)) with the people, the
 changes a person and a day at a time, what has been reported, the roles and
-the features. It only shows. Proposed, not built:
+the features; on 2026-12-20 the nightly refresh, what waits at Kartverket,
+disk and bucket, what each person may change, and the band with the person
+menu on every page. It only shows. Proposed, not built:
 
 - **Changing who is let in from the page**: listing a person, their role,
   giving or taking a feature, limiting them to areas. Today only the command
   line may, as the database's owner; the service may only read `access`. To
   settle: whether the service is to be let write there (a function of the
   owner's that checks the feature, rather than grants on the tables).
-- **The nightly refresh**: each source, when it was last fetched, and what
-  went wrong (now only in the route editor's foot, and the log).
-- **What waits on others**: corrections Kartverket has not taken in, routes
-  waiting for UT.no.
-- **What it runs on**: disk, the photo bucket's check, the database's size.
 - **Assistants**: withdrawing another person's connected assistant from the
   page (the command line can).
 

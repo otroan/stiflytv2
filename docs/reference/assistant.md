@@ -96,7 +96,7 @@ what the assistant does through it is done in the practice copy and nowhere
 else.
 
 **What is connected as you** is listed at `/oauth/connections` ("Assistants"
-at the foot of the front page), each with "Disconnect". The route responsible
+in the person menu at the right end of the band), each with "Disconnect". The route responsible
 sees everybody's in `stiflyt2 access list` and withdraws one with
 `stiflyt2 access disconnect N`.
 

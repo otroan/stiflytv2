@@ -38,3 +38,23 @@ button.link.practise { font: inherit; color: inherit; text-decoration: underline
   .season-switch button.coming .sign { animation: season-pulse 1.2s ease-in-out infinite alternate; }
   @keyframes season-pulse { to { opacity: .35; } }
 }
+/* The person's menu, at the right end of the band: initials in a ring, and what they open. */
+.person-box { position: relative; flex: none; }
+button.person { width: 30px; height: 30px; padding: 0; border: 1.5px solid #ffffffc0; border-radius: 50%; background: #ffffff1f; color: #fff;
+  font: 600 12px/1 var(--tight, system-ui, sans-serif); letter-spacing: .03em; cursor: pointer; }
+button.person:hover, button.person[aria-expanded=true] { background: #fff; color: #c8161d; }
+button.person:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.person-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 220px; padding: 6px 0; background: #fff; color: #16242e;
+  border: 1px solid #dfe4e8; border-radius: 6px; box-shadow: 0 6px 24px #0003; font: 15px/1.35 var(--body, system-ui, sans-serif); text-align: left; }
+.person-menu .person-who { padding: 6px 14px 8px; border-bottom: 1px solid #dfe4e8; margin-bottom: 4px; color: #5a6872; font-size: 13px; letter-spacing: 0; }
+.person-menu .person-who strong { display: block; color: #16242e; font-size: 15px; }
+.person-menu [role=menuitem] { display: block; width: 100%; padding: 7px 14px; border: 0; background: none; color: #16242e; font: inherit;
+  letter-spacing: 0; text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.person-menu [role=menuitem]:hover, .person-menu [role=menuitem]:focus-visible { background: #f1f4f6; outline: none; }
+.person-menu .person-out { border-top: 1px solid #dfe4e8; margin-top: 4px; }
+.person-menu .person-lang { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 14px; color: #5a6872; font-size: 14px; }
+.person-menu .lang-switch { border-color: #c5ccd2; }
+.person-menu .lang-switch button { color: #16242e; opacity: 1; }
+.person-menu .lang-switch button + button { border-left-color: #c5ccd2; }
+.person-menu .lang-switch button:hover { background: #f1f4f6; }
+.person-menu .lang-switch button[aria-pressed=true] { background: #c8161d; color: #fff; }

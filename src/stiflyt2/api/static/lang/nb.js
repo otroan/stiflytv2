@@ -79,9 +79,6 @@ const NB = {
 "Sign out": "Logg ut",
 "The assistants that work as you, and how one is connected": "Assistentene som arbeider som deg, og hvordan en kobles til",
 "Assistants": "Assistenter",
-"Signed in as {0}. What you decide about signs is kept under that name.": "Logget inn som {0}. Det du bestemmer om skilt, lagres under det navnet.",
-"Signed in as {0}, to look. Changing signs needs the operations role.": "Logget inn som {0}, for å se. Å endre skilt krever rollen drift.",
-"Read-only.": "Kun lesing.",
 "No contact with the server: {0}": "Ingen kontakt med serveren: {0}",
 "Nothing found": "Ingen treff",
 "Routes": "Ruter",
@@ -1973,5 +1970,7 @@ const NB = {
 "For a person to look at: drawn apart on the maps until it is said to be done": "Til manuell gjennomgang: vises for seg på kartene til den er merket ferdig",
 "Put it on the manual list": "Sett den til manuell",
 "Admin": "Admin",
-"Who is let in, as what, and what has been changed": "Hvem som er sluppet inn, som hva, og hva som er endret"
+"Who is let in, as what, and what has been changed": "Hvem som er sluppet inn, som hva, og hva som er endret",
+"Not signed in": "Ikke logget inn",
+"The front page: the areas": "Forsiden: områdene"
 };

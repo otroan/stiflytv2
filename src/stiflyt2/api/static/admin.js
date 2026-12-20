@@ -1,8 +1,8 @@
 // Admin (/admin): who is let in, as what, and what has been changed; and what people and assistants have said is
 // missing. For one who has the feature `admin`. It only shows: people, roles and features are changed from the
 // command line (`stiflyt2 access`). The page is the same in both languages; the words are picked by its own language.
-const NB = document.documentElement.lang === "nb";
-const T = NB ? {
+const IN_NB = document.documentElement.lang === "nb";
+const T = IN_NB ? {
   loading: "Henter…", refused: "Denne siden er for den som har funksjonen admin. Be den som driver Stiflyt om den.",
   failed: "Fikk ikke svar fra serveren", changedHow: "Folk, roller og funksjoner endres fra kommandolinja på serveren:",
   people: "Folk", name: "Navn", role: "Rolle", more: "Utover rollen", mayChange: "Kan endre", seen: "Sist her",
@@ -14,6 +14,7 @@ const T = NB ? {
   changed: "Hva som er endret", day: "Dag", who: "Hvem", how: "Hvordan", kinds: "Hva", routes: "Ruter",
   through: { map: "kartet", viewer: "kartet", mcp: "assistent", api: "skript" }, places: n => `${n} steder`,
   andMore: n => ` og ${n} til`, days: n => `siste ${n} dager`,
+  lead: "Hvem som er sluppet inn, som hva, og hva som er endret.",
   reported: "Meldt inn", reportedLead: "Det folk og assistenter har sagt mangler eller er galt i verktøyet, og som ingen har sett på ennå.",
   times: "Ganger", latest: "Sist", said: "Sagt", none: "Ingenting.",
   token: "nøkkel", since: "siden",
@@ -36,7 +37,18 @@ const T = NB ? {
     "route.retired": "trukket tilbake", "route.made": "laget", "route.laid_out": "lagt ut", "undone": "angret",
     "place.adopted": "sted laget", "place.updated": "sted endret", "place.reviewed": "sted sett på",
     "route.in_the_book": "bokas tekst", "route.leg_removed": "strekning tatt ut", "route.sketched": "skisse",
-    "route.discontinued": "nedlagt", "route.unpublished": "skal ikke publiseres" },
+    "route.discontinued": "nedlagt", "route.unpublished": "skal ikke publiseres",
+    "edge.laid_beside": "lagt på kartlagt sti", "route.laid_beside": "rute lagt på kartlagt sti", "edge.split": "strekning delt",
+    "edge.taken_away": "strekning tatt bort", "edge.changed": "strekning endret", "route.stretch_maintainers": "vedlikehold av strekning",
+    "route.stretch_added": "strekning lagt til", "node.moved": "kryss flyttet", "route.described": "beskrevet", "edge.snapped": "strekning festet til sti",
+    "route.on_utno": "UT.no-side", "route.maintainers_changed": "vedlikeholder endret", "place.access_point_removed": "ankomstpunkt tatt bort",
+    "route.code_changed": "nummer endret", "node.merged": "kryss slått sammen", "route.renamed": "nytt navn", "route.laid_out_again": "lagt ut på nytt",
+    "place.retired": "sted tatt bort", "route.crossing_added": "kryssing lagt til", "place.access_point_added": "ankomstpunkt lagt til",
+    "edge.redrawn": "strekning tegnet på nytt", "place.kind_changed": "stedstype endret", "route.piece_added": "bit lagt til",
+    "route.joined_into": "slått sammen", "route.number_overridden": "nummer overstyrt", "place.renamed": "sted fikk nytt navn",
+    "route.taken_up_again": "i bruk igjen", "place.merged": "steder slått sammen", "route.made_from": "laget fra kandidat",
+    "edge.bent": "strekning bøyd", "route.leads_on": "leder videre", "redone": "gjort om igjen", "route.grading_changed": "gradering endret",
+    "route.end_moved": "ende flyttet", "edge.split_at": "strekning delt" },
 } : {
   loading: "Loading…", refused: "This page is for one who has the feature admin. Ask whoever runs Stiflyt for it.",
   failed: "No answer from the server", changedHow: "People, roles and features are changed from the command line on the server:",
@@ -49,6 +61,7 @@ const T = NB ? {
   changed: "What has been changed", day: "Day", who: "Who", how: "How", kinds: "What", routes: "Routes",
   through: { map: "the map", viewer: "the map", mcp: "assistant", api: "script" }, places: n => `${n} places`,
   andMore: n => ` and ${n} more`, days: n => `last ${n} days`,
+  lead: "Who is let in, as what, and what has been changed.",
   reported: "Reported", reportedLead: "What people and assistants have said is missing or wrong in the tool, and nobody has looked at yet.",
   times: "Times", latest: "Latest", said: "Said", none: "Nothing.",
   token: "token", since: "since",
@@ -72,7 +85,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const k of kids.flat()) if (k !== null && k !== undefined && k !== "") e.append(k);
   return e;
 };
-const LOCALE = NB ? "nb-NO" : "en-GB";
+const LOCALE = IN_NB ? "nb-NO" : "en-GB";
 const day = s => s ? new Date(s.length === 10 ? `${s}T12:00:00` : s).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }) : "";
 const when = s => s ? new Date(s).toLocaleString(LOCALE, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : T.never;
 const tags = (list, cls = "") => list.map(x => h("span", { class: `tag ${cls}`.trim() }, x));
@@ -116,7 +129,7 @@ function changesTable(rows) {
   if (!rows.length) return h("p", { class: "quiet" }, T.none);
   return h("table", {}, h("thead", {}, h("tr", {}, [T.day, T.who, T.how, T.changes, T.kinds, T.routes].map(t => h("th", {}, t)))),
     h("tbody", {}, rows.map(g => h("tr", {},
-      h("td", {}, day(g.day)), h("td", {}, g.author), h("td", {}, g.through.map(t => T.through[t] || t).join(", ")),
+      h("td", {}, day(g.day)), h("td", {}, g.author), h("td", {}, [...new Set(g.through.map(t => T.through[t] || t))].join(", ")),
       h("td", { class: "n" }, String(g.events)),
       h("td", {}, Object.entries(g.kinds).slice(0, 5).map(([k, n]) => h("div", {}, `${T.type[k] || k}: ${n}`))),
       h("td", { class: "codes" }, g.routes.slice(0, SHOWN_ROUTES).join(", "), g.routes.length > SHOWN_ROUTES ? T.andMore(g.routes.length - SHOWN_ROUTES) : "",
@@ -127,14 +140,14 @@ function reportedTable(rows) {
   if (!rows.length) return h("p", { class: "quiet" }, T.none);
   return h("table", {}, h("thead", {}, h("tr", {}, [T.said, T.how, T.times, T.latest].map(t => h("th", {}, t)))),
     h("tbody", {}, rows.map(g => h("tr", {}, h("td", {}, g.message.length > 400 ? `${g.message.slice(0, 400)}…` : g.message),
-      h("td", {}, g.through.map(t => T.through[t] || t).join(", ")), h("td", { class: "n" }, String(g.times)), h("td", {}, when(g.latest))))));
+      h("td", {}, [...new Set(g.through.map(t => T.through[t] || t))].join(", ")), h("td", { class: "n" }, String(g.times)), h("td", {}, when(g.latest))))));
 }
 
 const bytes = n => n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.round(n / 1e3)} kB`;
 // A part of the page that asks for its own answer, and shows it when it comes.
 function part(path, draw) {
   const box = h("div", {}, h("p", { class: "quiet" }, path === "/kartverket" ? T.working : T.loading));
-  ask(path).then(a => box.replaceChildren(...[draw(a)].flat())).catch(err => box.replaceChildren(h("p", { class: "quiet" }, err.message)));
+  ask(path).then(a => box.replaceChildren(...[draw(a)].flat(Infinity).filter(x => x !== "" && x !== null && x !== undefined))).catch(err => box.replaceChildren(h("p", { class: "quiet" }, err.message)));
   return box;
 }
 
@@ -181,7 +194,9 @@ async function showChanges() {
   catch (err) { changesBox.replaceChildren(h("p", { class: "quiet" }, err.message)); }
 }
 
+document.querySelector(".lead").textContent = T.lead;
 (async () => {
+  get("auth/me").then(me => personMenu(me, document.getElementById("person"))).catch(() => {});
   try {
     const [a, reported] = await Promise.all([ask(""), ask("/reported")]);
     const pick = h("select", { class: "days", onchange: e => { days = Number(e.target.value); showChanges(); } },

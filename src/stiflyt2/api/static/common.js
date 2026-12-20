@@ -310,3 +310,34 @@ function describedBoth(route, none) {
   return el("div", { class: "described" }, ...said.map(([way, text]) => el("div", { class: "way" },
     said.length > 1 || route.description_back ? el("div", { class: "way-name" }, way) : "", el("div", { class: "said", style: "white-space:pre-wrap" }, text))));
 }
+// The person's menu, at the right end of the red band on every page: one's initials in a ring, which open who one is
+// and as what, the pages that are one's own (Admin, Assistants, On the phone), Help and About, and Sign out.
+// `me` is what auth/me answered; `box` is where in the band it goes.
+function personMenu(me, box) {
+  if (!box) return;
+  const has = f => (me.features || []).includes(f);
+  const initials = (me.name || "").split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  const item = (href, words, title) => el("a", { href, role: "menuitem", title: title || "" }, words);
+  // The choice of language is one's own too: in the menu, where the band has no room for it.
+  const lang = document.getElementById("lang") || el("span", { id: "lang" }, langSwitch());
+  const list = el("div", { class: "person-menu", role: "menu", hidden: "" },
+    el("div", { class: "person-who" }, el("strong", {}, me.name || tx("Not signed in")),
+      me.name ? el("div", {}, ROLE_SAYS[me.really || me.role] || me.really || me.role) : el("div", {}, tx("Read-only")),
+      me.may_change ? el("div", {}, mayChangeSaid(me.may_change)) : ""),
+    has("admin") ? item("/admin", tx("Admin"), tx("Who is let in, as what, and what has been changed")) : "",
+    me.sign_in && has("assistant") ? item("/oauth/connections", tx("Assistants"), tx("The assistants that work as you, and how one is connected")) : "",
+    has("field") ? item("/felt", tx("On the phone"), tx("Stiflyt on a phone in the field: open this on the phone and put it on the home screen")) : "",
+    item("/hjelp", tx("Help"), tx("What the pages are for, and answers to what people ask")),
+    item("/om", tx("About Stiflyt"), tx("The version that is running, who made it, and the sources the map is made from")),
+    el("div", { class: "person-lang" }, el("span", {}, tx("Language")), lang),
+    me.sign_in ? el("button", { type: "button", role: "menuitem", class: "person-out",
+      onclick: async () => { try { await fetch(new URL("auth/logout", REAL_API), { method: "POST", headers: THROUGH }); } finally { location.href = "/"; } } },
+      tx("Sign out")) : "");
+  const button = el("button", { type: "button", class: "person", "aria-haspopup": "menu", "aria-expanded": "false",
+    title: me.name ? tx`Signed in as ${me.name}` : tx("Read-only") }, initials || "…");
+  const show = open => { list.hidden = !open; button.setAttribute("aria-expanded", String(open)); if (open) (list.querySelector("[role=menuitem]") || list).focus(); };
+  button.addEventListener("click", e => { e.stopPropagation(); show(list.hidden); });
+  document.addEventListener("click", e => { if (!list.hidden && !list.contains(e.target)) show(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !list.hidden) { show(false); button.focus(); } });
+  box.replaceChildren(button, list);
+}

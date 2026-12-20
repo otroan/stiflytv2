@@ -91,6 +91,13 @@ if (profiled) {
   await js(`visit({ area: null, route: null, site: null })`);
 }
 check("the front page lists the areas", await until(`document.querySelectorAll("#panel li.hit.area").length > 0`), await text("#panel"));
+// The person's menu at the right end of the band: who one is, and one's own pages, Help, About and Sign out.
+await until(`Boolean(document.querySelector("header button.person"))`, 10);
+await js(`document.querySelector("header button.person").click()`);
+check("the person menu opens from the band, with who one is, Help and About", await until(`!document.querySelector(".person-menu").hidden
+  && /Help/.test(document.querySelector(".person-menu").textContent) && /About Stiflyt/.test(document.querySelector(".person-menu").textContent)`, 5), await text(".person-menu"));
+await js(`document.body.click()`);
+check("and a click elsewhere closes it", await until(`document.querySelector(".person-menu").hidden`, 5));
 check("the areas are listed by the associations that maintain them, the ten with most kilometres first, one open, the rest folded under one",
   await until(`areas.every(a => !(a.associations || []).length) || (() => {
     const g = byAssociation(), shown = [...document.querySelectorAll("#panel > details.association")];
@@ -925,6 +932,7 @@ check("the editor opens with its map", await until(`typeof map !== "undefined" &
 }
 await open(`ruter?yours=${yours}`);
 check("the editor opens one of your routes from its address", await until(`[...document.querySelectorAll("#selected dt")].some(d => d.textContent === "On foot")`), (await text("#selected")).slice(0, 80));
+check("the route editor has the person menu in its band too", await until(`Boolean(document.querySelector("h1 button.person")) && /About Stiflyt/.test(document.querySelector("h1 .person-menu").textContent)`, 10));
 if (await js(`get("auth/me").then(m => (m.features || []).includes("presence"))`))
   check("the editor too shows who else is at work, at its foot",
     await others({ name: "Another Editor", page: "editor", area: "bre", route: "bre18", site: null, unsaved: 0 }, "Also here now: Another Editor (route editor, bre, bre18)"), await text("#present"));
@@ -1286,8 +1294,9 @@ if (EDIT) {
 await open("?area=" + (await js(`typeof area !== "undefined" && area ? area : ""`) || "bre"));
 if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(document.querySelector(".lang-switch"))`, 30)) {
   check("a browser set to English gets the pages in English", await js(`document.documentElement.lang === "en" && TEXTS === null && document.getElementById("tab-routes").textContent === "Routes"`));
+  await js(`document.querySelector("header button.person").click()`);
   await clickOn(`document.querySelector('.lang-switch button[lang="nb"]')`);
-  check("Norwegian is chosen in the band, and the page comes anew in it", await until(`typeof TEXTS !== "undefined" && Boolean(TEXTS) && typeof over !== "undefined" && Boolean(over)
+  check("Norwegian is chosen in the person menu, and the page comes anew in it", await until(`typeof TEXTS !== "undefined" && Boolean(TEXTS) && typeof over !== "undefined" && Boolean(over)
     && document.documentElement.lang === "nb" && document.getElementById("tab-routes").textContent === "Ruter"`, 30),
     await js(`[...document.querySelectorAll("header nav a:not([hidden])")].map(a => a.textContent).join(" ")`));
   for (const id of ["tab-issues", "tab-reports", "tab-photos", "tab-tracks", "lens-routes"]) {
@@ -1303,8 +1312,8 @@ if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(documen
   await open(`ruter?yours=${yours}`);
   check("the route editor comes in Norwegian too, with one of your routes open", await until(`typeof TEXTS !== "undefined" && Boolean(TEXTS) && document.documentElement.lang === "nb"
     && document.querySelector("header .where").textContent === "Ruteeditor" && [...document.querySelectorAll("#selected dt")].some(d => d.textContent === "Til fots")`, 30), (await text("#selected")).slice(0, 80));
-  check("the choice of language is in the editor's band too", await js(`(() => { const s = document.querySelector("header .lang-switch");
-    return Boolean(s) && s.checkVisibility() && s.querySelector('button[lang="nb"]').getAttribute("aria-pressed") === "true"; })()`));
+  check("the choice of language is in the editor's person menu too", await js(`(() => { const s = document.querySelector("header .person-menu .lang-switch");
+    return Boolean(s) && s.querySelector('button[lang="nb"]').getAttribute("aria-pressed") === "true"; })()`));
   await js(`(() => { const a = [...areaSelect.options].map(o => o.value).find(Boolean); if (a) { areaSelect.value = a; areaSelect.dispatchEvent(new Event("change")); } })()`);
   await until(`document.querySelectorAll("#routelist li.hit").length > 0`, 40);
   await js(`for (const d of document.querySelectorAll("#legend, #foot, #selected details, #arearoutes details")) d.open = true`);
@@ -1312,8 +1321,22 @@ if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(documen
   check("and nothing the editor says in Norwegian is missing from the table", await js(`untranslated.size === 0`), await js(`[...untranslated].slice(0, 6).join(" | ")`));
   await open(back || "?");
   await until(`typeof over !== "undefined" && Boolean(over) && Boolean(document.querySelector(".lang-switch"))`, 30);
+  await js(`document.querySelector("header button.person").click()`);
   await clickOn(`document.querySelector('.lang-switch button[lang="en"]')`);
   check("and English is chosen again", await until(`typeof TEXTS !== "undefined" && TEXTS === null && document.documentElement.lang === "en" && document.getElementById("tab-routes").textContent === "Routes"`, 30));
+}
+
+// The admin page (the feature `admin`): the band of the other pages, its parts each asked for by itself, and the
+// stone back to the front page.
+if (await js(`(me.features || []).includes("admin")`) && !TOKEN) {
+  await open("admin");
+  check("the admin page has the band, with the person menu", await until(`Boolean(document.querySelector("header.band a.home")) && Boolean(document.querySelector("header.band button.person"))`, 20));
+  check("it lists who is let in, and what each may change", await until(`document.querySelectorAll("#admin table tbody tr").length > 0 && /May change/.test(document.getElementById("admin").textContent)`, 20), await text("#admin"));
+  check("the nightly refresh, Kartverket and the disk are asked for and said", await until(`/The nightly refresh/.test(document.getElementById("admin").textContent)
+    && /Waiting at Kartverket/.test(document.getElementById("admin").textContent) && /free of/.test(document.getElementById("admin").textContent)
+    && !/Loading…|Being worked out/.test(document.getElementById("admin").textContent)`, 120), (await text("#admin")).slice(0, 300));
+  await js(`document.querySelector("header.band a.home").click()`);
+  check("and the stone leads back to the front page", await until(`location.pathname === "/" && typeof over !== "undefined"`, 20), await js("location.href"));
 }
 
 check("the pages threw nothing", thrown.length === 0, thrown.join(" | "));
