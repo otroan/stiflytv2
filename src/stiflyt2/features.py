@@ -44,7 +44,7 @@ def feature(key: str, title: str, ask: str, state: str = "given") -> Feature:
 MODULES = ("stiflyt2.ops.trips", "stiflyt2.presence", "stiflyt2.ops.issues", "stiflyt2.ops.photos", "stiflyt2.ops.reports",
            "stiflyt2.ops.landowners", "stiflyt2.ops.planner", "stiflyt2.ops.tracks", "stiflyt2.practice", "stiflyt2.oauth",
            "stiflyt2.domain.numbers", "stiflyt2.field", "stiflyt2.ops.books", "stiflyt2.ops.authorities",
-           "stiflyt2.admin")
+           "stiflyt2.admin", "stiflyt2.trailbase")
 
 
 def load() -> dict[str, Feature]:

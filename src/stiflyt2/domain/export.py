@@ -29,7 +29,8 @@ def _concerns(correction: dict) -> set[str]:
 
 
 def routes_geojson(conn, area: str | None = None, changed_only: bool = False, srid: int = 4326,
-                   discontinued: bool | None = None) -> dict:
+                   discontinued: bool | None = None, *, season: str = seasons.SUMMER, sketches: bool = True,
+                   in_norway_only: bool = False) -> dict:
     """Every route of yours that is published, of one area or of all, as GeoJSON features: in use, and discontinued.
 
     A discontinued route is handed on as long as it is kept here, saying since
@@ -38,14 +39,21 @@ def routes_geojson(conn, area: str | None = None, changed_only: bool = False, sr
     discontinued ones (True) are given. With `changed_only`, the routes that
     differ from Turrutebasen and the discontinued ones: what there is to act on.
 
-    The summer's routes (foot routes) only, for now: what UT.no is handed is what it has from Turrutebasen.
+    The summer's routes (foot routes) unless the winter's are asked for. Without `sketches`, the routes laid out
+    roughly by a script are left out. With `in_norway_only`, a route's line is what of it lies in Norway: what lies
+    abroad rests on OpenStreetMap (ODbL), and is handed on apart, if at all.
     """
-    ids = worklist.routes_of(conn, area, discontinued, season=seasons.SUMMER) if area else [
+    season = seasons.known(season)
+    ids = worklist.routes_of(conn, area, discontinued, season=season) if area else [
         str(r) for (r,) in conn.execute(
-            """SELECT id FROM core.route WHERE status = 'active' AND season = %(summer)s
+            """SELECT id FROM core.route WHERE status = 'active' AND season = %(season)s
                AND (%(d)s::boolean IS NULL OR (discontinued_since IS NOT NULL) = %(d)s)""",
-            {"d": discontinued, "summer": seasons.SUMMER})]
-    lines = dict(conn.execute("""
+            {"d": discontinued, "season": season})]
+    if not sketches:
+        ids = [str(r) for (r,) in conn.execute("SELECT id FROM core.route WHERE id = ANY(%s::uuid[]) AND sketch IS NULL",
+                                               (ids,)).fetchall()]
+    here = f"AND NOT {routes.abroad('r.geom')}" if in_norway_only else ""
+    lines = dict(conn.execute(f"""
         SELECT l.route_id::text,
                ST_AsGeoJSON(ST_Transform(ST_LineMerge(ST_Collect(
                    CASE WHEN l.reversed THEN ST_Reverse(x.geom) ELSE x.geom END ORDER BY l.seq)), %(srid)s),
@@ -56,7 +64,7 @@ def routes_geojson(conn, area: str | None = None, changed_only: bool = False, sr
              -- A stretch may stop up to a metre short of the junction it hangs in. Handed on, the
              -- line of a route is unbroken: each stretch is drawn right up to its junctions.
              LATERAL (SELECT ST_SetPoint(ST_SetPoint(r.geom, 0, a.geom), -1, b.geom) AS geom) x
-        WHERE l.route_id = ANY(%(ids)s::uuid[]) GROUP BY 1""",
+        WHERE l.route_id = ANY(%(ids)s::uuid[]) {here} GROUP BY 1""",
         {"ids": ids, "srid": srid, "digits": 7 if srid == 4326 else 2}).fetchall())
     made_from: dict[str, set[str]] = {}
     for route_id, code in conn.execute("""
@@ -65,7 +73,7 @@ def routes_geojson(conn, area: str | None = None, changed_only: bool = False, sr
               AND subject_id = ANY(%s::uuid[])""", (ids,)):
         made_from.setdefault(route_id, set()).add(code)
     still = {code for (code,) in conn.execute("SELECT DISTINCT lower(code) FROM source_index.route")}
-    differs = [(c, _concerns(c)) for c in corrections.corrections(conn, area)]
+    differs = [(c, _concerns(c)) for c in corrections.corrections(conn, area, season=season)]
     features = []
     for route_id in ids:
         if route_id not in lines:
@@ -88,7 +96,7 @@ def routes_geojson(conn, area: str | None = None, changed_only: bool = False, sr
         if route["round_trip"]:         # it starts and ends at one junction
             ends = [route["round_trip"]["place"]] * 2
         features.append({"type": "Feature", "id": route_id, "geometry": lines[route_id], "properties": {
-            "id": route_id, "code": route["code"], "code_is_temporary": route["code_provisional"],
+            "id": route_id, "code": route["code"], "code_is_temporary": route["code_provisional"], "season": season,
             "state": "discontinued" if gone else "in use",
             "name": route["name"] or route["generated_name"], "description": route["description"],
             "description_back": route.get("description_back"),

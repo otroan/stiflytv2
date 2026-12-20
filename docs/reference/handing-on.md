@@ -67,7 +67,9 @@ grading, lengths, what it climbs, its number on UT.no where that is known,
 and the changes from Turrutebasen that touch it. The
 feature id is the route's own id, the same from one export to the next. The
 same file is behind "For UT.no" in the area section
-(`GET /api/v1/routes.geojson?area=&changed=&srid=`).
+(`GET /api/v1/routes.geojson?area=&changed=&srid=`). All of it at once, both seasons, with the
+stretches, places and notices, every night as a GeoPackage and as SQL for
+PostGIS: [DNT's trail base for others](trailbase.md).
 
 ## Where an area stands
 

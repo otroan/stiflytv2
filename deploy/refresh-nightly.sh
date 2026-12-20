@@ -26,4 +26,6 @@ fi
 .venv/bin/stiflyt2 tracks check || .venv/bin/stiflyt2 feedback failed "the tracks' check" "stiflyt2 tracks check did not finish: see var/log/refresh.log"
 # Stretches that are new or were moved during the day get their heights. Asked once per line.
 .venv/bin/stiflyt2 height fill || .venv/bin/stiflyt2 feedback failed "nightly heights" "stiflyt2 height fill did not get every stretch: see var/log/refresh.log"
+# DNT's trail base for others: the day's GeoPackage and SQL for PostGIS, after the heights. Some minutes.
+.venv/bin/stiflyt2 trailbase build || .venv/bin/stiflyt2 feedback failed "the trail base" "stiflyt2 trailbase build did not finish: see var/log/refresh.log"
 exit $status

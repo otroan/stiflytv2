@@ -268,6 +268,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [the route editor](docs/reference/route-editor.md) ·
 [what a route is like](docs/reference/route-facts.md) ·
 [handing the routes on](docs/reference/handing-on.md) ·
+[DNT's trail base for others](docs/reference/trailbase.md) ·
 [discontinued, not published, withdrawn, manual](docs/reference/route-states.md) ·
 [the front page](docs/reference/front-page.md) ·
 [signs](docs/reference/signs.md) ·

@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     # The guidebooks the routes were described in (the feature `books`): a scan of each edition, as a PDF. Kept on
     # this disk, to take pages from; the bucket has the copy off the server.
     books_dir: Path = Path("var/books")
+    # DNT's trail base for others (`stiflyt2.trailbase`): the files made every night, a directory for each day.
+    trailbase_dir: Path = Path("var/trailbase")
     # What Garmin Connect gives a person who has signed in there from the command line, to fetch their tracks
     # with later (`stiflyt2.garmin`): a directory for each, as good as their password. On this disk only.
     garmin_dir: Path = Path("var/garmin")

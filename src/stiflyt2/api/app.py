@@ -44,6 +44,7 @@ from stiflyt2.api import reports as reports_api
 from stiflyt2.api import routecard as routecard_api
 from stiflyt2.api import signs as signs_api
 from stiflyt2.api import tracks as tracks_api
+from stiflyt2.api import trailbase as trailbase_api
 from stiflyt2.api import trips as trips_api
 from stiflyt2.api.params import Season
 from stiflyt2.config import settings
@@ -255,6 +256,7 @@ def create_app() -> FastAPI:
     practice_api.register(app)
     field_api.register(app, pool)
     admin_api.register(app, pool)
+    trailbase_api.register(app)
     return app
 
 

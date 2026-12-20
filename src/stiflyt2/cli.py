@@ -46,6 +46,8 @@ tracks_app = typer.Typer(help="GPX tracks walked on the routes")
 app.add_typer(tracks_app, name="tracks")
 basemap_app = typer.Typer(no_args_is_help=True, help="Kartverket's map kept on the server for the field page")
 app.add_typer(basemap_app, name="basemap")
+trailbase_app = typer.Typer(no_args_is_help=True, help="DNT's trail base for others: the nightly files")
+app.add_typer(trailbase_app, name="trailbase")
 signs_app = typer.Typer(no_args_is_help=True, help="Sign posts and what hangs on them")
 app.add_typer(signs_app, name="signs")
 
@@ -1519,3 +1521,29 @@ def basemap_fetch(area: Annotated[str, typer.Argument(help="The area's three let
 
 if __name__ == "__main__":
     app()
+
+
+@trailbase_app.command("build")
+def trailbase_build(
+    to: Annotated[Path | None, typer.Option(help="Where the days' files are kept (settings.trailbase_dir)")] = None,
+) -> None:
+    """Make today's files of DNT's trail base: a GeoPackage, and SQL for PostGIS, with checksums. The nightly job."""
+    from stiflyt2 import trailbase
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        conn.execute("SET statement_timeout = 0")
+        told = trailbase.build(conn, to or settings.trailbase_dir)
+    typer.echo(f"{told['day']}: " + ", ".join(f"{n} {k}" for k, n in told["counts"].items()))
+    for name, f in told["files"].items():
+        typer.echo(f"  {name}  {f['bytes'] / 1e6:.1f} MB  {f['sha256'][:16]}…")
+
+
+@trailbase_app.command("list")
+def trailbase_list(
+    to: Annotated[Path | None, typer.Option(help="Where the days' files are kept (settings.trailbase_dir)")] = None,
+) -> None:
+    """The days there are files of, newest first."""
+    from stiflyt2 import trailbase
+
+    for day in trailbase.available(to or settings.trailbase_dir):
+        typer.echo(f"{day['day']}  " + ", ".join(f"{n} {k}" for k, n in day["counts"].items()))

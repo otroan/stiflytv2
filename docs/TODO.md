@@ -1150,8 +1150,9 @@ bridges and summer bridges with their state, and more. Settled 2026-12-20:
   associations each for theirs (who exactly is not known): read from there,
   not kept here.
 
-Proposed order: (1) the publishing schema and the nightly files of what the
-tool has (routes of both seasons, places, stretches, notices); (2) a read API
+Proposed order: (1) the nightly files of what the tool has (routes of both
+seasons, places, stretches, notices): **built 2026-12-20**, the feature
+`trailbase` ([reference](reference/trailbase.md)); (2) a read API
 (OGC API – Features, a feed of changes since a time, keys); (3) new parts:
 the huts read from UT-admin, bridges and summer bridges along the stretches
 (UT-admin has 241 bridges, with no position), when winter routes are staked;
