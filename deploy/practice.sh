@@ -116,14 +116,21 @@ SQL
     # The photos: the real ones' files, linked and not copied. They are never changed, so the two can share them.
     rm -rf "$dir/photos"
     if [ -d var/photos ]; then cp -al var/photos "$dir/photos"; else mkdir -p "$dir/photos"; fi
-    mkdir -p "$dir/tracks"
+    mkdir -p "$dir/tracks" "$dir/documents"
 
+    # Settings added since a copy's settings were first written: each to its own place, apart from the real one's.
+    if [ -f "$dir/env" ]; then
+        grep -q '^STIFLYT2_DOCUMENTS_DIR=' "$dir/env" || echo "STIFLYT2_DOCUMENTS_DIR=\"$dir/documents\"" >> "$dir/env"
+        grep -q '^STIFLYT2_TRAILBASE_DIR=' "$dir/env" || echo "STIFLYT2_TRAILBASE_DIR=\"$dir/trailbase\"" >> "$dir/env"
+    fi
     if [ ! -f "$dir/env" ]; then
         ( umask 077
           { echo "# The practice copy's own settings: what differs from the checkout's .env. Read by deploy/practice.sh."
             echo "STIFLYT2_API_DSN=$(sed -n 's/^STIFLYT2_API_DSN=//p' .env | sed "s/dbname=[^ \"']*/dbname=$db/")"
             echo "STIFLYT2_PHOTOS_DIR=\"$dir/photos\""
             echo "STIFLYT2_TRACKS_DIR=\"$dir/tracks\""
+            echo "STIFLYT2_DOCUMENTS_DIR=\"$dir/documents\""
+            echo "STIFLYT2_TRAILBASE_DIR=\"$dir/trailbase\""
             echo "# Nothing of the real one's reaches out from here: no property register, no alerts, no bucket."
             echo "STIFLYT2_MATRIKKEL_USERNAME=\"\""
             echo "STIFLYT2_MATRIKKEL_PASSWORD=\"\""
