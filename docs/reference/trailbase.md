@@ -18,7 +18,12 @@ heights (`deploy/refresh-nightly.sh`, `stiflyt2 trailbase build`):
 - `SHA256SUMS`, for `sha256sum -c`.
 
 The latest 14 days are kept (`settings.trailbase_dir`, `var/trailbase`),
-`latest` being the newest. Lines are in EPSG:25833 (UTM 33), as Turrutebasen's.
+`latest` being the newest. Where a bucket is set up they are kept there
+(`trailbase/<day>/`), and on the disk only the newest day's files and what each
+day was (`about.json`, the checksums): an older day is fetched straight from
+the bucket, by a link that holds for a few minutes (the API answers 307, so
+`curl -L` and the like follow it). Lines are in EPSG:25833 (UTM 33), as
+Turrutebasen's.
 
 ## The layers
 

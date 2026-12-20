@@ -34,7 +34,7 @@ def conn(loaded):
         yield c
         with psycopg.connect(dbname=TEST_DB, autocommit=True) as owner:
             owner.execute("SET ROLE stiflyt2_owner")
-            for table in ("report_part", "report", "photo", "entry"):
+            for table in ("report_file", "report_part", "report", "photo", "entry"):
                 owner.execute(f"DELETE FROM ops.{table}")
             owner.execute("DELETE FROM ops.undo_log WHERE id > %s", (mark[0],))
             owner.execute("DELETE FROM ops.event WHERE seq > %s", (mark[1],))
@@ -164,5 +164,45 @@ def test_reports_are_a_feature_of_their_own_in_the_page_and_for_an_assistant(con
             said, refused = call(client, "report_work", kind="work", done_on=str(TODAY), routes=[{"route": "bre18", "from_km": 0.1, "to_km": 0.6}], persons=3)
             assert not refused and said["covers"][0]["parts"][0]["metres"] == 500 and len(reports.listing(conn, "bre")) == 1
             assert client.delete(f"{V1}/reports/{made.json()['id']}", headers=PAGE).status_code == 204
+        finally:
+            owner.execute("DELETE FROM access.feature WHERE key = 'reports'")
+
+
+def test_a_report_keeps_the_files_it_was_written_as(conn, monkeypatch, tmp_path):
+    """Asked 2026-12-20: an inspection or a work party given as a file, PDF or Word, uploaded with it."""
+    monkeypatch.setattr(settings, "editor", "Test Editor")
+    monkeypatch.setattr(settings, "documents_dir", tmp_path / "documents")
+    for name in ("s3_endpoint", "s3_bucket"):
+        monkeypatch.setattr(settings, name, "")
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    made = act(conn, lambda: reports.report(conn, AUTHOR, kind="work", done_on=TODAY, covers=[{"route": route}], persons=4))
+    pdf = b"%PDF-1.7\n" + b"x" * 2000
+    docx = b"PK\x03\x04" + b"y" * 500
+    with pytest.raises(Invalid, match="not what its name says"):
+        act(conn, lambda: reports.add_file(conn, AUTHOR, made["id"], b"MZ\x90\x00", "dugnad.pdf"))
+    with pytest.raises(Invalid, match="a PDF, a Word or a spreadsheet file"):
+        act(conn, lambda: reports.add_file(conn, AUTHOR, made["id"], b"MZ\x90\x00", "virus.exe"))
+    with psycopg.connect(dbname=TEST_DB, autocommit=True) as owner, TestClient(create_app()) as client:
+        owner.execute("SET ROLE stiflyt2_owner")
+        try:
+            access.set_state(owner, "reports", "all", "test")
+            added = client.post(f"{V1}/reports/{made['id']}/files", params={"name": "C:\\Dugnader\\Dugnad Breheimen 2026.pdf"},
+                                content=pdf, headers={**PAGE, "Content-Type": "application/pdf"})
+            assert added.status_code == 201 and added.json()["name"] == "Dugnad Breheimen 2026.pdf" and added.json()["bytes"] == len(pdf)
+            client.post(f"{V1}/reports/{made['id']}/files", params={"name": "notat.docx"}, content=docx, headers=PAGE)
+            told = client.get(f"{V1}/reports/{made['id']}", headers=PAGE).json()
+            assert [f["name"] for f in told["files"]] == ["Dugnad Breheimen 2026.pdf", "notat.docx"]
+            got = client.get(f"{V1}/reports/{made['id']}/files/{added.json()['id']}", headers=PAGE)
+            assert got.status_code == 200 and got.content == pdf and got.headers["content-type"] == "application/pdf"
+            assert "Dugnad%20Breheimen%202026.pdf" in got.headers["content-disposition"] or "Dugnad Breheimen 2026.pdf" in got.headers["content-disposition"]
+            assert (tmp_path / "documents").is_dir()
+            # Taken off, it is gone from the report; Undo puts it back.
+            assert client.delete(f"{V1}/reports/{made['id']}/files/{added.json()['id']}", headers=PAGE).status_code == 200
+            assert [f["name"] for f in client.get(f"{V1}/reports/{made['id']}", headers=PAGE).json()["files"]] == ["notat.docx"]
+            assert client.post(f"{V1}/reports/undo", json={}, headers=PAGE).status_code == 200
+            assert len(client.get(f"{V1}/reports/{made['id']}", headers=PAGE).json()["files"]) == 2
+            too_big = client.post(f"{V1}/reports/{made['id']}/files", params={"name": "big.pdf"},
+                                  content=b"%PDF-" + b"0" * (reports.MOST_FILE_BYTES + 1), headers=PAGE)
+            assert too_big.status_code == 413
         finally:
             owner.execute("DELETE FROM access.feature WHERE key = 'reports'")

@@ -1536,6 +1536,11 @@ def trailbase_build(
     typer.echo(f"{told['day']}: " + ", ".join(f"{n} {k}" for k, n in told["counts"].items()))
     for name, f in told["files"].items():
         typer.echo(f"  {name}  {f['bytes'] / 1e6:.1f} MB  {f['sha256'][:16]}…")
+    kept = told.get("bucket")
+    if kept and kept.get("failed"):
+        typer.echo(f"not in the bucket: {kept['failed']}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"in the bucket: the newest {kept['days']} days" if kept else "no bucket is set up: the days are on this disk")
 
 
 @trailbase_app.command("list")

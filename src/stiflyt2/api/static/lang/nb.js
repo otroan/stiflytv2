@@ -1972,5 +1972,11 @@ const NB = {
 "Admin": "Admin",
 "Who is let in, as what, and what has been changed": "Hvem som er sluppet inn, som hva, og hva som er endret",
 "Not signed in": "Ikke logget inn",
-"The front page: the areas": "Forsiden: områdene"
+"The front page: the areas": "Forsiden: områdene",
+"Adding files: {0} of {1} done…": "Legger ved filer: {0} av {1} ferdig …",
+"Take it off": "Ta den av",
+"The report as it was written: PDF, Word or a spreadsheet, up to 25 MB each": "Rapporten slik den ble skrevet: PDF, Word eller regneark, inntil 25 MB hver",
+"Add more files": "Legg ved flere filer",
+"Add the report as a file": "Legg ved rapporten som fil",
+"Files": "Filer"
 };

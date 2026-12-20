@@ -110,3 +110,48 @@ def test_over_http_for_those_given_it(made, tmp_path, monkeypatch):
             assert client.get(f"{V1}/trailbase/2026-12-19/dnt-trailbase.gpkg", headers=PAGE).status_code == 404
         finally:
             owner.execute("DELETE FROM access.feature WHERE key = 'trailbase'")
+
+
+@pytest.fixture
+def bucket(monkeypatch):
+    """A bucket set up, on this machine."""
+    from fake_s3 import FakeBucket
+
+    fake = FakeBucket()
+    for name, value in (("s3_endpoint", fake.endpoint), ("s3_bucket", "stiflyt-test"), ("s3_access_key", "a-key"),
+                        ("s3_secret_key", "its-secret"), ("s3_region", "hel1"), ("s3_addressing", "path"), ("s3_prefix", "")):
+        monkeypatch.setattr(settings, name, value)
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "AWS_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    yield fake
+    fake.close()
+
+
+def test_with_a_bucket_the_days_are_kept_there_and_the_newest_on_the_disk(made, tmp_path, bucket, monkeypatch):
+    import httpx
+
+    conn, _ = made
+    first = trailbase.build(conn, tmp_path, datetime(2026, 12, 20, 2, 0, tzinfo=UTC))
+    assert first["bucket"] == {"days": 1}
+    kept = bucket.objects["stiflyt-test"]
+    assert {n for n in kept if n.startswith("trailbase/2026-12-20/")} == {f"trailbase/2026-12-20/{f}" for f in trailbase.FILES}
+    second = trailbase.build(conn, tmp_path, datetime(2026, 12, 21, 2, 0, tzinfo=UTC))
+    assert second["bucket"] == {"days": 2}
+    # On the disk the newest day's files, and of the day before only what it was.
+    assert (tmp_path / "2026-12-21" / "dnt-trailbase.gpkg").is_file()
+    assert not (tmp_path / "2026-12-20" / "dnt-trailbase.gpkg").exists() and (tmp_path / "2026-12-20" / "about.json").is_file()
+    assert [d["day"] for d in trailbase.available(tmp_path)] == ["2026-12-21", "2026-12-20"]
+
+    monkeypatch.setattr(settings, "editor", AUTHOR)
+    monkeypatch.setattr(settings, "trailbase_dir", tmp_path)
+    with psycopg.connect(dbname=TEST_DB, autocommit=True) as owner, TestClient(create_app()) as client:
+        owner.execute("SET ROLE stiflyt2_owner")
+        try:
+            access.set_state(owner, "trailbase", "all", "test")
+            assert client.get(f"{V1}/trailbase/latest/dnt-trailbase.gpkg", headers=PAGE).status_code == 200
+            older = client.get(f"{V1}/trailbase/2026-12-20/dnt-trailbase.gpkg", headers=PAGE, follow_redirects=False)
+            assert older.status_code == 307 and older.headers["location"].startswith(bucket.endpoint)
+            got = httpx.get(older.headers["location"])
+            assert got.status_code == 200 and got.content[:16] == b"SQLite format 3\x00"
+        finally:
+            owner.execute("DELETE FROM access.feature WHERE key = 'trailbase'")

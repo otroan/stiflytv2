@@ -300,3 +300,5 @@ form.rename { display: flex; gap: 6px; margin: 8px 0; }
 form.rename input { flex: 1; font: inherit; padding: 4px 6px; border: 1px solid #b4bec6; border-radius: 4px; }
 li.cut { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 body.winter .partsrow nav a[aria-current] { border-bottom-color: var(--winter); }
+ul.report-files { margin: 0; padding-left: 18px; }
+ul.report-files li { margin: 2px 0; }

@@ -7,11 +7,12 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2 import seasons
+from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
 from stiflyt2.api.issues import Part
 from stiflyt2.api.params import Season
@@ -143,6 +144,43 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with write.connection() as conn:
             undo.kept_as_made(conn, author, lambda: reports.take_away(conn, author, report))
         return Response(status_code=204)
+
+    @app.post(f"{V1}/{{report}}/files", status_code=201)
+    async def add_file(report: Id, request: Request, author: Reporter, background: BackgroundTasks,
+                       name: Annotated[str, Query(min_length=1, max_length=255)]) -> dict:
+        """Add a file the report was written as: a PDF, a Word or a spreadsheet file, as the body, with the name it
+        is to be saved under again. At most 25 MB."""
+        size = int(request.headers.get("content-length") or 0)
+        if size > reports.MOST_FILE_BYTES:
+            raise HTTPException(413, tx("a report's file can be at most {0} MB", reports.MOST_FILE_BYTES // 1_000_000))
+        data = await request.body()
+        with write.connection() as conn:
+            made = undo.kept_as_made(conn, author, lambda: reports.add_file(conn, author, report, data, name))
+        # On the disk now; where a bucket is set up, there too once this has been answered.
+        if filestore.bucket() is not None:
+            background.add_task(filestore.push_quietly, [reports.file_path(made["sha256"], made["ext"])])
+        return {k: v for k, v in made.items() if k != "sha256"}
+
+    @app.get(f"{V1}/{{report}}/files/{{file}}")
+    def a_file(report: Id, file: Id, _: May) -> Response:
+        """A file of a report, saved under the name it came with: from the disk, or by a link straight to the
+        bucket where it is kept there only."""
+        with read.connection() as conn:
+            found = reports.a_file(conn, report, file)
+        kind = filestore._TYPES.get(found["ext"], "application/octet-stream")
+        here = filestore.local(found["path"], fetch_it=False)
+        if here is None:
+            there = filestore.link_to(filestore.name(found["path"]), kind, found["name"]) if filestore.bucket() is not None else None
+            if there is None:
+                raise HTTPException(404, tx("the file is not to be found"))
+            return RedirectResponse(there, status_code=307)
+        return FileResponse(here, media_type=kind, filename=found["name"])
+
+    @app.delete(f"{V1}/{{report}}/files/{{file}}")
+    def remove_file(report: Id, file: Id, author: Reporter) -> dict:
+        """Take a file off a report. Undo puts it back."""
+        with write.connection() as conn:
+            return undo.kept_as_made(conn, author, lambda: reports.remove_file(conn, author, report, file))
 
 
 # ---- For an assistant ----

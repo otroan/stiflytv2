@@ -877,5 +877,11 @@
 "since it was first loaded": "siden den først ble hentet",
 "{0} {1} has not been reached {2} ({3}). What was fetched before is still in use, and it is asked again every night.": "{0} {1} har ikke svart {2} ({3}). Det som ble hentet før, er fortsatt i bruk, og den spørres igjen hver natt.",
 "you may change what is said about the routes, not where they go: their lines, ends and junctions need the editor role": "du kan endre det som sies om rutene, ikke hvor de går: linjene, endene og kryssene krever rollen ruteansvarlig",
-"the trail base": "turrutebasen for andre"
+"the trail base": "turrutebasen for andre",
+"a report's file is a PDF, a Word or a spreadsheet file ({0})": "en rapports fil er en PDF-, Word- eller regnearkfil ({0})",
+"a report's file can be at most {0} MB": "en rapports fil kan være på høyst {0} MB",
+"that file is not what its name says it is ({0})": "fila er ikke det navnet sier den er ({0})",
+"the file is not to be found": "fila finnes ikke",
+"a file added to a report": "en fil lagt ved en rapport",
+"a file taken off a report": "en fil tatt av en rapport"
 }

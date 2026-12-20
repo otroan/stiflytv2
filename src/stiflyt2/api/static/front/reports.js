@@ -127,6 +127,40 @@ function renderReports() {
     reportsAll && reportsAll.length ? el("ul", {}, ...reportsAll.slice(0, 60).map(r => el("li", { class: "hit entry", tabindex: 0, onclick: () => openReport(r.id), onkeydown: enter(() => openReport(r.id)) },
       reportTag(r), el("span", { class: "grow" }, el("span", {}, whenDone(r)), el("span", { class: "sub" }, ` ${coversSaid(r)}`), r.text ? el("div", { class: "said clip" }, r.text) : "")))) : "");
 }
+// A report's own files: what it was written as (PDF, Word, a spreadsheet). Added to a report that is kept, one after
+// another; each opens in a tab of its own, saved under the name it came with.
+const REPORT_FILES = ".pdf,.docx,.doc,.xlsx,.xls,.odt,.ods,.pptx,.rtf,.txt";
+let reportFilesBusy = null;
+async function addReportFiles(report, files) {
+  const failed = [];
+  reportFilesBusy = { done: 0, of: files.length }; render();
+  for (const f of files) {
+    const url = new URL(`reports/${report}/files`, API);
+    url.searchParams.set("name", f.name);
+    try {
+      const r = await fetch(url, { method: "POST", headers: { ...THROUGH, "Content-Type": f.type || "application/octet-stream" }, body: f });
+      if (!r.ok) { let said = `${r.status}`; try { said = (await r.json()).detail; } catch {} failed.push(`${f.name}: ${said}`); }
+    } catch (err) { failed.push(`${f.name}: ${err.message}`); }
+    reportFilesBusy.done++; render();
+  }
+  reportFilesBusy = null;
+  problem = failed.length ? tx`Not added: ${failed.join("; ")}` : null;
+  fetchReport(report);
+}
+const fileSize = n => n >= 1e6 ? `${(n / 1e6).toLocaleString(NUMBERS, { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`;
+function reportFiles(r) {
+  const files = r.files || [];
+  const pick = el("input", { type: "file", accept: REPORT_FILES, multiple: "", hidden: "", onchange: e => { const f = [...e.target.files]; if (f.length) addReportFiles(r.id, f); } });
+  return [
+    files.length ? el("ul", { class: "report-files" }, ...files.map(f => el("li", {},
+      el("a", { href: new URL(`reports/${r.id}/files/${f.id}`, API).href, target: "_blank", rel: "noopener" }, f.name),
+      el("span", { class: "sub" }, ` ${fileSize(f.bytes)}`),
+      mayReport() ? el("button", { class: "link", style: "margin-left:8px", title: tx("Undo brings it back"),
+        onclick: () => reportChange(() => send("DELETE", `reports/${r.id}/files/${f.id}`)).then(() => fetchReport(r.id)) }, tx("Take it off")) : ""))) : "",
+    mayReport() ? el("span", {}, pick, reportFilesBusy ? el("span", { class: "sub" }, tx`Adding files: ${reportFilesBusy.done} of ${reportFilesBusy.of} done…`)
+      : el("button", { class: "btn", type: "button", title: tx("The report as it was written: PDF, Word or a spreadsheet, up to 25 MB each"), onclick: () => pick.click() },
+          files.length ? tx("Add more files") : tx("Add the report as a file"))) : ""];
+}
 function renderReport(told) {
   if (!reportShown || reportShown.id !== reportOpen) fetchReport(reportOpen);
   const r = (reportShown && reportShown.told) || (reportsAll || []).find(x => x.id === reportOpen);
@@ -145,11 +179,13 @@ function renderReport(told) {
       ...(r.persons || r.hours ? fact(tx("Work"), [r.persons ? many(r.persons, "person", "people") : null, r.hours ? many(r.hours, "hour", "hours") : null].filter(Boolean).join(", ")) : []),
       ...(r.done && r.done.length ? fact(tx("Done"), r.done.map(d => DONE_WORDS[d] || d).join(", ")) : []),
       ...(r.link ? fact(tx("The report"), el("a", { href: r.link, target: "_blank", rel: "noopener" }, tx("Open it"))) : []),
+      ...((r.files || []).length ? fact(tx("Files"), ...reportFiles(r).slice(0, 1)) : []),
       ...fact(tx("Reported"), tx`${whenSaid(r.made_at)} by ${r.made_by}`)),
     r.text ? el("div", { class: "said", style: "margin:4px 0 8px" }, r.text) : "",
     r.closed && r.closed.length ? el("div", { class: "sub" }, tx("Said done by it: "), ...r.closed.flatMap((x, i) => [i ? "; " : "", el("button", { class: "link", onclick: () => openEntry(x.id) }, x.text.length > 50 ? `${x.text.slice(0, 50)}…` : x.text)])) : "",
     mine && mine.length ? photoRow(mine) : "",
     el("div", { class: "actions" },
+      reportFiles(r)[1],
       hasPhotos() ? addPhotosButton({ report: r.id, area }, mine && mine.length ? tx("Add more photos") : tx("Add photos of it")) : "",
       mayReport() ? el("button", { class: "btn", onclick: () => { reportAsk = { id: r.id, kind: r.kind, done_on: r.done_on, year_only: r.year_only, text: r.text || "", condition: r.condition, persons: r.persons ?? "", hours: r.hours ?? "", done: [...r.done], link: r.link || "", closes: [],
         covers: r.covers.filter(c => c.route).map(c => ({ route: c.route.id, code: c.route.code, name: (over && over.routes.find(x => x.id === c.route.id) || {}).name, whole: c.whole, parts: c.parts, lines: [] })), changedCovers: false }; render(); } }, tx("Change it…")) : "",

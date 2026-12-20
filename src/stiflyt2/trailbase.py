@@ -3,7 +3,9 @@
 What UT.no and others are given, whatever Kartverket takes into Turrutebasen: DNT's routes of both seasons, the
 stretches they run over, the places (huts, parking places) and their arrival points, and the notices to walkers in
 force. Made every night as a GeoPackage, and from it as SQL that makes a schema of its own in PostGIS
-(`dnt_trailbase`); the latest days are kept, with checksums.
+(`dnt_trailbase`); the latest days are kept, with checksums. Where a bucket is set up, the days are kept there
+(`trailbase/<day>/`) and only the newest day's files on the disk; an older day's are fetched from the bucket by a
+link.
 
 It is made for handing on, apart from the working database: no names of who changed what, no history, no owners
 of the ground, no manual list, no e-mail addresses. A route that is not to be published and a sketch are left out;
@@ -18,6 +20,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import logging
 import shutil
 import subprocess
 import tempfile
@@ -26,7 +29,7 @@ from pathlib import Path
 
 from psycopg.rows import dict_row
 
-from stiflyt2 import seasons
+from stiflyt2 import filestore, seasons
 from stiflyt2.domain import export, routes
 from stiflyt2.features import feature
 
@@ -43,6 +46,10 @@ ATTRIBUTION = ("© Den Norske Turistforening (DNT), CC BY 4.0. Built on Kartverk
                "place names and heights (CC BY 4.0), and Statens vegvesen's NVDB (NLOD).")
 ABROAD_LICENCE = "ODbL 1.0: © OpenStreetMap contributors"
 LAYERS = ("route", "route_abroad", "stretch", "place", "arrival_point", "notice", "about")
+FILES = (f"{NAME}.gpkg", f"{NAME}.sql.gz", "about.json", "SHA256SUMS")
+LARGE = (f"{NAME}.gpkg", f"{NAME}.sql.gz")       # with a bucket, only the newest day's are kept on the disk
+PREFIX = "trailbase/"                           # what a day's files are called in the bucket: trailbase/<day>/<file>
+log = logging.getLogger(__name__)
 
 
 def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
@@ -204,9 +211,38 @@ def build(conn, out: Path, now: datetime | None = None) -> dict:
     if latest.is_symlink() or latest.exists():
         latest.unlink()
     latest.symlink_to(day)
-    for old in sorted(d for d in out.iterdir() if d.is_dir() and not d.is_symlink() and _is_day(d.name))[:-KEEP]:
+    for old in _days(out)[:-KEEP]:
         shutil.rmtree(old)
+    told["bucket"] = _to_bucket(out, day)
     return told
+
+
+def _days(out: Path) -> list[Path]:
+    return sorted(d for d in out.iterdir() if d.is_dir() and not d.is_symlink() and _is_day(d.name))
+
+
+def _to_bucket(out: Path, day: str) -> dict | None:
+    """Put the day's files in the bucket, keep the newest KEEP days there, and on the disk the large files of the
+    newest day only: what each day was (about.json, the checksums) stays. None where no bucket is set up. Where the
+    bucket cannot be reached, everything stays on the disk, and it is said (`failed`)."""
+    if filestore.bucket() is None:
+        return None
+    try:
+        for f in sorted((out / day).iterdir()):
+            filestore.put(f, f"{PREFIX}{day}/{f.name}")
+        kept = sorted({n[len(PREFIX):].split("/")[0] for n in filestore.listing(PREFIX)})
+        for old in kept[:-KEEP]:
+            for named in filestore.listing(f"{PREFIX}{old}/"):
+                filestore.remove(named)
+    except filestore.Unreachable as err:
+        log.warning("the trail base is not in the bucket: %s", err)
+        return {"failed": str(err)}
+    for d in _days(out):
+        if d.name != day and d.name in kept:
+            for big in LARGE:
+                if (d / big).is_file():
+                    (d / big).unlink()
+    return {"days": len(kept[-KEEP:])}
 
 
 def _is_day(name: str) -> bool:
@@ -229,9 +265,26 @@ def available(out: Path) -> list[dict]:
     return found
 
 
+def day_of(out: Path, day: str) -> str | None:
+    """The day `latest` is, or the day itself where it is one there are files of; None where there are none."""
+    if day == "latest":
+        found = available(out)
+        return found[0]["day"] if found else None
+    return day if _is_day(day) and (out / day / "about.json").is_file() else None
+
+
 def file(out: Path, day: str, name: str) -> Path | None:
-    """One of the files of a day (or of `latest`), where it is; None where there is no such."""
-    if (day != "latest" and not _is_day(day)) or name not in (f"{NAME}.gpkg", f"{NAME}.sql.gz", "about.json", "SHA256SUMS"):
+    """One of the files of a day (or of `latest`) on the disk; None where it is not there."""
+    if name not in FILES or not (real := day_of(out, day)):
         return None
-    path = out / day / name
+    path = out / real / name
     return path if path.is_file() else None
+
+
+def link(out: Path, day: str, name: str) -> str | None:
+    """An address in the bucket to fetch a file of a day from, where it is not on the disk; saved under the day's
+    name. None where it is in no bucket."""
+    if name not in FILES or not (real := day_of(out, day)):
+        return None
+    saved = f"{NAME}-{real}{''.join(Path(name).suffixes)}" if name in LARGE else name
+    return filestore.link_to(f"{PREFIX}{real}/{name}", download_as=saved)

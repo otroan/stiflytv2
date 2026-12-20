@@ -64,6 +64,8 @@ _WHAT = {
     "report.added": later("a report added"),
     "report.changed": later("what was said in a report"),
     "report.taken_away": later("a report taken away"),
+    "report.file_added": later("a file added to a report"),
+    "report.file_removed": later("a file taken off a report"),
     "area.route_added": later("a route added to an area"),
     "area.route_taken_out": later("a route taken out of an area"),
 }

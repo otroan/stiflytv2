@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Path
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from stiflyt2 import trailbase
 from stiflyt2.api import auth
@@ -29,12 +29,16 @@ def register(app: FastAPI) -> None:
                 "files": [f"{V1}/latest/{trailbase.NAME}.gpkg", f"{V1}/latest/{trailbase.NAME}.sql.gz"]}
 
     @app.get(V1 + "/{day}/{name}")
-    def one(_: May, day: Annotated[str, Path(max_length=10)], name: Annotated[str, Path(max_length=40)]) -> FileResponse:
+    def one(_: May, day: Annotated[str, Path(max_length=10)], name: Annotated[str, Path(max_length=40)]) -> Response:
         """A file of a day, or of `latest`: the GeoPackage, the SQL for PostGIS (gzipped: it makes the schema
         `dnt_trailbase`), what is in them (about.json), or their checksums (SHA256SUMS)."""
         path = trailbase.file(settings.trailbase_dir, day, name)
         if path is None:
-            raise HTTPException(404, "no such file")
+            # An older day is in the bucket: a link straight there, for a few minutes.
+            there = trailbase.link(settings.trailbase_dir, day, name)
+            if there is None:
+                raise HTTPException(404, "no such file")
+            return RedirectResponse(there, status_code=307)
         real = path.resolve()
-        return FileResponse(real, media_type=KINDS.get(path.suffix, "text/plain"),
-                            filename=f"{trailbase.NAME}-{real.parent.name}{''.join(path.suffixes)}" if day == "latest" else path.name)
+        saved = f"{trailbase.NAME}-{real.parent.name}{''.join(path.suffixes)}" if name in trailbase.LARGE else path.name
+        return FileResponse(real, media_type=KINDS.get(path.suffix, "text/plain"), filename=saved)

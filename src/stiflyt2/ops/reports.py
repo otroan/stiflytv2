@@ -12,19 +12,23 @@ latest has been too long ago (`DUE_YEARS`), or was never; otherwise what is
 reported wrong on it (the issues) says what is to be done.
 
 A report may say issues are done, and photos may be of it. The report as a
-document is kept elsewhere (SharePoint), and a report here links to it.
+document is kept elsewhere (SharePoint), and a report here links to it; or it
+is uploaded with it, as a file of its own (PDF, Word, a spreadsheet: asked
+2026-12-20), kept as photos are (`documents/` in the store).
 Every change is an event and can be taken back (`ops/undo.py`).
 """
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import uuid
+from pathlib import Path, PurePath
 from urllib.parse import urlparse
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from stiflyt2 import features, seasons
+from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain import whose
 from stiflyt2.domain.places import Invalid, NotFound
@@ -43,6 +47,12 @@ CONDITIONS = ("good", "fair", "poor")
 # issues reported on it say what is to be done.
 DUE_YEARS = {"inspection": 3, "work": 10}
 MOST_ROUTES = 60
+# A report's own files: what it was written as. Each kind is told by how it begins, not by its name alone.
+FILE_KINDS = ("pdf", "docx", "doc", "xlsx", "xls", "odt", "ods", "pptx", "rtf", "txt")
+MOST_FILE_BYTES = 25_000_000
+_ZIP, _OLE = b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_BEGINS = {"pdf": b"%PDF-", "docx": _ZIP, "xlsx": _ZIP, "pptx": _ZIP, "odt": _ZIP, "ods": _ZIP, "doc": _OLE, "xls": _OLE,
+           "rtf": b"{\\rtf"}
 
 
 def _rows(conn, sql: str, params: dict | None = None) -> list[dict]:
@@ -165,6 +175,56 @@ def _kept(conn, report: str) -> dict:
     return found[0]
 
 
+def file_path(sha: str, ext: str) -> Path:
+    """Where a report's file is kept on the disk (and, in the bucket, under documents/ by the same name)."""
+    return Path(settings.documents_dir) / sha[:2] / f"{sha}.{ext}"
+
+
+def _file(r: dict) -> dict:
+    return {"id": str(r["id"]), "name": r["name"], "ext": r["ext"], "bytes": r["bytes"], "made_at": r["made_at"],
+            "made_by": r["made_by"]}
+
+
+def add_file(conn, author, report: str, data: bytes, name: str) -> dict:
+    """Keep a file a report was written as, with the name it came with. A PDF, a Word or a spreadsheet file (and a
+    few more, `FILE_KINDS`), told by how it begins as well as by its name; at most MOST_FILE_BYTES."""
+    _kept(conn, report)
+    name = " ".join(PurePath((name or "").replace("\\", "/")).name.split())[:200]
+    ext = PurePath(name).suffix.lstrip(".").lower()
+    if ext not in FILE_KINDS:
+        raise Invalid(tx("a report's file is a PDF, a Word or a spreadsheet file ({0})", ", ".join(FILE_KINDS)))
+    if not data:
+        raise Invalid(tx("there is no file"))
+    if len(data) > MOST_FILE_BYTES:
+        raise Invalid(tx("a report's file can be at most {0} MB", MOST_FILE_BYTES // 1_000_000))
+    if (ext in _BEGINS and not data.startswith(_BEGINS[ext])) or (ext == "txt" and b"\x00" in data[:4096]):
+        raise Invalid(tx("that file is not what its name says it is ({0})", ext))
+    sha = hashlib.sha256(data).hexdigest()
+    filestore.keep(file_path(sha, ext), data)
+    made = _rows(conn, """INSERT INTO ops.report_file (report_id, sha256, ext, bytes, name, made_by)
+                          VALUES (%(r)s::uuid, %(sha)s, %(ext)s, %(n)s, %(name)s, %(who)s) RETURNING *""",
+                 {"r": report, "sha": sha, "ext": ext, "n": len(data), "name": name, "who": str(author)})[0]
+    _event(conn, author, "report", report, "report.file_added", {"name": name, "bytes": len(data)})
+    return _file(made) | {"sha256": sha}
+
+
+def a_file(conn, report: str, file: str) -> dict:
+    """One of a report's files, with where it is kept."""
+    found = _rows(conn, """SELECT * FROM ops.report_file WHERE id = %(f)s::uuid AND report_id = %(r)s::uuid
+                           AND removed_at IS NULL""", {"f": file, "r": report}) if _uuid(file) and _uuid(report) else []
+    if not found:
+        raise NotFound(tx("no such file"))
+    return _file(found[0]) | {"path": file_path(found[0]["sha256"], found[0]["ext"])}
+
+
+def remove_file(conn, author, report: str, file: str) -> dict:
+    """Take a file off a report. It is kept in the store, and Undo puts it back."""
+    gone = a_file(conn, report, file)
+    conn.execute("UPDATE ops.report_file SET removed_at = now(), removed_by = %s WHERE id = %s::uuid", (str(author), file))
+    _event(conn, author, "report", report, "report.file_removed", {"name": gone["name"]})
+    return {"removed": gone["name"]}
+
+
 def change(conn, author, report: str, said: dict) -> dict:
     """Say something else in a report; `covers` says anew which routes and parts it was on."""
     was = _kept(conn, report)
@@ -269,12 +329,17 @@ def _shown(conn, reports: list[dict]) -> list[dict]:
     parts = _rows(conn, "SELECT * FROM ops.report_part WHERE report_id = ANY(%s::uuid[]) ORDER BY report_id, no",
                   ([r["id"] for r in reports],)) if reports else []
     covered = _coverage(conn, parts)
+    files: dict[str, list[dict]] = {}
+    for f in (_rows(conn, """SELECT * FROM ops.report_file WHERE report_id = ANY(%s::uuid[]) AND removed_at IS NULL
+                              ORDER BY made_at""", ([r["id"] for r in reports],)) if reports else []):
+        files.setdefault(str(f["report_id"]), []).append(_file(f))
     told = []
     for r in reports:
         mine = [c for c in covered if c["report"] == str(r["id"])]
         told.append({"id": str(r["id"]), "kind": r["kind"], "says": KINDS[r["kind"]], "done_on": r["done_on"], "year_only": r["year_only"],
                      "area": r["area"], "text": r["text"], "condition": r["condition"], "persons": r["persons"],
                      "hours": float(r["hours"]) if r["hours"] is not None else None, "done": r["done"], "link": r["link"],
+                     "files": files.get(str(r["id"]), []),
                      "covers": [{"route": c["route"], "whole": c["whole"], "parts": c["parts"]} for c in mine],
                      "lines": [line for c in mine for line in c["lines"]], "edges": [e for c in mine for e in c["edges"]],
                      "made_at": r["made_at"], "made_by": r["made_by"], "updated_at": r["updated_at"], "updated_by": r["updated_by"]})

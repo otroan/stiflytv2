@@ -1,4 +1,5 @@
-"""Where the files people add are kept: photos and GPX tracks, and the scans of the guidebooks.
+"""Where the files people add are kept: photos, GPX tracks, the files reports were written as, and the scans of the
+guidebooks.
 
 Each file is kept once, by the digest of what is in it, so a file never changes. It is written to the server's disk
 first, always: adding a file waits for nothing else. Where a bucket is set up (object storage that speaks S3: the
@@ -35,9 +36,15 @@ log = logging.getLogger(__name__)
 ALWAYS, CACHE, MOVED = "always", "cache", "moved"
 # How a file is treated on the disk once the bucket has it, by what its name in the bucket begins with. Anything
 # else stays on the disk always.
-_POLICY = (("photos/original/", MOVED), ("photos/1600/", CACHE))
+_POLICY = (("photos/original/", MOVED), ("photos/1600/", CACHE), ("documents/", MOVED))
 _TYPES = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic", "webp": "image/webp",
-          "gpx": "application/gpx+xml", "pdf": "application/pdf"}
+          "gpx": "application/gpx+xml", "pdf": "application/pdf", "gpkg": "application/geopackage+sqlite3",
+          "gz": "application/gzip", "json": "application/json",
+          "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "doc": "application/msword",
+          "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xls": "application/vnd.ms-excel",
+          "odt": "application/vnd.oasis.opendocument.text", "ods": "application/vnd.oasis.opendocument.spreadsheet",
+          "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "rtf": "application/rtf",
+          "txt": "text/plain"}
 BACKUPS = "backups/"            # the nightly copies of the database, beside the files
 GIVE_UP_AFTER = 3               # files in a row that could not be pushed: the bucket is not there, stop asking
 
@@ -49,7 +56,8 @@ class Unreachable(Exception):
 # ---- names ----
 
 def _roots() -> dict[str, Path]:
-    return {"photos": Path(settings.photos_dir), "tracks": Path(settings.tracks_dir), "books": Path(settings.books_dir)}
+    return {"photos": Path(settings.photos_dir), "tracks": Path(settings.tracks_dir), "books": Path(settings.books_dir),
+            "documents": Path(settings.documents_dir)}
 
 
 def name(path: Path) -> str:
@@ -352,6 +360,46 @@ def try_out() -> list[str]:
     _asked("take a file away", lambda: s3.delete_object(Bucket=settings.s3_bucket, Key=_key(named)))
     said.append("and it is taken away again")
     return said
+
+
+def put(path: Path, named: str) -> int:
+    """Put a file in the bucket under a name of its own, however large (in parts, where it is large), and make sure
+    it arrived whole. One the bucket has whole already is left. Gives its size."""
+    s3, path = bucket(), Path(path)
+    size = path.stat().st_size
+    if held(named) != size:
+        kind = _TYPES.get(path.suffix.lstrip(".").lower(), "application/octet-stream")
+        _asked("take a file", lambda: s3.upload_file(str(path), settings.s3_bucket, _key(named),
+                                                      ExtraArgs={"ContentType": kind}))
+        if held(named) != size:
+            raise Unreachable(f"the bucket did not keep {named} whole")
+    return size
+
+
+def remove(named: str) -> None:
+    """Take a file out of the bucket, by its name."""
+    s3 = bucket()
+    _asked("take a file away", lambda: s3.delete_object(Bucket=settings.s3_bucket, Key=_key(named)))
+
+
+def link_to(named: str, content_type: str | None = None, download_as: str | None = None) -> str | None:
+    """An address a file in the bucket can be fetched from by its name, for `s3_link_seconds`, saved as
+    `download_as` where that is said. None where there is no bucket, or it has no such file, or cannot be reached."""
+    s3 = bucket()
+    if s3 is None:
+        return None
+    try:
+        if held(named) is None:
+            return None
+    except Unreachable as err:
+        log.warning("%s", err)
+        return None
+    params = {"Bucket": settings.s3_bucket, "Key": _key(named)}
+    if content_type:
+        params["ResponseContentType"] = content_type
+    if download_as:
+        params["ResponseContentDisposition"] = f'attachment; filename="{download_as}"'
+    return s3.generate_presigned_url("get_object", Params=params, ExpiresIn=settings.s3_link_seconds)
 
 
 def backup(file: Path, keep_newest: int = 14) -> dict:
