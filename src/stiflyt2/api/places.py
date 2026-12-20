@@ -47,6 +47,7 @@ class Position(BaseModel):
 
 
 Editor = Annotated[str, Depends(auth.editor)]      # the name a change is recorded under
+Liner = Annotated[str, Depends(auth.liner)]        # the same, for a change to where something lies
 
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
@@ -70,7 +71,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"editor": None, "changeset": None,
                     **({"reader": who.name, "sign_in": True} if auth.signed_in() else {})}
         with read.connection() as conn:
-            return {"editor": who.name, "changeset": places.changeset_status(conn, who.name, who.through),
+            return {"editor": who.name, "lines": who.lines, "changeset": places.changeset_status(conn, who.name, who.through),
                     "may_change": auth.may_change(who), **({"sign_in": True} if auth.signed_in() else {})}
 
     @app.post(f"{V1}/changeset/close", status_code=204)
@@ -91,7 +92,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return places.detail(conn, place_id)
 
     @app.post(f"{V1}/places", status_code=201)
-    def adopt(body: Adopt, author: Editor) -> dict:
+    def adopt(body: Adopt, author: Liner) -> dict:
         """Make a proposed anchor an owned place."""
         with write.connection() as conn:
             return places.detail(conn, places.adopt(conn, body.anchor_id, author, body.name))
@@ -103,8 +104,11 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return places.detail(conn, places.at_node(conn, body.node_id, author, body.name))
 
     @app.patch(f"{V1}/places/{{place_id}}")
-    def change(place_id: str, body: Change, author: Editor) -> dict:
-        """Rename, change kind, move the reference point or choose the primary access point."""
+    def change(place_id: str, body: Change, author: Editor, request: Request) -> dict:
+        """Rename, change kind, move the reference point or choose the primary access point. The last two are where
+        the place lies: they need the lines too."""
+        if body.lon is not None or body.lat is not None or body.primary_node_id is not None:
+            auth.liner(request)
         with write.connection() as conn:
             places.update(conn, place_id, body.version, author, name=body.name, kind=body.kind,
                           lon=body.lon, lat=body.lat, primary_node_id=body.primary_node_id)
@@ -118,13 +122,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return places.detail(conn, place_id)
 
     @app.post(f"{V1}/places/{{place_id}}/access-points", status_code=201)
-    def add_access_point(place_id: str, body: Position, author: Editor) -> dict:
+    def add_access_point(place_id: str, body: Position, author: Liner) -> dict:
         with write.connection() as conn:
             places.add_access_point(conn, place_id, body.lon, body.lat, author)
             return places.detail(conn, place_id)
 
     @app.post(f"{V1}/places/{{place_id}}/access-points/{{node_id}}", status_code=201)
-    def take_in(place_id: str, node_id: str, author: Editor) -> dict:
+    def take_in(place_id: str, node_id: str, author: Liner) -> dict:
         """Make a junction that is there already an arrival point of the place."""
         with write.connection() as conn:
             places.take_in(conn, place_id, node_id, author)
@@ -137,20 +141,20 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return places.around(conn, place_id)
 
     @app.post(f"{V1}/places/{{place_id}}/merge/{{other_id}}")
-    def merge(place_id: str, other_id: str, body: Version, author: Editor) -> dict:
+    def merge(place_id: str, other_id: str, body: Version, author: Liner) -> dict:
         """Make two places one: this one stays, and takes over the other's arrival points."""
         with write.connection() as conn:
             places.merge(conn, place_id, body.version, other_id, author)
             return places.detail(conn, place_id)
 
     @app.delete(f"{V1}/places/{{place_id}}/access-points/{{node_id}}")
-    def remove_access_point(place_id: str, node_id: str, author: Editor) -> dict:
+    def remove_access_point(place_id: str, node_id: str, author: Liner) -> dict:
         with write.connection() as conn:
             places.remove_access_point(conn, place_id, node_id, author)
             return places.detail(conn, place_id)
 
     @app.delete(f"{V1}/places/{{place_id}}", status_code=204)
-    def retire(place_id: str, author: Editor) -> Response:
+    def retire(place_id: str, author: Liner) -> Response:
         """Withdraw a place. Its anchor goes back to being a proposal."""
         with write.connection() as conn:
             places.retire(conn, place_id, author)

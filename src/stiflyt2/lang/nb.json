@@ -875,5 +875,6 @@
 "The {0} failed on {1}: {2}": "Det gikk galt med {0} {1}: {2}",
 "for {0}": "på {0}",
 "since it was first loaded": "siden den først ble hentet",
-"{0} {1} has not been reached {2} ({3}). What was fetched before is still in use, and it is asked again every night.": "{0} {1} har ikke svart {2} ({3}). Det som ble hentet før, er fortsatt i bruk, og den spørres igjen hver natt."
+"{0} {1} has not been reached {2} ({3}). What was fetched before is still in use, and it is asked again every night.": "{0} {1} har ikke svart {2} ({3}). Det som ble hentet før, er fortsatt i bruk, og den spørres igjen hver natt.",
+"you may change what is said about the routes, not where they go: their lines, ends and junctions need the editor role": "du kan endre det som sies om rutene, ikke hvor de går: linjene, endene og kryssene krever rollen ruteansvarlig"
 }

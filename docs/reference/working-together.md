@@ -101,9 +101,10 @@ tab's, a stripe says so for as long as it lasts, and it only ever goes
 downwards. Programs with a token are not affected.
 
 **Roles, features and flags** ([ADR-005](../architecture/ADR-005-features-roles-and-flags.md)).
-What a person may use is a set of features: today `routes` (change the
-routes) and `signs` (decide about signs); every new part of the tool is one
-more. A role is a bundle of them, and three things decide what somebody has:
+What a person may use is a set of features: `routes` (change what is said
+about the routes and the places), `lines` (change where the routes go) and
+`signs` (decide about signs); every new part of the tool is one more. A role
+is a bundle of them, and three things decide what somebody has:
 
     stiflyt2 access roles                                  # the roles, and what each is a bundle of
     stiflyt2 access role sign-orderer --features signs     # a role of your own making
@@ -113,6 +114,26 @@ more. A role is a bundle of them, and three things decide what somebody has:
     stiflyt2 access features                               # every feature: how it stands, who has it
     stiflyt2 access feature signs off                      # off, given, or all (everybody who is let in)
     stiflyt2 access why kari@example.org                   # what she has, and which of the three decided it
+
+**What is said, and where the routes go** (2026-12-20). `routes` without
+`lines` lets one change all that is said about the routes and their states
+(name, code, who maintains them, grading, descriptions in both directions,
+done, discontinued, not published, a sketch made a route proper, the manual
+list, where a route leads on), what is said of a stretch (what kind of ground,
+marked, signed, who maintains it), and the places' names, kinds and reviews.
+It does not let one change their lines: an end, a way round, a junction, a
+line laid on a path or a track or drawn by hand, a stretch divided, taken out
+or joined over water, a route made from Turrutebasen, laid out or withdrawn,
+a route put back from its history, a repair approved, or where a place lies,
+its arrival points, and places made one or withdrawn. The editor role has both.
+For one who is new to the tool and is to be at home in it first:
+
+    stiflyt2 access give anne@example.org routes
+    stiflyt2 access deny anne@example.org lines
+
+The route editor then offers no handles on the lines (nothing on the map can
+be dragged) and none of those tools, and the server refuses them, for an
+assistant too, with a sentence that says why.
 
 The server refuses what one lacks, and the pages show only what one has. A
 change bites within 20 seconds. "Show the pages as" offers every role that

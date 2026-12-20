@@ -55,5 +55,9 @@ def load() -> dict[str, Feature]:
 
 
 # The two there were before features had names. The roles that had them are bundles of them now.
-feature("routes", "change the routes, the places and the lines", "ask for the editor role")
+feature("routes", "change what is said about the routes and the places", "ask for the editor role")
+# Where the routes go, apart (2026-12-20): one who changes the routes may be let change what is said of them and their
+# states, and not their lines, ends and junctions, nor make or withdraw routes, until they are at home in the tool.
+feature("lines", "change where the routes go: their lines, ends and junctions, where places lie, and make or withdraw "
+        "routes", "ask for the editor role")
 feature("signs", "decide about signs and take out orders", "ask for the operations role")

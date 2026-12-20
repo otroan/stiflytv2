@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from stiflyt2 import height, seasons, utno
 from stiflyt2.api import auth
 from stiflyt2.api.params import Season
-from stiflyt2.api.places import Editor
+from stiflyt2.api.places import Editor, Liner
 from stiflyt2.domain import (
     corrections,
     export,
@@ -281,7 +281,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return proposals.against_mapped(conn, area, season=season)
 
     @app.post("/api/v1/areas/{area}/mapped")
-    def lay_all_beside(area: Area, author: Editor, season: Season = seasons.SUMMER) -> dict:
+    def lay_all_beside(area: Area, author: Liner, season: Season = seasons.SUMMER) -> dict:
         """Lay every route of the area that is not done on the mapped paths and roads beside it. One action.
         What lies further off, between parts beside a path, is left: that is laid route by route."""
         with write.connection() as conn:
@@ -435,7 +435,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                 conn.rollback()
 
     @app.post("/api/v1/proposals/approve")
-    def approve(body: Approved, author: Editor) -> dict:
+    def approve(body: Approved, author: Liner) -> dict:
         """Carry out the proposals a person has approved. One that no longer applies is skipped."""
         done, failed = 0, []
         with write.connection() as conn:
@@ -484,14 +484,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.post("/api/v1/areas/{area}/routes", status_code=201)
-    def make_all(area: Area, author: Editor, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
+    def make_all(area: Area, author: Liner, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
         """Make every clean candidate of the area yours, marked as not reviewed. Given a maintainer, only theirs
         (names compared as `domain.whose` does: no case, no "DNT | ", and "DNT" alone is DNT Oslo og omegn's)."""
         with write.connection() as conn:
             return routes.make_default(conn, area, maintainer)
 
     @app.post("/api/v1/areas/{area}/places", status_code=201)
-    def make_places(area: Area, author: Editor, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
+    def make_places(area: Area, author: Liner, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
         """Make a place of every proposed hut and parking place where routes of the area end, marked as not
         reviewed. Given a maintainer, only where their routes end."""
         from stiflyt2.domain import places as owned_places
@@ -514,14 +514,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return Response(status_code=204)
 
     @app.delete("/api/v1/owned/stretches/{edge_id}", status_code=204)
-    def take_stretch_away(edge_id: Annotated[str, Path(max_length=40)], author: Editor) -> Response:
+    def take_stretch_away(edge_id: Annotated[str, Path(max_length=40)], author: Liner) -> Response:
         """Take away a stretch that was made here and that no route uses."""
         with write.connection() as conn:
             routes.take_away(conn, edge_id, author)
         return Response(status_code=204)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/snap")
-    def snap(edge_id: str, body: Snap, author: Editor, seen: Seen = None) -> dict:
+    def snap(edge_id: str, body: Snap, author: Liner, seen: Seen = None) -> dict:
         """Replace a stretch's line with the mapped path between its ends, or preview that."""
         if body.dry_run:
             with read.connection() as conn:
@@ -531,7 +531,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.snap(conn, edge_id, author)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/beside")
-    def lay_beside(edge_id: str, body: Snap, author: Editor, seen: Seen = None) -> dict:
+    def lay_beside(edge_id: str, body: Snap, author: Liner, seen: Seen = None) -> dict:
         """Lay a stretch on the mapped paths and roads where one runs beside it, or preview that."""
         with (read if body.dry_run else write).connection() as conn:
             routes.as_seen(conn, edge_id, None if body.dry_run else seen)
@@ -544,13 +544,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.compare_with_mapped(conn, route_id, "")
 
     @app.post("/api/v1/owned/routes/{route_id}/mapped")
-    def lay_on_mapped(route_id: str, body: Version, author: Editor) -> dict:
+    def lay_on_mapped(route_id: str, body: Version, author: Liner) -> dict:
         """Lay every stretch of the route on the mapped path or road beside it, where one runs. One action."""
         with write.connection() as conn:
             return routes.compare_with_mapped(conn, route_id, author, body.version, dry_run=False)
 
     @app.put("/api/v1/owned/stretches/{edge_id}/line")
-    def redraw(edge_id: str, body: Line, author: Editor, seen: Seen = None) -> dict:
+    def redraw(edge_id: str, body: Line, author: Liner, seen: Seen = None) -> dict:
         """Replace a stretch's line with one through these points, between the same ends.
 
         With follow it takes the mapped paths between the points; a dry run only shows the line.
@@ -561,7 +561,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                                  dry_run=body.dry_run)
 
     @app.post("/api/v1/owned/nodes/{node_id}/move")
-    def move_node(node_id: str, body: Position, author: Editor) -> dict:
+    def move_node(node_id: str, body: Position, author: Liner) -> dict:
         """Move a junction or an end; the stretches that meet there follow.
 
         Dropped on another junction the two are joined; on a mapped path or road it lands there; along one of
@@ -572,34 +572,34 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                                     body.dry_run)
 
     @app.post("/api/v1/owned/nodes/{node_id}/snap")
-    def snap_meeting(node_id: str, body: Snap, author: Editor) -> dict:
+    def snap_meeting(node_id: str, body: Snap, author: Liner) -> dict:
         """Lay every stretch that meets at a junction on the mapped path between its ends, or say what that would give."""
         with (read if body.dry_run else write).connection() as conn:
             return routes.snap_meeting(conn, node_id, author, body.dry_run)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/split")
-    def split(edge_id: str, body: Position, author: Editor, seen: Seen = None) -> dict:
+    def split(edge_id: str, body: Position, author: Liner, seen: Seen = None) -> dict:
         """Divide a stretch in two at the spot on it nearest the point."""
         with write.connection() as conn:
             routes.as_seen(conn, edge_id, seen)
             return {"node": routes.split(conn, edge_id, author, body.lon, body.lat)}
 
     @app.post("/api/v1/owned/stretches/{edge_id}/bend")
-    def bend(edge_id: str, body: Pull, author: Editor, seen: Seen = None) -> dict:
+    def bend(edge_id: str, body: Pull, author: Liner, seen: Seen = None) -> dict:
         """Pull a stretch, where it was grabbed, over to another spot; it follows paths and roads there."""
         with (read if body.dry_run else write).connection() as conn:
             routes.as_seen(conn, edge_id, None if body.dry_run else seen)
             return routes.bend(conn, edge_id, author, body.grab, body.drop, dry_run=body.dry_run, corner_m=body.corner_m)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/restore", status_code=204)
-    def restore(edge_id: str, body: Revision, author: Editor) -> Response:
+    def restore(edge_id: str, body: Revision, author: Liner) -> Response:
         """Give a stretch back the line it had at an earlier revision: undo."""
         with write.connection() as conn:
             routes.restore(conn, edge_id, body.rev_no, author)
         return Response(status_code=204)
 
     @app.post(f"{V1}/{{route_id}}/stretches", status_code=201)
-    def add_stretch(route_id: str, body: Along, author: Editor) -> dict:
+    def add_stretch(route_id: str, body: Along, author: Liner) -> dict:
         """Carry the route on along a stretch of yours or a Turrutebasen segment."""
         if (body.edge_id is None) == (body.segment_id is None):
             raise routes.Invalid(tx("name one stretch: yours, or a Turrutebasen segment"))
@@ -609,7 +609,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.detail(conn, route_id)
 
     @app.post(f"{V1}/{{route_id}}/end")
-    def move_end(route_id: str, body: Moved, author: Editor) -> dict:
+    def move_end(route_id: str, body: Moved, author: Liner) -> dict:
         """Move one end of the route to another spot. Only which stretches it uses changes."""
         with write.connection() as conn:
             try:
@@ -621,7 +621,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                     conn.rollback()
 
     @app.post(f"{V1}/{{route_id}}/via")
-    def send_via(route_id: str, body: Moved, author: Editor) -> dict:
+    def send_via(route_id: str, body: Moved, author: Liner) -> dict:
         """Send the route by way of another spot, in place of the stretch that was grabbed."""
         with write.connection() as conn:
             try:
@@ -685,7 +685,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.of_route(conn, route_id)
 
     @app.post(f"{V1}/{{route_id}}/back")
-    def put_back(route_id: str, body: Undo, author: Editor) -> dict:
+    def put_back(route_id: str, body: Undo, author: Liner) -> dict:
         """Put the route back as it was before one of its changes: that change and every later one to it."""
         if body.txid is None:
             raise routes.Invalid(tx("say before which change"))
@@ -707,14 +707,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.detail(conn, route_id)
 
     @app.post(f"{V1}/between", status_code=201)
-    def lay_out(body: Way, author: Editor) -> dict:
+    def lay_out(body: Way, author: Liner) -> dict:
         """Make a new route through the points."""
         with write.connection() as conn:
             return routes.detail(conn, routes.lay_out(conn, author, body.points, body.code or "",
                                                       body.name, body.reach_m, season=body.season))
 
     @app.post(f"{V1}/{{route_id}}/between")
-    def lay_out_again(route_id: str, body: Way, author: Editor) -> dict:
+    def lay_out_again(route_id: str, body: Way, author: Liner) -> dict:
         """Replace the route's stretches by the shortest way through the points."""
         if body.version is None:
             raise routes.Invalid(tx("say which version of the route this replaces"))
@@ -827,7 +827,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return utno_says(route, address)
 
     @app.post(V1, status_code=201)
-    def make(body: Make, author: Editor) -> dict:
+    def make(body: Make, author: Liner) -> dict:
         """Make a route candidate yours, under a code of your choosing."""
         with write.connection() as conn:
             return routes.detail(conn, routes.make(conn, body.candidate_id, author, body.code))
@@ -876,14 +876,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"told": told, "route": routes.detail(conn, route_id)}
 
     @app.post(f"{V1}/{{route_id}}/pieces", status_code=201)
-    def add_piece(route_id: str, body: Piece, author: Editor) -> dict:
+    def add_piece(route_id: str, body: Piece, author: Liner) -> dict:
         """Add another candidate to the route, as a further piece of it."""
         with write.connection() as conn:
             routes.add_piece(conn, route_id, body.version, body.candidate_id, author)
             return routes.detail(conn, route_id)
 
     @app.post(f"{V1}/{{route_id}}/crossings", status_code=201)
-    def add_crossing(route_id: str, body: Crossing, author: Editor) -> dict:
+    def add_crossing(route_id: str, body: Crossing, author: Liner) -> dict:
         """Join two points of the route over water, over a glacier, or by a short walk."""
         with write.connection() as conn:
             routes.add_crossing(conn, route_id, body.version, body.from_node, body.to_node,
@@ -891,13 +891,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.detail(conn, route_id)
 
     @app.delete(f"{V1}/{{route_id}}/legs/{{edge_id}}")
-    def remove_leg(route_id: str, edge_id: str, version: int, author: Editor) -> dict:
+    def remove_leg(route_id: str, edge_id: str, version: int, author: Liner) -> dict:
         with write.connection() as conn:
             routes.remove_leg(conn, route_id, version, edge_id, author)
             return routes.detail(conn, route_id)
 
     @app.delete(f"{V1}/{{route_id}}", status_code=204)
-    def retire(route_id: str, author: Editor, why: Annotated[str | None, Query(max_length=400)] = None) -> Response:
+    def retire(route_id: str, author: Liner, why: Annotated[str | None, Query(max_length=400)] = None) -> Response:
         """Withdraw the route. Its candidates go back to being candidates. Said why, Kartverket is asked to take
         its number off wherever it is."""
         with write.connection() as conn:

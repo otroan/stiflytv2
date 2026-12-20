@@ -16,7 +16,7 @@ from stiflyt2 import height, seasons
 from stiflyt2.api import auth, mcp
 from stiflyt2.api.owned_routes import Seen
 from stiflyt2.api.params import Season
-from stiflyt2.api.places import Editor
+from stiflyt2.api.places import Liner
 from stiflyt2.domain import routes
 from stiflyt2.ops import tracks, undo
 from stiflyt2.say import tx
@@ -176,7 +176,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return routes.tracks_along(conn, edge_id)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/track")
-    def lay(edge_id: Annotated[str, Path(max_length=40)], body: OnTrack, author: Editor, _: May, seen: Seen = None) -> dict:
+    def lay(edge_id: Annotated[str, Path(max_length=40)], body: OnTrack, author: Liner, _: May, seen: Seen = None) -> dict:
         """Lay a stretch on a track: its line becomes the track's way between its ends. Or preview that."""
         with (read if body.dry_run else write).connection() as conn:
             routes.as_seen(conn, edge_id, None if body.dry_run else seen)
@@ -216,7 +216,7 @@ class LayOnTrack(mcp.Args):
     dry_run: mcp.DryRun = True
 
 
-@mcp.tool("Lay a stretch on a GPX track", changes=True, feature="tracks")
+@mcp.tool("Lay a stretch on a GPX track", changes=True, feature="tracks", lines=True)
 def lay_on_track(c: mcp.Call, a: LayOnTrack) -> dict:
     """Lay a stretch on a GPX track that somebody walked: its line becomes the track's way between the stretch's two
     ends (the track cleaned; the ends stay where they are). Without a track, the tracks that pass both ends within

@@ -35,7 +35,7 @@ from stiflyt2 import access, field, oauth, practice
 from stiflyt2 import scope as limits
 from stiflyt2.config import settings
 from stiflyt2.features import FEATURES
-from stiflyt2.say import tx
+from stiflyt2.say import later, tx
 
 log = logging.getLogger("stiflyt2.auth")
 
@@ -211,6 +211,18 @@ def may(feature: str):
 
 
 editor = may("routes")          # the one whose change to the routes this is: a route responsible
+LINES_REFUSED = later("you may change what is said about the routes, not where they go: their lines, ends and junctions "
+                      "need the editor role")
+
+
+def liner(request: Request) -> Author:
+    """The one whose change to where the routes go this is: one who changes the routes, and their lines too."""
+    author = editor(request)
+    if not person_of(request).lines:
+        raise HTTPException(403, tx(LINES_REFUSED))
+    return author
+
+
 operator = may("signs")         # the one whose decision about signs this is: operations, or a route responsible
 
 

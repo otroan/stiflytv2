@@ -564,7 +564,7 @@ async function openAnchor(id, lngLat, finding) {
         el("span", { class: "sub" }, `${list[0].offset_m} m: `),
         ...list.flatMap((e, i) => [i ? ", " : "", el("button", { class: "link", title: e.name || "", onclick: () => selectRoute(e.route_id) }, e.label)]))),
       a.place_id ? el("div", { class: "actions" }, el("button", { class: "btn main", onclick: () => openPlace(a.place_id) }, tx("Open your place")))
-        : EDITOR ? el("form", { onsubmit: make, style: "margin-top:8px" },
+        : LINES ? el("form", { onsubmit: make, style: "margin-top:8px" },
             a.named ? "" : el("label", { class: "sub" }, tx("Called"), nameInput),
             el("div", { class: "actions" }, el("button", { class: "btn main" }, tx("Make this a place")))) : "");
   } catch (err) { body.replaceChildren(el("div", { class: "error" }, tx`Could not load: ${err.message}`)); }
@@ -877,7 +877,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           : hidden === 1 ? tx`1 more route here is not maintained by ${whose.replace(/^.*\| /, "")}, and is not listed. ` : tx`${hidden} more routes here are not maintained by ${whose.replace(/^.*\| /, "")}, and are not listed. `,
         el("button", { class: "link", onclick: () => { othersToo = !othersToo; loadArea(true, true); } }, othersToo ? tx("Leave them out") : tx("List them too"))) : "",
       filter, list,
-      EDITOR ? el("div", { class: "actions" },
+      LINES ? el("div", { class: "actions" },
         el("button", { class: "btn", title: tx("Click where it starts and where it goes: it is laid along the shortest way over your stretches and Turrutebasen's"), onclick: () => startRouting() }, tx("New route between points")),
         clean ? el("button", { class: "btn main", title: whose ? tx`Only the routes ${whose.replace(/^.*\| /, "")} looks after, and the huts and parking places where they end` : tx("Every association's, and the huts and parking places where they end"), onclick: async e => {
           e.target.disabled = true; e.target.textContent = tx("Making them yours…");
@@ -917,7 +917,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           tx`${Math.round(100 * r.beside_m / r.was_m)} % beside a mapped line. ${km(r.was_m / 1000)} becomes ${km(r.length_m / 1000)}; ${r.stretches === 1 ? tx("one stretch") : tx`${r.stretches} stretches`}, ${Math.round(r.moves_m)} m at most`
             + (r.between_m ? tx`. ${km(r.between_m / 1000)} of it lies further off, between parts beside a path, and takes the path there` : ""),
           r.done ? el("span", { class: "tag yours", style: "margin-left:6px" }, tx("done")) : ""),
-        EDITOR ? el("button", { class: "btn quiet", onclick: async e => {
+        LINES ? el("button", { class: "btn quiet", onclick: async e => {
           e.stopPropagation(); e.target.disabled = true; e.target.textContent = tx("Doing it…");
           try {
             const now = await get(`owned/routes/${r.id}`);
@@ -931,7 +931,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           found.routes.length ? tx`${found.routes.length} of ${found.compared} routes would change if laid on them. Where nothing is mapped beside a route, its line stays.`
                               : tx("Every route lies on them wherever they run beside it.")),
         el("div", { class: "actions" },
-          EDITOR && open.length > 1 ? el("button", { class: "btn main", title: tx("One action, which Undo takes back. Stretches of routes you have said are done are left as they are. Only where a path or road runs beside a route: what lies further off, between such parts, is laid route by route, where the line is shown first."), onclick: async e => {
+          LINES && open.length > 1 ? el("button", { class: "btn main", title: tx("One action, which Undo takes back. Stretches of routes you have said are done are left as they are. Only where a path or road runs beside a route: what lies further off, between such parts, is laid route by route, where the line is shown first."), onclick: async e => {
             e.target.disabled = true; e.target.textContent = tx("Laying them… this takes a while");
             try {
               const did = await send("POST", `areas/${area}/mapped?season=${season}`);
@@ -980,10 +980,10 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           const of = found.filter(p => p.kind === kind);
           return of.length ? el("details", { open: was.has(KINDS[kind]) },
             el("summary", { style: "font-weight:500" }, `${KINDS[kind]} (${of.length})`),
-            EDITOR && of.length > 1 ? el("div", { class: "actions" }, el("button", { class: "btn main", onclick: e => approve(of, e.target) }, tx`Approve all ${of.length}`)) : "",
+            LINES && of.length > 1 ? el("div", { class: "actions" }, el("button", { class: "btn main", onclick: e => approve(of, e.target) }, tx`Approve all ${of.length}`)) : "",
             el("ul", {}, ...of.map(p => el("li", { class: "hit", tabindex: 0, title: p.text, onclick: () => look(p), onkeydown: k => { if (k.key === "Enter") look(p); } },
               el("span", { class: "grow", style: "white-space:normal" }, p.text),
-              EDITOR ? el("button", { class: "btn quiet", onclick: e => { e.stopPropagation(); approve([p], e.target); } }, tx("Approve")) : "")))) : "";
+              LINES ? el("button", { class: "btn quiet", onclick: e => { e.stopPropagation(); approve([p], e.target); } }, tx("Approve")) : "")))) : "";
         })));
     }).catch(err => { proposed.replaceChildren(el("div", { class: "error" }, tx`Could not work out proposals: ${err.message}`)); });
     // The odd things: where to look, not what is wrong. A click shows the spot; the code opens the route.
@@ -1116,7 +1116,7 @@ async function selectRoute(id, sure) {
   const codeBox = el("input", { type: "text", value: r.label, "aria-label": tx("Code for your route"), maxlength: 40, style: "width:9em" });
   const yours = r.owned_route_id
     ? el("div", { class: "actions" }, el("button", { class: "btn main", onclick: () => openOwnedRoute(r.owned_route_id) }, tx("Open your route")))
-    : EDITOR ? el("form", { class: "actions", onsubmit: async e => {
+    : LINES ? el("form", { class: "actions", onsubmit: async e => {
         e.preventDefault();
         try { await makeRouteYours(r.id, codeBox.value); }
         catch (err) { selected.append(el("div", { class: "error", role: "alert" }, tx`Not made yours: ${err.message}`)); }
@@ -1269,6 +1269,9 @@ for (const id of [...CLICKABLE, "owned-places", "owned-access", "yours-marked", 
 // ---- Your places (ADR-002): adopt a proposed anchor, then edit the place. ----
 const placeBox = document.getElementById("place"), hintBox = document.getElementById("hint");
 let EDITOR = null, pick = null, adopted = [], building = null;
+// Whether one may change where the routes go too (the feature `lines`): their lines, ends and junctions, where places
+// lie, and which routes there are. One who may change only what is said of them gets none of those handles.
+let LINES = false;
 // While a place is open, a small diamond marks its reference point (the building).
 function markBuilding(place) {
   if (building) { building.remove(); building = null; }
@@ -1517,7 +1520,7 @@ async function refreshEditing() {
   const footer = document.getElementById("editing");
   try {
     const e = await get("editing");
-    EDITOR = e.editor;
+    EDITOR = e.editor; LINES = Boolean(e.editor && e.lines);
     document.getElementById("footwho").textContent = EDITOR ? (e.sign_in ? tx`Signed in as ${EDITOR}` : tx`Changes are recorded as ${EDITOR}`) : e.sign_in ? tx`Signed in as ${e.reader}, to look` : tx("Read-only");
     const out = e.sign_in ? el("button", { class: "link", onclick: async () => { await send("POST", "auth/logout"); location.reload(); } }, tx("Sign out")) : "";
     if (!EDITOR) { footer.replaceChildren(e.sign_in ? tx`Signed in as ${e.reader}, to look. Changing routes needs the editor role. ` : tx("Read-only: no editor is set on the server."), out); return; }
@@ -1656,7 +1659,7 @@ function renderPlace(place, problem) {
   placeBox.hidden = false;
   markBuilding(place);
   const main = place.access_points.find(p => p.is_primary);
-  const can = Boolean(EDITOR);
+  const can = Boolean(EDITOR), lines = can && LINES;
   // Every change goes to the server, then the panel and the map are redrawn from its answer.
   const change = async request => {
     try { const next = await request(); await refreshOwned(); refreshEditing(); if (next) renderPlace(next); afterPlaceChange(); return next; }
@@ -1677,8 +1680,8 @@ function renderPlace(place, problem) {
     el("span", { class: "num" }, p.is_primary ? "" : tx`${p.from_primary_m} m away`),
     el("div", { class: "actions", style: "grid-column:1/-1;margin:0" },
       el("button", { class: "btn quiet", onclick: () => go([p.lon, p.lat], 16) }, tx("Show")),
-      can && !p.is_primary ? el("button", { class: "btn quiet", onclick: () => patch({ primary_node_id: p.id }) }, tx("Make primary")) : "",
-      can && !p.is_primary ? el("button", { class: "btn quiet", onclick: () => change(() => send("DELETE", `places/${place.id}/access-points/${p.id}`)) }, tx("Take out of place")) : ""))));
+      lines && !p.is_primary ? el("button", { class: "btn quiet", onclick: () => patch({ primary_node_id: p.id }) }, tx("Make primary")) : "",
+      lines && !p.is_primary ? el("button", { class: "btn quiet", onclick: () => change(() => send("DELETE", `places/${place.id}/access-points/${p.id}`)) }, tx("Take out of place")) : ""))));
   const total = place.connectors.reduce((sum, c) => sum + c.length_m, 0);
 
   // Round the place: route ends that are not arrival points of it, and other places that may be the same one.
@@ -1710,14 +1713,14 @@ function renderPlace(place, problem) {
         el("span", { class: "num" }, tx`${e.metres} m away`),
         el("div", { class: "actions", style: "grid-column:1/-1;margin:0" },
           el("button", { class: "btn quiet", onclick: () => go([e.lon, e.lat], 16.5) }, tx("Show")),
-          can && !e.place_id ? el("button", { class: "btn quiet", title: tx("The junction becomes an arrival point of this place. No route is changed."), onclick: () => change(() => send("POST", `places/${place.id}/access-points/${e.id}`)) }, tx("It is an arrival point")) : "",
-          ...(can && main ? ending.map(r => el("button", { class: "btn quiet", title: tx("The route is carried on, or cut back, to where the routes arrive at this place. Shown first."), onclick: () => endHere(e, r) }, tx`End ${r.code} at the primary one`)) : []))); });
+          lines && !e.place_id ? el("button", { class: "btn quiet", title: tx("The junction becomes an arrival point of this place. No route is changed."), onclick: () => change(() => send("POST", `places/${place.id}/access-points/${e.id}`)) }, tx("It is an arrival point")) : "",
+          ...(lines && main ? ending.map(r => el("button", { class: "btn quiet", title: tx("The route is carried on, or cut back, to where the routes arrive at this place. Shown first."), onclick: () => endHere(e, r) }, tx`End ${r.code} at the primary one`)) : []))); });
     const others = found.places.map(o => el("li", { class: "point" },
       el("div", {}, el("span", { class: "routes" }, o.name), `, ${KIND[o.kind]}` + (o.same_name ? tx(", the same name") : "")),
       el("span", { class: "num" }, tx`${o.metres} m away`),
       el("div", { class: "actions", style: "grid-column:1/-1;margin:0" },
         el("button", { class: "btn quiet", onclick: () => openPlace(o.id) }, tx("Open it")),
-        can ? el("button", { class: "btn quiet", title: tx("This place stays, with its name and kind, and takes over the other's arrival points. The other is withdrawn."), onclick: () => {
+        lines ? el("button", { class: "btn quiet", title: tx("This place stays, with its name and kind, and takes over the other's arrival points. The other is withdrawn."), onclick: () => {
           if (!confirm(tx`Take ${o.name} (${KIND[o.kind]}) into ${place.name} (${KIND[place.kind]})? ${place.name} keeps its name, kind and building mark, and takes over the ${many(o.access_points, "arrival point", "arrival points")} of the other, which is withdrawn. No route is changed. Undo takes it back.`)) return;
           change(() => send("POST", `places/${place.id}/merge/${o.id}`, { version: place.version }));
         } }, tx("They are one place: take it in")) : "")));
@@ -1736,8 +1739,8 @@ function renderPlace(place, problem) {
       el("span", { class: "sub", style: "align-self:center" }, tx("if it is right as it is"))) : "",
     can ? el("div", { class: "actions" },
       el("button", { class: "btn", onclick: () => { rename.hidden = false; nameInput.focus(); nameInput.select(); } }, tx("Rename")), kind,
-      el("button", { class: "btn", onclick: () => startPick(tx("Click where the building is."),
-        at => patch({ lon: at.lng, lat: at.lat })) }, tx("Move the building mark"))) : "",
+      lines ? el("button", { class: "btn", onclick: () => startPick(tx("Click where the building is."),
+        at => patch({ lon: at.lng, lat: at.lat })) }, tx("Move the building mark")) : "") : "",
     main ? el("div", { class: "sub" }, main.from_reference_m > 2
       ? tx`The building (the diamond on the map) is ${main.from_reference_m} m from where the routes arrive.`
       : tx("The building is where the routes arrive.")) : "",
@@ -1747,7 +1750,7 @@ function renderPlace(place, problem) {
       ? tx("Where routes arrive on the ground. The place is drawn at the primary one, and distances to the place are measured to it.")
       : tx("Where routes arrive on the ground. The place is drawn here.")),
     points,
-    can ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => startPick(tx("Click where the new access point is."),
+    lines ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => startPick(tx("Click where the new access point is."),
       at => change(() => send("POST", `places/${place.id}/access-points`, { lon: at.lng, lat: at.lat }))) }, tx("Add access point"))) : "",
     el("div", { class: "sub" }, place.connectors.length
       ? tx`${many(place.connectors.length, "connector", "connectors")}, ${total} m in all, join them to the primary one as straight lines.`
@@ -1760,7 +1763,7 @@ function renderPlace(place, problem) {
     el("div", { class: "actions", style: "margin-top:12px" },
       el("button", { class: "btn", onclick: () => go(main ? [main.lon, main.lat] : [place.lon, place.lat], 15.5) }, tx("Show on map")),
       el("button", { class: "btn", onclick: closePlace }, tx("Close")),
-      can ? el("button", { class: "btn quiet", onclick: async () => {
+      lines ? el("button", { class: "btn quiet", onclick: async () => {
         if (!confirm(tx`Withdraw ${place.name}? Its access points and connectors go with it, and the proposal comes back.`)) return;
         try { await send("DELETE", `places/${place.id}`); closePlace(); await refreshOwned(); refreshEditing(); afterPlaceChange(); }
         catch (err) { renderPlace(place, err.message); }
@@ -1935,7 +1938,7 @@ function stretchPopup(f, at) {
   const act = (label, run, main) => el("button", { class: main ? "btn main" : "btn", onclick: () => { popup.remove(); run(); } }, label);
   const popup = new maplibregl.Popup({ maxWidth: "300px" }).setLngLat(at).setDOMContent(el("div", { class: "pop" },
     el("h3", {}, tx`Stretch of ${st.codes}`), el("div", {}, facts),
-    mine ? el("div", { class: "sub", style: "margin:4px 0" }, fixing ? tx("Drag the line to pull it onto a path or road nearby.") : tx`Drag the line to send ${route.code} another way.`) : "",
+    mine && LINES ? el("div", { class: "sub", style: "margin:4px 0" }, fixing ? tx("Drag the line to pull it onto a path or road nearby.") : tx`Drag the line to send ${route.code} another way.`) : "",
     mine && JSON.parse(st.routes || "[]").length > 1 ? el("div", { class: "sub", style: "margin:4px 0" }, tx("Shared with "),
       ...JSON.parse(st.routes).filter(r => r.id !== route.id).flatMap((r, i) => [i ? ", " : "", el("button", { class: "link", onclick: () => { popup.remove(); openOwnedRoute(r.id); } }, r.code)]),
       tx(": a change to the line shows on them too.")) : "",
@@ -1958,16 +1961,16 @@ function stretchPopup(f, at) {
         return tx`Drawn: ${r.length_m} m, from ${r.was_m} m.`;
       }))),
     ] : mine ? [
-      route.length.legs === 1
+      ...(LINES ? [route.length.legs === 1
         ? act(tx`Withdraw ${route.code}: this is its only stretch`, () => withdrawRoute(route))
         : act(tx`Take it out of ${route.code}`, () => attempt(async () => {
             await send("DELETE", `owned/routes/${route.id}/legs/${st.edge_id}?version=${route.version}`);
             return tx`Taken out of ${route.code}. The stretch stays for other routes.`;
-          })),
+          }))] : []),
       act(tx("Change what it is"), () => stretchForm(st, at, () => reloadOpen(tx("Stretch changed.")))),
-      act(tx("Divide it here"), divide),
+      ...(LINES ? [act(tx("Divide it here"), divide)] : []),
       act(tx("Someone else maintains it here"), () => maintainerForm(st, at)),
-      act(tx("Fix the line itself"), () => setFixing(true)),
+      ...(LINES ? [act(tx("Fix the line itself"), () => setFixing(true))] : []),
     ] : [])))).addTo(map);
 }
 // Laying a stretch on a GPX track (the feature `tracks`): the tracks that pass both its ends, each with the line the
@@ -2114,7 +2117,7 @@ function showWould(geometry) {      // the lines a change would give, or null to
 }
 const fade = on => { for (const id of [...YOURS, "selected-halo", "yours-edge"]) map.setPaintProperty(id, "line-opacity", on ? 0.3 : id === "selected-halo" ? 0.75 : id === "yours-edge" ? 0.9 : 1); };
 map.on("mousedown", e => {
-  if (!openRoute || pick || draft || routing || settling || e.originalEvent.button !== 0) return;
+  if (!openRoute || !LINES || pick || draft || routing || settling || e.originalEvent.button !== 0) return;
   // Of the dots under the pointer: in route mode an end, which is the only handle there; else the nearest.
   const dots = map.queryRenderedFeatures(around(e.point, 9), { layers: ["selected-nodes"] });
   const off = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - e.point.y); };
@@ -2519,7 +2522,7 @@ function renderOwnedRoute(route, problem, note) {
           (m.between_m ? tx` ${km(m.between_m / 1000)} of it lies further off than 25 m, between parts that run beside a path: there it takes the path between them.` : ""))
         : el("div", { class: "sub", style: "margin-top:4px" }, pct ? tx("It lies on them wherever they run beside it.") : tx("Nothing is mapped beside it.")),
       m.stretches ? el("div", { class: "actions" }, show,
-        can ? el("button", { class: "btn", title: tx("Changes the line itself, which every route on it shares. Undo takes it back."), onclick: () => attempt(async () => {
+        can && LINES ? el("button", { class: "btn", title: tx("Changes the line itself, which every route on it shares. Undo takes it back."), onclick: () => attempt(async () => {
           const done = await send("POST", `owned/routes/${route.id}/mapped`, { version: route.version });
           return tx`Laid on the mapped paths and roads beside it: ${km(done.length_m / 1000)}, from ${km(done.was_m / 1000)}.`;
         }) }, tx("Lay it on them")) : "") : "");
@@ -2539,7 +2542,7 @@ function renderOwnedRoute(route, problem, note) {
     return el("li", { class: "point" },
       el("div", {}, tx`A gap of ${gap.metres >= 1000 ? km(gap.metres / 1000) : `${gap.metres} m`} between two loose ends`),
       el("button", { class: "btn quiet", onclick: () => { if (a && b) map.fitBounds([[Math.min(a.lon, b.lon), Math.min(a.lat, b.lat)], [Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)]], { padding: 120, maxZoom: 15, animate: !calm }); } }, tx("Show")),
-      can ? el("div", { class: "actions", style: "grid-column:1/-1;margin:0" },
+      can && LINES ? el("div", { class: "actions", style: "grid-column:1/-1;margin:0" },
         join(gap, "water", tx("Join over water")), join(gap, "glacier", tx("Join over glacier")), join(gap, "connector", tx("Join on foot"))) : "");
   });
   // With more than two ends, each end hangs on a twig from the fork: taking a twig out removes that end.
@@ -2561,7 +2564,7 @@ function renderOwnedRoute(route, problem, note) {
       if (name === null) return;
       change(async () => { await send("POST", "places/at-junction", { node_id: e.id, name }); return get(`owned/routes/${route.id}`); });
     } }, e.near ? tx`Make ${e.near} a place` : tx("Make a place here")) : "",
-    can && twigOf(e) ? el("button", { class: "btn quiet", onclick: k => { k.stopPropagation(); takeOut(twigOf(e)); } }, tx("Take this end out")) : "")));
+    can && LINES && twigOf(e) ? el("button", { class: "btn quiet", onclick: k => { k.stopPropagation(); takeOut(twigOf(e)); } }, tx("Take this end out")) : "")));
   const unnamed = route.name || route.generated_name ? "" : el("div", { class: "sub", style: "margin-top:4px" },
     route.shape === "branched" ? tx`It gets its name from the places at its two ends, and it has ${route.ends.length} ends. Take the ends that do not belong out.`
     : route.shape === "pieces" ? tx("It gets its name from the places at its two ends, once its pieces are joined.")
@@ -2573,7 +2576,7 @@ function renderOwnedRoute(route, problem, note) {
 
   // Other parts Turrutebasen files under the same code, which may belong to this route.
   const more = el("div", {});
-  if (can && route.sources.length) {
+  if (can && LINES && route.sources.length) {
     get("routes", { q: route.sources[0].code, limit: 30 }).then(list => {
       const mine = new Set(route.sources.map(s => s.candidate_id));
       const others = list.filter(c => c.code === route.sources[0].code && !mine.has(c.id));
@@ -2583,7 +2586,7 @@ function renderOwnedRoute(route, problem, note) {
     }).catch(() => {});
   }
 
-  const hands = can ? el("details", { class: "how", style: "margin:6px 0" }, el("summary", {}, fixing ? tx("How the line itself is fixed") : tx("How to change it on the map")),
+  const hands = can && LINES ? el("details", { class: "how", style: "margin:6px 0" }, el("summary", {}, fixing ? tx("How the line itself is fixed") : tx("How to change it on the map")),
     fixing ? el("div", { class: "sub" }, tx("You are fixing the line itself, which every route on it shares. Drag a white dot to move a junction: it lands on a path or road, "),
         tx("and joins another junction it is dropped on. Drag the line to pull it onto a path or road. Click a stretch to lay it on the path, divide it or say what it is. "),
         tx("A stretch drawn by hand, over a glacier or through the terrain, goes straight from corner to corner and is pulled like a rubber band: drag a corner, the small dots, to move it, or the line between two corners to make a new one."))
@@ -2595,7 +2598,7 @@ function renderOwnedRoute(route, problem, note) {
         route.length.glacier_m || ownedLines.features.some(f => FREE.includes(f.properties.kind) && f.properties.codes.split(", ").includes(route.code))
           ? tx(" A stretch drawn by hand, over a glacier or through the terrain, is the exception: it is pulled like a rubber band. Drag a corner, the small dots, to move it, or the line between two corners to make a new one.") : ""),
   ) : "";
-  const tools = can ? el("div", { class: "actions", style: "margin-top:8px" },
+  const tools = can && LINES ? el("div", { class: "actions", style: "margin-top:8px" },
       fixing ? el("button", { class: "btn main", onclick: () => setFixing(false) }, tx("Back to the route"))
         : el("button", { class: "btn", title: tx("For when the line lies wrong on the map: move junctions, pull the line onto a path, divide a stretch"), onclick: () => setFixing(true) }, tx("Fix the line itself")),
       fixing ? "" : el("button", { class: "btn", title: tx("Click where it starts and where it goes, and it is laid along the shortest way over what exists"), onclick: () => startRouting(route) }, tx("Lay out again")),
@@ -2788,7 +2791,7 @@ function renderOwnedRoute(route, problem, note) {
     el("ol", { class: "log" }, ...route.history.map(e => el("li", {},
       el("span", {}, new Date(e.at).toLocaleString(DATES, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
       el("span", {}, (ROUTE_EVENT[e.type] || (() => e.type))(e.payload), el("span", { class: "sub" }, `, ${e.author}`))))),
-    can ? el("div", { class: "actions" }, el("button", { class: "btn", title: tx("Take back the changes to this route and its line, as far back as you choose. What was done to other routes in between stays."), onclick: showBack }, tx("Put it back as it was…"))) : "",
+    can && LINES ? el("div", { class: "actions" }, el("button", { class: "btn", title: tx("Take back the changes to this route and its line, as far back as you choose. What was done to other routes in between stays."), onclick: showBack }, tx("Put it back as it was…"))) : "",
     backBox,
     el("div", { class: "actions", style: "margin-top:12px" },
       el("button", { class: "btn", onclick: () => { if (route.bbox) map.fitBounds([[route.bbox[0], route.bbox[1]], [route.bbox[2], route.bbox[3]]], { padding: 60, maxZoom: 15, animate: !calm }); } }, tx("Show on map")),
@@ -2799,7 +2802,7 @@ function renderOwnedRoute(route, problem, note) {
         !D && route.length.legs ? el("button", { class: "btn", title: tx("Given up in the terrain, and kept here with its history"), onclick: () => { discForm.hidden = false; whyInput.focus(); } }, tx("It is discontinued")) : "",
         !U && route.length.legs ? el("button", { class: "btn", title: tx("Kept here, and not shown to the public"), onclick: () => unpublish(null) }, tx("It is not to be published")) : "",
         !route.manual ? el("button", { class: "btn", title: tx("For a person to look at: drawn apart on the maps until it is said to be done"), onclick: () => toManual(null) }, tx("Put it on the manual list")) : "",
-        el("button", { class: route.length.legs ? "btn" : "btn main", title: tx("Takes the route out of what is yours. Undo brings it back."), onclick: () => withdrawRoute(route) }, tx("Withdraw route")))) : "",
+        LINES ? el("button", { class: route.length.legs ? "btn" : "btn main", title: tx("Takes the route out of what is yours. Undo brings it back."), onclick: () => withdrawRoute(route) }, tx("Withdraw route")) : "")) : "",
     discForm);
   selected.scrollIntoView({ block: "nearest" });
 }

@@ -59,12 +59,13 @@ def people(conn) -> dict:
 
 
 def _may_change(who: access.Person) -> list[str]:
-    """What one may change, by what the service lets through: the routes (and places and lines) for one who has
-    `routes`; signs for one who has `signs`; issues, reports, photos and tracks for either of them who has the feature
-    too. Nothing for one who has neither, whatever else they may look at."""
+    """What one may change, by what the service lets through: the routes, their lines and the places for one who
+    has `routes` and `lines`; what is said of them for one who has `routes` alone (`routes_said`); signs for one who
+    has `signs`; issues, reports, photos and tracks for either of them who has the feature too. Nothing for one who
+    has neither, whatever else they may look at."""
     if not (who.edits or who.operates):
         return []
-    return ((["routes"] if who.edits else []) + (["signs"] if who.operates else [])
+    return ((["routes" if who.lines else "routes_said"] if who.edits else []) + (["signs"] if who.operates else [])
             + [f for f in ("issues", "reports", "photos", "tracks") if who.has(f)])
 
 

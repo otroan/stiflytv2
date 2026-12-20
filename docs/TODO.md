@@ -1131,6 +1131,34 @@ obvious how, so not begun:
 - With dates (when each route is staked, opened and taken in, from the area contact or the stakers' GPX, ADR-006
   "What is left"), the map could say them, or be made for a date: what is staked now.
 
+## DNT's routes for others: an open trail base (asked 2026-12-20)
+
+The route responsible wants the tool to offer UT.no and others DNT's own trail
+base, whatever Kartverket takes into Turrutebasen: the routes, the huts with
+their state and opening times, the winter routes with when they are staked,
+bridges and summer bridges with their state, and more. Settled 2026-12-20:
+
+- **Licence**: CC BY 4.0, as Turrutebasen. What lies abroad on OpenStreetMap
+  (ODbL) is kept apart, in a layer of its own under its own licence.
+- **Who**: open to everybody in time; at first for agreed users with a key.
+- **What is not done**: published, with a flag (`checked`), not held back.
+- **UT.no runs PostGIS**: a nightly dump of a schema of its own, made for
+  publishing (not the working database: no editors' names, history, owners,
+  the manual list or e-mail addresses), and a GeoPackage of the same, with
+  checksums, the latest 14 kept.
+- **The huts' state and opening times** are kept in UT-admin, fed by the
+  associations each for theirs (who exactly is not known): read from there,
+  not kept here.
+
+Proposed order: (1) the publishing schema and the nightly files of what the
+tool has (routes of both seasons, places, stretches, notices); (2) a read API
+(OGC API – Features, a feed of changes since a time, keys); (3) new parts:
+the huts read from UT-admin, bridges and summer bridges along the stretches
+(UT-admin has 241 bridges, with no position), when winter routes are staked;
+(4) an agreement with UT.no. Kartverket can be given the same GeoPackage, and
+the corrections as a GeoPackage in Turrutebasen's own terms (`fotrute`,
+`skiloype`, by `lokalid`).
+
 ## Admin (asked 2026-12-19, a first part built the same day)
 
 The route responsible asked for a tab for whoever looks after the tool: who is

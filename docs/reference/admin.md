@@ -14,7 +14,8 @@ the stone and the name lead back to the front page.
   the assistants and scripts that work as them: the assistants they have
   connected by signing in, and their tokens by name and when each was last
   used. A token itself is never shown. What one may change is what the
-  service lets through: routes and places with `routes`, signs with `signs`,
+  service lets through: routes, their lines and places with `routes` and
+  `lines`, what is said of them with `routes` alone, signs with `signs`,
   and issues, reports, photos and tracks with either of those and the feature
   too; then where, if that is limited. One with neither changes nothing, and
   it says so ("looks only"), whatever else they may look at.

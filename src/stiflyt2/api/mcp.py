@@ -143,17 +143,19 @@ class Tool:
     writes: bool            # needs a connection that may write, though it keeps nothing
     operations: bool = False    # about signs and work, not routes: the operations role is enough to change
     feature: str | None = None  # the feature it belongs to (ADR-005): only who has it sees the tool and may call it
+    lines: bool = False         # changes where routes go (their lines, ends, junctions, which there are): needs `lines`
 
 
 TOOLS: dict[str, Tool] = {}
 
 
-def tool(title: str, *, changes: bool = False, writes: bool = False, operations: bool = False, feature: str | None = None):
+def tool(title: str, *, changes: bool = False, writes: bool = False, operations: bool = False, feature: str | None = None,
+         lines: bool = False):
     """Register a function as a tool. Its docstring is the description; its second argument's type, the input."""
     def register(fn):
         args = next(t for n, t in get_type_hints(fn).items() if n not in ("c", "return"))
         TOOLS[fn.__name__] = Tool(fn.__name__, title, " ".join((fn.__doc__ or "").split()), args, fn, changes,
-                                  changes or writes, operations, feature)
+                                  changes or writes, operations, feature, lines)
         return fn
     return register
 
@@ -435,7 +437,7 @@ class Make(Args):
                                                                        "jot91/1, or a winter route such as jot11v")
 
 
-@tool("Take a route in from Turrutebasen", changes=True)
+@tool("Take a route in from Turrutebasen", changes=True, lines=True)
 def make_yours(c: Call, a: Make) -> dict:
     """Make a route in Turrutebasen ours, as it is there. It is then not done: a person looks at it. A label
     with a v after the number (jot11v) is one of DNT's winter routes: it is made a winter route, of stretches of
@@ -482,7 +484,7 @@ class MoveEnd(Args):
     dry_run: DryRun = True
 
 
-@tool("Move an end of a route", changes=True)
+@tool("Move an end of a route", changes=True, lines=True)
 def move_end(c: Call, a: MoveEnd) -> dict:
     """Move one end of a route to another spot. It follows our stretches and Turrutebasen's segments there, or
     the mapped paths and roads where none leads (new stretches). Dropped on the route itself it is cut back;
@@ -503,7 +505,7 @@ class Via(Args):
     dry_run: DryRun = True
 
 
-@tool("Send a route another way", changes=True)
+@tool("Send a route another way", changes=True, lines=True)
 def send_via(c: Call, a: Via) -> dict:
     """Send a route by way of another spot: the stretch named gives way to the way round by the spot. Over our
     stretches and Turrutebasen's where they lead, else along mapped paths and roads. No line is moved."""
@@ -521,7 +523,7 @@ class LayOut(Args):
     reach_m: float | None = Field(None, ge=1, le=500)
 
 
-@tool("Make a new route through points", changes=True)
+@tool("Make a new route through points", changes=True, lines=True)
 def lay_out(c: Call, a: LayOut) -> dict:
     """Make a new route of ours through the points. Look at it with `plan_way` first (with the same season): this
     has no dry run. Its code says its season."""
@@ -534,7 +536,7 @@ class LayAgain(Args):
     reach_m: float | None = Field(None, ge=1, le=500)
 
 
-@tool("Lay a route out again through points", changes=True)
+@tool("Lay a route out again through points", changes=True, lines=True)
 def lay_out_again(c: Call, a: LayAgain) -> dict:
     """Replace the stretches of a route by the way through the points. It stays the same route. Look at it
     with `plan_way` first: this has no dry run. A point with no stretch and nothing mapped under it is the
@@ -549,7 +551,7 @@ class StretchOf(Args):
     stretch: Stretch
 
 
-@tool("Take a stretch out of a route", changes=True)
+@tool("Take a stretch out of a route", changes=True, lines=True)
 def take_stretch_out(c: Call, a: StretchOf) -> dict:
     """Take a stretch out of a route. The stretch stays for other routes. Out of the middle it leaves the route
     in two pieces; out of a round trip it opens it."""
@@ -582,7 +584,7 @@ class Divide(Args):
     lat: Lat
 
 
-@tool("Divide a stretch in two", changes=True)
+@tool("Divide a stretch in two", changes=True, lines=True)
 def divide_stretch(c: Call, a: Divide) -> dict:
     """Divide a stretch at the spot on it nearest a point, so that its parts can be said to be different
     things, or a route can end there. Every route on it then uses both parts."""
@@ -621,7 +623,7 @@ class OnMapped(Args):
     dry_run: DryRun = True
 
 
-@tool("Lay a route on the mapped paths beside it", changes=True)
+@tool("Lay a route on the mapped paths beside it", changes=True, lines=True)
 def lay_on_mapped(c: Call, a: OnMapped) -> dict:
     """Lay a route on the mapped paths and roads wherever one runs beside it (within 25 m), and between two such
     parts (or one such part and a junction that lies by a mapped line) where the mapped way between them is
@@ -654,6 +656,8 @@ def set_state(c: Call, a: State) -> dict:
     now = routes.detail(c.conn, rid)
     version, code = now["version"], now["code"]
     if a.state == "withdrawn":
+        if not c.person.lines:
+            raise places.Invalid(auth.LINES_REFUSED)
         routes.retire(c.conn, rid, c.author, a.why)
         return {"route": code, "withdrawn": True}
     if a.state in ("done", "not done"):
@@ -695,7 +699,7 @@ class Approve(Args):
     action: dict = Field(description="The `action` of one proposal, exactly as `proposed` gave it")
 
 
-@tool("Carry out one proposed repair", changes=True)
+@tool("Carry out one proposed repair", changes=True, lines=True)
 def approve_proposal(c: Call, a: Approve) -> dict:
     """Carry out one proposal from `proposed`, as the person who approved it."""
     return {"route": proposals.approve(c.conn, c.author, a.action)}
@@ -990,7 +994,7 @@ class Back(Args):
     txid: int = Field(description="From `changes`: that change and every later change to the route are taken back")
 
 
-@tool("Put a route back as it was", changes=True)
+@tool("Put a route back as it was", changes=True, lines=True)
 def put_back(c: Call, a: Back) -> dict:
     """Put a route back as it was before one of its changes, whoever made them: that change and every later
     one to the route and its line. What was done to other routes in between stays. Look at `changes` first."""
@@ -1071,6 +1075,8 @@ class Server:
         if t.changes and not (person.has(t.feature) if t.feature else person.operates if t.operations else person.edits):
             return _text("you are signed in to look, not to change: ask for the "
                          f"{'operations' if t.operations else 'editor'} role", error=True)
+        if t.lines and not person.lines:
+            return _text(auth.LINES_REFUSED, error=True)
         try:
             args = t.args.model_validate(arguments or {})
         except ValidationError as e:

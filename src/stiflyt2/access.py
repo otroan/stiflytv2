@@ -37,7 +37,7 @@ class Refused(Exception):
 
 ROLES = ("reader", "operations", "editor")      # the three there were at first: each may do what those before it may
 # What those three give of themselves, where nobody has looked the role up (and what they were made as).
-BUILT_IN = {"reader": frozenset(), "operations": frozenset({"signs"}), "editor": frozenset({"routes", "signs"})}
+BUILT_IN = {"reader": frozenset(), "operations": frozenset({"signs"}), "editor": frozenset({"routes", "lines", "signs"})}
 
 
 @dataclass(frozen=True)
@@ -68,6 +68,11 @@ class Person:
     def edits(self) -> bool:
         """Whether this is a route responsible: one who changes the routes."""
         return self.has("routes")
+
+    @property
+    def lines(self) -> bool:
+        """Whether this one may change where the routes go: their lines, ends and junctions, and which there are."""
+        return self.edits and self.has("lines")
 
     @property
     def operates(self) -> bool:
