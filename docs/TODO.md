@@ -4,6 +4,9 @@ What is wanted and not built, by part. Each entry says who asked for it and
 when, and what has to be settled before it can be built. What is being worked
 on now is in `STATUS.md`; what is decided is in the ADRs.
 
+**The review of 2026-12-20** made a plan in four parts (robustness, speed,
+simpler, missing), done in that order and in steps: [docs/plan/review-2026-12.md](plan/review-2026-12.md).
+
 ## The order to build in (agreed 2026-11-19)
 
 The route responsible listed what is missing and agreed to this order. Each
