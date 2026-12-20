@@ -24,9 +24,17 @@ its PostgreSQL 16, PostGIS 3.4 and GDAL 3.8.
 .venv/bin/stiflyt2 routes search bre1
 ```
 
+**On GitHub** the same tests run on every push to `main` and every pull
+request (`.github/workflows/tests.yml`): ruff, then the whole suite, on Ubuntu
+24.04 with PostgreSQL 16, PostGIS, pgRouting and GDAL from Ubuntu, Python 3.12
+and the libraries in `requirements.lock`, as on the server. It needs no
+secrets, and fetches nothing but the packages. The walk through the pages in a
+browser (`tests/browser`) is not among them: it runs against the server.
+
 **The pages** are plain files under `src/stiflyt2/api/static`, with no build
-step; the service reads them from disk at each request and tells the browser
-to ask every time. Scripts are loaded one after the other and share their
+step; the service reads them from disk at each request; a page names each
+script and style it loads by what is in it, and the browser keeps them till
+they change (`api/pages.py`). Scripts are loaded one after the other and share their
 names:
 
 | File | What it is |

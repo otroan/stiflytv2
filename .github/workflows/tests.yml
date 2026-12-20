@@ -1,0 +1,60 @@
+# The tests on every push and pull request (M9 of the review of 2026-12), on what the server runs: Ubuntu 24.04,
+# PostgreSQL 16 with PostGIS and pgRouting, GDAL, Python 3.12, the libraries in requirements.lock. The tests make
+# their own database (stiflyt2_test) and load the fixtures in tests/fixtures; nothing is fetched from Kartverket or
+# elsewhere, and nothing secret is needed.
+#
+# Not here: the walk through the pages in a browser (tests/browser), which runs against the server.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PostgreSQL 16 with PostGIS and pgRouting, and GDAL
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            postgresql-16 postgresql-16-postgis-3 postgresql-16-pgrouting postgresql-client-16 gdal-bin
+          # The roles the tests log in as (stiflyt2_api, stiflyt2_import) have no password: trusted, on this
+          # machine only.
+          printf 'local all all trust\nhost all all 127.0.0.1/32 trust\nhost all all ::1/128 trust\n' \
+            | sudo tee /etc/postgresql/16/main/pg_hba.conf > /dev/null
+          sudo systemctl restart postgresql@16-main
+          createuser -U postgres --superuser "$USER"
+          psql -d postgres -XAtc "SELECT version()"
+          psql -d postgres -XAtc "SELECT name, default_version FROM pg_available_extensions WHERE name IN ('postgis', 'pgrouting')"
+          ogr2ogr --version
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: The checkout's .venv, as the tests and the server have it
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -r requirements.lock
+          .venv/bin/pip install -q --no-deps -e .
+
+      - name: Ruff
+        run: .venv/bin/ruff check src tests migrations
+
+      - name: Tests
+        env:
+          PYTHONPATH: src
+        run: .venv/bin/python -m pytest -q -p no:cacheprovider
