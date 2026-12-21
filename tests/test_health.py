@@ -37,6 +37,7 @@ def checked(conn, hours_ago, outcome="unchanged", detail="", source="turrutebase
 def test_a_night_that_did_not_run_or_went_wrong_is_said_in_words(owner, tmp_path):
     now = datetime.now(UTC)
     owner.execute("DELETE FROM import_control.check_log")
+    owner.execute("UPDATE import_control.activation_log SET activated_at = now() - interval '3 days'")   # the fixtures'
     owner.execute("UPDATE feedback.entry SET seen_at = now() WHERE seen_at IS NULL")
     nothing = health.status(owner, tmp_path, now)
     assert nothing["warnings"] == [
@@ -72,6 +73,12 @@ def test_a_night_that_did_not_run_or_went_wrong_is_said_in_words(owner, tmp_path
     refused = ("A new delivery of turrutebasen was refused last night, as it looks faulty (layer ruteinfopunkt: 9724 of "
                "9754 features changed (more than 50%)). The one before it is still in use, and nothing of yours is changed.")
     assert health.status(owner, tmp_path, now)["warnings"] == [refused]
+    # Let in by hand since (a delivery of it taken into use after the check): no longer to warn of.
+    snapshot = owner.execute("""SELECT snapshot_id FROM import_control.activation_log
+                                WHERE source_key = 'turrutebasen' ORDER BY id DESC LIMIT 1""").fetchone()[0]
+    owner.execute("""INSERT INTO import_control.activation_log (source_key, scope, snapshot_id, activated_at)
+                     VALUES ('turrutebasen', 'NO', %s, now() - interval '30 minutes')""", (snapshot,))
+    assert health.status(owner, tmp_path, now)["warnings"] == []
     checked(owner, 0)       # and a good one has come since
 
     # A job that failed outright says so itself, until somebody has looked at it.

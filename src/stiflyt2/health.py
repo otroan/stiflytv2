@@ -50,10 +50,16 @@ def status(conn, backups: Path, now: datetime | None = None) -> dict:
         warnings.append(tx("The sources were last checked for news {0} ago: the nightly check is not running.",
                            _ago(checked['at'], now)))
     elif checked["failed"]:
+        # The last check of each source, unless a delivery of it was taken into use since: one refused at night and
+        # let in by hand during the day is not to be warned of the next night (the registers, 2026-12-20).
         bad = _rows(conn, """
-            SELECT DISTINCT ON (source_key, scope) source_key, scope, outcome, left(detail, 200) AS detail
-            FROM import_control.check_log WHERE finished_at > now() - make_interval(hours => 30)
-            ORDER BY source_key, scope, finished_at DESC""", {})
+            SELECT c.* FROM (
+                SELECT DISTINCT ON (source_key, scope) source_key, scope, outcome, left(detail, 200) AS detail, finished_at
+                FROM import_control.check_log WHERE finished_at > now() - make_interval(hours => 30)
+                ORDER BY source_key, scope, finished_at DESC) c
+            WHERE NOT EXISTS (SELECT 1 FROM import_control.activation_log a
+                              WHERE a.source_key = c.source_key AND a.scope = c.scope AND a.activated_at > c.finished_at)
+            ORDER BY c.source_key, c.scope""", {})
         bad = [b for b in bad if b["outcome"] in ("error", "rejected")]
         if bad and bad[0]["outcome"] == "rejected":
             # A delivery that was refused: said as what it means for the one who works here, and without
