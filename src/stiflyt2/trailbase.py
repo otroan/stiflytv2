@@ -61,13 +61,24 @@ def _collection(features: list[dict], srid: int | None = SRID) -> dict:
 def _routes(conn) -> list[dict]:
     """Every published route of both seasons, in use and discontinued, with what is said of it and its line in
     Norway. `checked` is whether a person has said it is done."""
+    from stiflyt2.ops import winter
+
     found = []
+    days = winter.this_winter(conn)          # when each winter route is staked and open this winter, as said here
     for season in seasons.SEASONS:
         for f in export.routes_geojson(conn, srid=SRID, season=season, sketches=False, in_norway_only=True)["features"]:
             p = f["properties"]
             p["checked"] = p.pop("checked_by_a_person")
+            if season == seasons.WINTER:
+                said = days.get(p["id"], {})
+                p.update(winter=winter.winter_of(datetime.now(UTC).date()), staked_on=_day(said.get("staked_on")),
+                         opens=_day(said.get("opens")), closes=_day(said.get("closes")))
             found.append(f)
     return found
+
+
+def _day(d) -> str | None:
+    return d.isoformat() if d else None
 
 
 def _abroad(conn) -> list[dict]:

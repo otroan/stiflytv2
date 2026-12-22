@@ -900,5 +900,16 @@
 "Notices that end within a week: put the date on, or let them end.": "Oppslag som går ut innen en uke: flytt datoen, eller la dem gå ut.",
 "Ends {0}.": "Går ut {0}.",
 "You are sent this because you switched on the morning e-mail in Stiflyt. It is switched off in the menu at the top right of the pages: {0}": "Du får denne fordi du har slått på morgenvarselet i Stiflyt. Det slås av i menyen øverst til høyre på sidene: {0}",
-"Stiflyt: {0}": "Stiflyt: {0}"
+"Stiflyt: {0}": "Stiflyt: {0}",
+"say which routes, at most {0}": "si hvilke ruter, høyst {0}",
+"not every route asked for is a route of ours in use": "ikke alle rutene det ble spurt om, er ruter i bruk hos oss",
+"only a winter route is staked and opened: {0} is of the summer": "bare en vinterrute stikkes og åpnes: {0} er sommerens",
+"a winter is the year its spring is in, as 2027": "en vinter er året våren dens er i, som 2027",
+"say one or more of {0}": "si ett eller flere av {0}",
+"{0} is not in the winter {1}: from 1 July {2} until 30 June {1}": "{0} er ikke i vinteren {1}: fra 1. juli {2} til 30. juni {1}",
+"{0} would close before it opens": "{0} ville stenge før den åpner",
+"the track is not tied to that route": "sporet er ikke knyttet til den ruten",
+"when a winter route is staked and open": "når en vinterrute er stikket og åpen",
+"a track tied to a winter route as its staking": "et spor knyttet til en vinterrute som stikkesporet",
+"a track untied from a winter route": "et spor tatt fra en vinterrute"
 }

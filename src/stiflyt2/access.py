@@ -36,7 +36,7 @@ class Refused(Exception):
 
 ROLES = ("reader", "operations", "editor")      # the three there were at first: each may do what those before it may
 # What those three give of themselves, where nobody has looked the role up (and what they were made as).
-BUILT_IN = {"reader": frozenset(), "operations": frozenset({"signs"}), "editor": frozenset({"routes", "lines", "signs"})}
+BUILT_IN = {"reader": frozenset(), "operations": frozenset({"signs"}), "editor": frozenset({"routes", "lines", "signs", "winter"})}
 
 
 @dataclass(frozen=True)

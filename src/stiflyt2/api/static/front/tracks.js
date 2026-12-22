@@ -187,6 +187,7 @@ function renderTrack() {
       ...fact(tx("Added"), tx`${whenSaid(t.made_at)} by ${t.made_by}`)),
     el("div", { class: "sub" }, cleaned.length ? tx`Cleaned: ${cleaned.join("; ")}. The track as it came is the dashed line.` : tx("Nothing was taken out in cleaning.")),
     ...checkedSaid(t, can),
+    ...(season === "winter" ? trackStaking(t) : []),
     cuts.length ? el("h2", { class: "next" }, tx("Cut out by hand")) : "",
     cuts.length ? el("ul", {}, ...cuts.map(x => el("li", { class: "cut" },
       el("span", { class: "grow" }, tx`From ${kmOf(x.from_m)} to ${kmOf(x.to_m)} km of the track as it came (${km((x.to_m - x.from_m) / 1000)})`),

@@ -7,7 +7,7 @@ id). Every route it reached must be one the person may change, as it was before 
 - a route, its stretches (its legs), what it is said to be made from or was called: that route;
 - a stretch's line, a junction, a place: every route that runs over it, or did before in the same change;
 - an issue, a report, a photo, a track, a sign site, a route added to an area, a number kept back: its area, and its
-  route where it has one;
+  route where it has one; when a winter route is staked and open, and a track tied to it: that route;
 - a sign or a post at a junction, a sign point on a stretch: the routes there.
 
 A route is one the person may change where its area (its code's three letters, or an area it is added to) is one of
@@ -38,7 +38,7 @@ class OutOfScope(Exception):
 
 # The rows of operations that say an area, a route, a junction or a stretch.
 _OPS_AREA = ("entry", "report", "photo", "track", "sign_site", "area_route")
-_OPS_ROUTE = ("entry", "report_part", "area_route")
+_OPS_ROUTE = ("entry", "report_part", "area_route", "winter_period", "staking_track")
 _OPS_NODE = ("sign", "sign_post")
 _OPS_EDGE = ("sign_point",)
 

@@ -887,6 +887,29 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
     && JSON.stringify(map.getPaintProperty("routes", "line-width")) === JSON.stringify(ROUTE_WIDTH.winter) && map.getLayoutProperty("routes-edge", "visibility") !== "none"
     && JSON.stringify(map.getPaintProperty("routes-edge", "line-width")) === JSON.stringify(ROUTE_EDGE.winter)`, 10),
     await js(`JSON.stringify([map.getPaintProperty("routes", "line-color"), map.getLayoutProperty("routes-edge", "visibility"), map.getPaintProperty("routes-edge", "line-width")])`));
+  // The winter's days (the feature `winter`): a winter route of the area made ours (Turrutebasen's bre8v), its days said
+  // in the fold below the routes, for all ticked at once; where it stands is said in the list. Taken away at the end.
+  if (EDIT && await js(`["winter", "lines"].every(f => (me.features || []).includes(f))`)) {
+    editing = true;
+    const made = await js(`get("areas/bre/report", { season: "winter" }).then(r => { const c = r.all.find(x => x.code === "bre8v");
+      return c && c.kind === "candidate" ? send("POST", "owned/routes", { candidate_id: c.id }).then(d => d.id) : c && c.id; })
+      .then(id => send("POST", "work/save").then(() => id))`);       // made and saved: no change waits for the editor's steps
+    await js(`arriving.then(() => get("owned/areas", { season })).then(l => { areas = areasKept[season] = l; return true; })`);
+    await js(`visit({ view: "routes", area: "bre", route: null, site: null })`);
+    check("in the winter, an area's routes have the winter's fold below them", await until(`area === "bre" && Boolean(over)
+      && over.routes.some(r => r.id === ${JSON.stringify(made)}) && Boolean(document.querySelector("#panel .winter-fold")) && Boolean(winterHere())`, 30), await text("#panel"));
+    await js(`(() => { winterOpen = true; render(); return true; })()`);
+    await clickOn(`[...document.querySelectorAll("#panel .winter-fold button")].find(b => b.textContent === "Choose all")`);
+    check("ticked, the routes are offered the days", await until(`Boolean(document.querySelector("#panel .winter-form input[name=opens]"))`, 10), await text("#panel .winter-fold"));
+    await js(`(() => { const f = document.querySelector("#panel .winter-form"), d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      f.elements.opens.value = d(-7); f.elements.closes.value = d(3); f.requestSubmit(); return true; })()`);
+    check("kept, the route is open, in the fold and in the list", await until(`Boolean(winterHere()) && winterHere().counts.open > 0
+      && [...document.querySelectorAll("#panel ul:not(.winter-list) li.hit .tag")].some(t => t.textContent === "Open")`, 20), await text("#panel"));
+    const gone = await js(`send("PUT", "winter/periods", { routes: [${JSON.stringify(made)}], winter: winterHere().winter, opens: null, closes: null }).then(() => "ok", e => e.message)`);
+    check("and taken away again", gone === "ok", gone);
+    await js(`(() => { winterChosen.clear(); loadWinter(true); return true; })()`);
+    editing = false;
+  }
   await clickOn(`document.getElementById("tab-signs")`);
   check("the signs are the summer's: among the winter's they say so", await until(`view === "signs" && /The signs are worked out from the summer's routes/.test(document.getElementById("panel").textContent)`, 10), await text("#panel"));
   await clickOn(`[...document.querySelectorAll("#panel button")].find(b => b.textContent === "Show the summer's")`);

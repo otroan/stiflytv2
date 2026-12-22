@@ -302,3 +302,14 @@ li.cut { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 body.winter .partsrow nav a[aria-current] { border-bottom-color: var(--winter); }
 ul.report-files { margin: 0; padding-left: 18px; }
 ul.report-files li { margin: 2px 0; }
+
+/* The winter: when each winter route is staked and open (front/winter.js). */
+.winter-fold { margin-top: 12px; }
+.winter-fold > summary { font-weight: 600; cursor: pointer; }
+.winter-list li { align-items: flex-start; }
+.winter-list input[type=checkbox] { margin: 3px 6px 0 0; }
+.winter-form { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; margin: 6px 0 8px; padding: 8px; background: #f1f4f6; border-radius: 6px; }
+.winter-form label { display: flex; flex-direction: column; gap: 2px; }
+.winter-form .actions, .winter-form > .sub, .winter-form > .error { flex-basis: 100%; margin: 0; }
+.winter-say { margin: 6px 0; }
+

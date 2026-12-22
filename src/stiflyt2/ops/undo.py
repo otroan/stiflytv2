@@ -68,6 +68,9 @@ _WHAT = {
     "report.file_removed": later("a file taken off a report"),
     "area.route_added": later("a route added to an area"),
     "area.route_taken_out": later("a route taken out of an area"),
+    "winter.said": later("when a winter route is staked and open"),
+    "winter.track_tied": later("a track tied to a winter route as its staking"),
+    "winter.track_untied": later("a track untied from a winter route"),
 }
 
 

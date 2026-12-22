@@ -78,8 +78,11 @@ route.
 
 ## What is left
 
-- Each winter's track from the people who stake the routes, kept with the
-  route and the season, and the normal line laid on it where it has moved.
-- When a winter route is open, by the area contact.
+- ~~Each winter's track from the people who stake the routes, kept with the
+  route and the season~~, and the normal line laid on it where it has moved
+  (built 2026-12-22: a track is tied to the routes and the winter it is the
+  staking of; the line is laid on it in the route editor as before).
+- ~~When a winter route is open, by the area contact~~ (built 2026-12-22:
+  staked, open from and until, per route and winter; [the winter](../reference/winter.md)).
 - Signs for the winter routes: on posts of their own, at the winter's own
   junctions (usually not where the summer's signs stand).

@@ -36,7 +36,9 @@ Turrutebasen's.
   Turrutebasen and what differs from there. **`checked`** says whether a
   person has said the route is done: one that is not is handed on all the
   same, so flagged. A route that is not to be published, and a sketch, are not
-  in it.
+  in it. A winter route says this winter's days as the area contact keeps them
+  here ([the winter](winter.md)): `winter` (the year its spring is in),
+  `staked_on`, `opens`, `closes`, each empty where nothing is said.
 - **route_abroad**: what of a route lies abroad, on OpenStreetMap's ways. Under
   the ODbL (© OpenStreetMap contributors), not CC BY: kept apart, and not in the
   routes' lines.
@@ -78,5 +80,5 @@ with `Authorization: Bearer stf2_…`. On the server: `stiflyt2 trailbase list`.
 
 An API that answers by area and by what has changed since a time (OGC API –
 Features), the huts' state and opening times from UT-admin, bridges and
-summer bridges, and when the winter routes are staked: see
+summer bridges: see
 [the TODO](../TODO.md#dnts-routes-for-others-an-open-trail-base-asked-2026-12-20).
