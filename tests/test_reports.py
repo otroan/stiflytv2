@@ -206,3 +206,51 @@ def test_a_report_keeps_the_files_it_was_written_as(conn, monkeypatch, tmp_path)
             assert too_big.status_code == 413
         finally:
             owner.execute("DELETE FROM access.feature WHERE key = 'reports'")
+
+
+def test_what_a_year_came_to_is_counted_for_the_annual_report(conn, monkeypatch):
+    """M6: per area, per association and in all, the inspections and work parties of a calendar year, the km they
+    covered (ground once), the people and hours of the work parties, the issues; and this year the routes due."""
+    route = act(conn, lambda: routes.make(conn, candidate(conn, "bre18"), AUTHOR))
+    other = act(conn, lambda: routes.make(conn, candidate(conn, "bre17"), AUTHOR))
+    metres = on_route.Route(conn, route).metres
+    this, last = dt.date(2026, 5, 1), dt.date(2025, 8, 1)
+    act(conn, lambda: reports.report(conn, AUTHOR, kind="inspection", done_on=this, covers=[{"route": route}], condition="good"))
+    act(conn, lambda: reports.report(conn, AUTHOR, kind="inspection", done_on=this, covers=[{"route": route}], condition="fair"))
+    act(conn, lambda: reports.report(conn, AUTHOR, kind="work", done_on=this, persons=5, hours=20, covers=[{"route": other}]))
+    act(conn, lambda: reports.report(conn, AUTHOR, kind="work", done_on=this, covers=[{"route": other}]))
+    act(conn, lambda: reports.report(conn, AUTHOR, kind="work", done_on=last, persons=3, hours=9.5, covers=[{"route": route}]))
+    act(conn, lambda: issues.report(conn, AUTHOR, route=route, kind="clearing", text="A birch", about="route"))
+
+    told = reports.year(conn, 2026, today=dt.date(2026, 12, 20))
+    total = next(r for r in told["rows"] if r["kind"] == "total")
+    assert (total["inspections"], total["work_parties"], total["persons"], total["hours"], total["with_hours"]) == (2, 2, 5, 20.0, 1)
+    assert abs(total["inspected_km"] - metres / 1000) <= 0.1         # inspected twice, counted once
+    assert told["now"] and total["due_work"] is not None and total["due_inspection"] is not None
+    if TODAY.year == 2026:
+        assert total["issues_reported"] == 1
+    bre = next(r for r in told["rows"] if r["kind"] == "area")
+    assert bre["name"] == "BRE" and bre["inspections"] == 2
+    assert any(r["kind"] == "association" and r["inspections"] == 2 for r in told["rows"])
+    assert 2025 in told["years"] and 2026 in told["years"]
+
+    before = reports.year(conn, 2025, today=dt.date(2026, 12, 20))
+    total = next(r for r in before["rows"] if r["kind"] == "total")
+    assert (before["now"], total["work_parties"], total["hours"], total["due_work"]) == (False, 1, 9.5, None)
+    assert reports.year(conn, 2026, "jot", today=dt.date(2026, 12, 20))["rows"] == [] or all(
+        r["inspections"] == 0 for r in reports.year(conn, 2026, "jot", today=dt.date(2026, 12, 20))["rows"])
+
+    sheet = reports.year_csv(before)
+    assert sheet.splitlines()[0].startswith("Year;Kind;Who;Inspections") and ";9,5;" in sheet
+    monkeypatch.setattr(settings, "editor", "Test Editor")
+    with psycopg.connect(dbname=TEST_DB, autocommit=True) as owner, TestClient(create_app()) as client:
+        owner.execute("SET ROLE stiflyt2_owner")
+        try:
+            assert client.get(f"{V1}/reports/year", params={"year": 2025}, headers=PAGE).status_code == 403
+            access.set_state(owner, "reports", "all", "test")
+            got = client.get(f"{V1}/reports/year", params={"year": 2025}, headers=PAGE)
+            assert got.status_code == 200 and got.json()["year"] == 2025
+            csv = client.get(f"{V1}/reports/year.csv", params={"year": 2025}, headers=PAGE)
+            assert csv.status_code == 200 and "attachment" in csv.headers["content-disposition"] and csv.text.startswith("\ufeffYear;")
+        finally:
+            owner.execute("DELETE FROM access.feature WHERE key = 'reports'")

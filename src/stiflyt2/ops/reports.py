@@ -388,3 +388,142 @@ def coverage(conn, area: str | None, kind: str, *, season: str = seasons.SUMMER)
     rows = _rows(conn, "SELECT * FROM ops.report WHERE kind = %(k)s ORDER BY done_on", {"k": kind})
     return [{"report": t["id"], "done_on": t["done_on"], "line": line}
             for t in _in_area(conn, area, _shown(conn, rows), season=season) for line in t["lines"]]
+
+
+# --- what a year came to ------------------------------------------------------------------------------------------
+
+def _metres(line: list) -> float:
+    """The length of a line of longitudes and latitudes, on the sphere: what a part of a route a report covers is."""
+    import math
+    from itertools import pairwise
+
+    m = 0.0
+    for (a, b), (c, d) in pairwise(line):
+        p1, p2 = math.radians(b), math.radians(d)
+        h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(c - a) / 2) ** 2
+        m += 2 * 6371008.8 * math.asin(math.sqrt(h))
+    return m
+
+
+def year(conn, year: int, area: str | None = None, today: dt.date | None = None) -> dict:
+    """What a calendar year came to, for the annual report: per area, per association and in all, the inspections
+    and work parties done (how many, the km of route they covered, the people and hours of the work parties), and the
+    issues reported and done that year; for this year, also how many routes are due an inspection or a work party now.
+
+    Km is ground: a stretch counts once however many reports covered it, the whole of it where a report covered the
+    whole, and what was covered where it was a part. A report is of the associations that look after the routes it
+    covered, and counts for each of them (its hours too): the sum over the associations may be more than all.
+    """
+    today = today or dt.date.today()
+    start, end = dt.date(year, 1, 1), dt.date(year + 1, 1, 1)
+    reports = {r["id"]: r for r in _rows(conn, """
+        SELECT id::text, kind, done_on, area, persons, hours FROM ops.report
+        WHERE kind IN ('inspection', 'work') AND done_on >= %(a)s AND done_on < %(b)s""", {"a": start, "b": end})}
+    parts = _rows(conn, """SELECT report_id, route_id, along, edge_ids FROM ops.report_part
+                           WHERE report_id = ANY(%(r)s::uuid[]) ORDER BY report_id, no""", {"r": list(reports)})
+    covers = _coverage(conn, parts)
+    if area:
+        added = {r for s in seasons.SEASONS for r in areas_of.added_to(conn, area, season=s)}
+        mine = {c["report"] for c in covers if c["route"] and c["route"]["id"] in added}
+        reports = {i: r for i, r in reports.items() if r["area"] == area.lower() or i in mine}
+        covers = [c for c in covers if c["report"] in reports]
+    length = dict(conn.execute("""SELECT e.id::text, v.length_m FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id
+                                  WHERE e.id = ANY(%s::uuid[])""", ([e for c in covers if c["whole"] for e in c["edges"]],)).fetchall())
+    spelt: dict[str, str] = {}
+    of_route: dict[str, set[str]] = {}
+    for route, names in conn.execute("""
+            SELECT r.id::text, array_remove(r.maintainers || coalesce((SELECT array_agg(DISTINCT m) FROM core.route_leg l,
+                       unnest(l.maintainers) m WHERE l.route_id = r.id), '{}'), NULL)
+            FROM core.route r WHERE r.id = ANY(%s::uuid[])""", ([c["route"]["id"] for c in covers if c["route"]],)):
+        for n in names or []:
+            spelt.setdefault(whose.norm(n), n)
+        of_route[route] = {whose.norm(n) for n in names or []} or {"not stated"}
+    spelt.setdefault("not stated", tx("not stated"))
+
+    rows: dict[tuple, dict] = {}
+
+    def row(kind: str, key: str) -> dict:
+        return rows.setdefault((kind, key), {"kind": kind, "key": key, "inspection": set(), "work": set(),
+                                              "inspection_edges": set(), "work_edges": set(), "inspection_part_m": 0.0,
+                                              "work_part_m": 0.0, "persons": 0, "hours": 0.0, "with_hours": 0,
+                                              "reported": 0, "issues_done": 0, "due_inspection": None, "due_work": None})
+    reports_of: dict[str, list[dict]] = {}
+    for c in covers:
+        reports_of.setdefault(c["report"], []).append(c)
+    for rid, r in reports.items():
+        mine = reports_of.get(rid, [])
+        who = {a for c in mine if c["route"] for a in of_route.get(c["route"]["id"], set())}
+        for kind, key in [("total", ""), ("area", r["area"]), *(("association", a) for a in who)]:
+            x = row(kind, key)
+            if rid in x[r["kind"]]:
+                continue
+            x[r["kind"]].add(rid)
+            if r["kind"] == "work":
+                x["persons"] += r["persons"] or 0
+                x["hours"] += float(r["hours"] or 0)
+                x["with_hours"] += r["hours"] is not None
+        for c in mine:
+            keys = [("total", ""), ("area", r["area"]), *(("association", a) for a in (of_route.get(c["route"]["id"], set()) if c["route"] else ()))]
+            for kind, key in keys:
+                x = row(kind, key)
+                if c["whole"]:
+                    x[f"{r['kind']}_edges"].update(c["edges"])
+                else:
+                    x[f"{r['kind']}_part_m"] += sum(_metres(line) for line in c["lines"])
+    for a, reported, done in conn.execute("""
+            SELECT area, count(*) FILTER (WHERE made_at >= %(a)s AND made_at < %(b)s),
+                   count(*) FILTER (WHERE state = 'done' AND updated_at >= %(a)s AND updated_at < %(b)s)
+            FROM ops.entry WHERE %(area)s::text IS NULL OR area = %(area)s GROUP BY area""",
+            {"a": start, "b": end, "area": area.lower() if area else None}):
+        for kind, key in (("total", ""), ("area", a)):
+            x = row(kind, key)
+            x["reported"] += reported
+            x["issues_done"] += done
+    now = start <= today < end
+    if now:
+        for item in status(conn, area):
+            if not item.get("ours", True):
+                continue
+            for kind, key in (("total", ""), ("area", item["code"][:3].lower())):
+                x = row(kind, key)
+                for what in ("inspection", "work"):
+                    due = item[what] is None or item[what]["due"]
+                    x[f"due_{what}"] = (x[f"due_{what}"] or 0) + bool(due)
+    told = []
+    for (kind, key), x in rows.items():
+        told.append({"kind": kind, "key": key,
+                     "name": spelt.get(key, key) if kind == "association" else key.upper() if kind == "area" else tx("All"),
+                     "inspections": len(x["inspection"]),
+                     "inspected_km": round((sum(length.get(e, 0) for e in x["inspection_edges"]) + x["inspection_part_m"]) / 1000, 1),
+                     "work_parties": len(x["work"]),
+                     "work_km": round((sum(length.get(e, 0) for e in x["work_edges"]) + x["work_part_m"]) / 1000, 1),
+                     "persons": x["persons"], "hours": round(x["hours"], 1), "with_hours": x["with_hours"],
+                     "issues_reported": x["reported"], "issues_done": x["issues_done"],
+                     "due_inspection": x["due_inspection"], "due_work": x["due_work"]})
+    order = {"total": 0, "area": 1, "association": 2}
+    told.sort(key=lambda t: (order[t["kind"]], -t["inspections"] - t["work_parties"], t["name"]))
+    years = [y for (y,) in conn.execute("""SELECT DISTINCT extract(year FROM done_on)::int FROM ops.report
+                                           WHERE kind IN ('inspection', 'work') ORDER BY 1 DESC""")]
+    return {"year": year, "area": area.lower() if area else None, "now": now, "rows": told,
+            "years": sorted({*years, today.year}, reverse=True)}
+
+
+YEAR_COLUMNS = (("name", later("Who")), ("inspections", later("Inspections")), ("inspected_km", later("Km inspected")),
+                ("work_parties", later("Work parties")), ("work_km", later("Km of work")), ("persons", later("People")),
+                ("hours", later("Hours")), ("issues_reported", later("Issues reported")), ("issues_done", later("Issues done")),
+                ("due_inspection", later("Routes due an inspection now")), ("due_work", later("Routes due a work party now")))
+
+
+def year_csv(told: dict) -> str:
+    """The year as a spreadsheet (CSV, with semicolons and a decimal comma, as a Norwegian spreadsheet reads it)."""
+    import csv
+    import io
+
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow([tx("Year"), tx("Kind"), *(tx(label) for _, label in YEAR_COLUMNS)])
+    kinds = {"total": tx("All"), "area": tx("Area"), "association": tx("Association")}
+    for r in told["rows"]:
+        w.writerow([told["year"], kinds[r["kind"]], *("" if r[k] is None else str(r[k]).replace(".", ",") if isinstance(r[k], float)
+                                                      else r[k] for k, _ in YEAR_COLUMNS)])
+    return out.getvalue()

@@ -686,6 +686,12 @@ if (await js(`hasReports()`)) {
   await toPart("tab-reports");
   check("the reports part lists the routes, those longest since first, with what the colours mean, and others' routes apart", await until(`view === "reports" && Array.isArray(upkeep)
     && document.querySelectorAll("#panel li.hit .age-dot").length === upkeep.filter(r => r.ours !== false).length && /due/.test(document.querySelector("#panel .since-legend").textContent)`, 20), await text("#panel h2"));
+  // What the year came to (M6): the fold opens to a table of the year, the area's and all of them, and a spreadsheet.
+  await js(`(() => { yearOpen = true; render(); return true; })()`);
+  check("among the reports, what the year came to: a table, and the year as a spreadsheet", await until(`Boolean(document.querySelector(".year-fold[open]"))
+    && Boolean(yearSaid) && (Boolean(document.querySelector(".year-fold .year-table")) || /Nothing reported that year/.test(document.querySelector(".year-fold").textContent))
+    && document.querySelector(".year-fold a[download]").href.includes("reports/year.csv?year=")`, 20), await text(".year-fold"));
+  await js(`(() => { yearOpen = false; render(); return true; })()`);
   if (await js(`hasPhotos()`)) check("the photos are on the map among the reports too, with the button that hides them", await until(`photosFor === area && !photoControl.box.hidden
     && map.getLayoutProperty("photos", "visibility") === (photosShown ? "visible" : "none")`, 10));
   // A route opens among the reports: the map keeps their colours, what they say of it comes first, and back is back to the list.

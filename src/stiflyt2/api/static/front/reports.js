@@ -92,6 +92,42 @@ function upkeepListed() {
   const sorted = (upkeep || []).slice().sort((a, b) => (a[sinceKind] ? a[sinceKind].done_on : "") < (b[sinceKind] ? b[sinceKind].done_on : "") ? -1 : 1);
   return { rows: sorted.filter(r => r.ours !== false), others: sorted.filter(r => r.ours === false) };
 }
+// What a year came to (M6), for the annual report: the area's, its associations', and all the areas'. Fetched when
+// the fold is opened; the year and whether all the areas are shown are one's own choice while the page is open.
+let yearSaid = null, yearFor = null, yearAsked = null, yearOpen = false, yearAll = false;
+function yearFold() {
+  const y = yearAsked || new Date().getFullYear(), key = `${yearAll ? "" : area}|${y}`;
+  if (yearOpen && yearFor !== key) {
+    yearFor = key; yearSaid = null;
+    get("reports/year", { year: y, area: yearAll ? null : area }).then(got => { if (yearFor === key) { yearSaid = got; render(); } })
+      .catch(err => { if (yearFor === key) { yearSaid = { problem: err.message }; render(); } });
+  }
+  const Y = yearSaid && yearFor === key ? yearSaid : null;
+  const num = v => v === null || v === undefined ? "–" : typeof v === "number" ? v.toLocaleString(NUMBERS) : v;
+  const COLS = [["inspections", tx("Inspections")], ["inspected_km", tx("Km inspected")], ["work_parties", tx("Work parties")], ["work_km", tx("Km of work")],
+                ["persons", tx("People")], ["hours", tx("Hours")], ["issues_reported", tx("Issues reported")], ["issues_done", tx("Issues done")],
+                ...(Y && Y.now ? [["due_inspection", tx("Due an inspection")], ["due_work", tx("Due a work party")]] : [])];
+  const table = rows => el("div", { class: "year-table" }, el("table", {},
+    el("thead", {}, el("tr", {}, el("th", {}, ""), ...COLS.map(([, h]) => el("th", {}, h)))),
+    el("tbody", {}, ...rows.map(r => el("tr", { class: r.kind }, el("th", {}, r.name), ...COLS.map(([k]) => el("td", {}, num(r[k]))))))));
+  const csv = new URL(`reports/year.csv?year=${y}${yearAll ? "" : `&area=${area}`}${TEXTS ? "&lang=nb" : ""}`, API).href;
+  const years = Y && !Y.problem ? Y.years : [y];
+  return el("details", { class: "how year-fold", open: yearOpen ? "" : false, ontoggle: e => { if (e.target.open !== yearOpen) { yearOpen = e.target.open; render(); } } },
+    el("summary", {}, tx("What the year came to")),
+    el("div", { class: "actions" },
+      el("select", { "aria-label": tx("The year"), onchange: e => { yearAsked = Number(e.target.value); render(); } },
+        ...years.map(v => el("option", { value: v, selected: v === y ? "" : false }, String(v)))),
+      el("div", { class: "filter", role: "group" },
+        el("button", { "aria-pressed": String(!yearAll), onclick: () => { yearAll = false; render(); } }, area.toUpperCase()),
+        el("button", { "aria-pressed": String(yearAll), onclick: () => { yearAll = true; render(); } }, tx("All areas"))),
+      el("a", { class: "btn", href: csv, download: "" }, tx("As a spreadsheet"))),
+    !Y ? el("div", { class: "sub" }, tx("Loading…")) : Y.problem ? el("div", { class: "error" }, Y.problem) : !Y.rows.length ? el("div", { class: "sub" }, tx("Nothing reported that year.")) : "",
+    Y && Y.rows && Y.rows.length ? table(Y.rows.filter(r => r.kind !== "association")) : "",
+    Y && Y.rows && Y.rows.some(r => r.kind === "association") ? el("h3", {}, tx("By association")) : "",
+    Y && Y.rows && Y.rows.some(r => r.kind === "association") ? table(Y.rows.filter(r => r.kind === "association")) : "",
+    Y && Y.rows && Y.rows.length ? el("div", { class: "sub" }, tx("Km is ground: a stretch counts once however many reports covered it. A report counts for each association whose routes it covered, its hours too. Hours and people are what the work parties' reports say: where none is said, nothing is counted."),
+      Y.rows[0] && Y.rows[0].work_parties > Y.rows[0].with_hours ? el("strong", {}, " " + tx`${Y.rows[0].work_parties - Y.rows[0].with_hours} of the work parties say no hours.`) : "") : "");
+}
 function renderReports() {
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null, report: null }) }, tx("‹ Areas")));
   const told = problem ? el("div", { class: "error", role: "alert" }, problem) : "";
@@ -109,6 +145,7 @@ function renderReports() {
     el("div", { class: "sub" }, tx("When each route was last inspected (every 3 years) and last had a work party (every 10 years). Between, the issues reported on it say what is to be done.")),
     told,
     mayReport() ? el("div", { class: "actions" }, el("button", { class: "btn main", onclick: () => newReport(null) }, tx("Report"))) : "",
+    yearFold(),
     el("div", { class: "filter", role: "group", "aria-label": tx("Since what") }, chip("inspection", tx("Since the last inspection")), chip("work", tx("Since the last work party"))),
     legend,
     el("div", { class: "sub", style: "margin:6px 0" }, tx`${due} of ${rows.length} routes are due or have none reported.`),
@@ -281,7 +318,8 @@ function reportForm() {
     d.kind === "inspection" ? el("div", { class: "field" }, tx("The state found "), ...Object.entries(CONDITION_WORDS).map(([k, says]) => el("label", { style: "margin-right:10px" },
       el("input", { type: "radio", name: "condition", checked: d.condition === k ? "" : false, onchange: () => { d.condition = k; } }), ` ${says}`))) : "",
     d.kind === "work" ? el("div", { class: "field" }, tx("People "), el("input", { type: "number", min: 0, step: 1, style: "width:4.5em", value: d.persons, oninput: e => { d.persons = e.target.value; } }),
-      tx(" and hours in all "), el("input", { type: "number", min: 0, step: 0.5, style: "width:5.5em", value: d.hours, oninput: e => { d.hours = e.target.value; } })) : "",
+      tx(" and hours in all "), el("input", { type: "number", min: 0, step: 0.5, style: "width:5.5em", value: d.hours, oninput: e => { d.hours = e.target.value; } }),
+      el("div", { class: "sub" }, tx("The people and the hours in all are the volunteer hours counted in what the year came to: say them, even roughly."))) : "",
     d.kind === "work" ? el("div", { class: "field" }, tx("Done: "), ...Object.entries(DONE_WORDS).map(([k, says]) => el("label", { style: "margin-right:8px;white-space:nowrap" },
       el("input", { type: "checkbox", checked: d.done.includes(k) ? "" : false, onchange: e => { d.done = e.target.checked ? [...d.done, k] : d.done.filter(x => x !== k); } }), ` ${says}`))) : "",
     field(tx("What was found or done"), el("textarea", { rows: 3, maxlength: 4000, oninput: e => { d.text = e.target.value; } }, d.text)),

@@ -97,6 +97,26 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return reports.status(conn, area, maintainer, season=season)
 
+    @app.get(f"{V1}/year")
+    def what_a_year_came_to(_: May, year: Annotated[int | None, Query(ge=1990, le=2200)] = None,
+                            area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None) -> dict:
+        """What a calendar year (this one, if none) came to, for the annual report: per area, per association and in
+        all, the inspections and work parties (how many, km, people, hours), the issues reported and done, and (this
+        year) the routes due now."""
+        with read.connection() as conn:
+            return reports.year(conn, year or dt.date.today().year, area)
+
+    @app.get(f"{V1}/year.csv")
+    def a_year_as_a_spreadsheet(_: May, year: Annotated[int | None, Query(ge=1990, le=2200)] = None,
+                                area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None) -> Response:
+        """The same as a spreadsheet (CSV, semicolons, decimal comma)."""
+        y = year or dt.date.today().year
+        with read.connection() as conn:
+            body = reports.year_csv(reports.year(conn, y, area))
+        name = f"stiflyt-{y}{'-' + area.lower() if area else ''}.csv"
+        return Response("\ufeff" + body, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     @app.get(f"{V1}/coverage")
     def coverage(_: May, kind: Literal["inspection", "work"],
                  area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,

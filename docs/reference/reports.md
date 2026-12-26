@@ -43,3 +43,20 @@ Over the API: `GET /api/v1/reports?area=|route=`, `GET /api/v1/reports/status?ar
 `POST`, `PATCH`, `DELETE`, `POST /api/v1/reports/parts`,
 `GET|POST /api/v1/reports/undo`. An assistant has `route_upkeep` and
 `report_work`.
+
+## What a year came to
+
+For the annual report (M6 of the [review](../plan/review-2026-12.md)): among an area's reports, **What the year came
+to** is a calendar year, of the area or of all areas, per area and per association and in all: the inspections and
+work parties (how many, and the km of route they covered), the people and hours of the work parties, the issues
+reported and done; and for this year, how many routes are due an inspection or a work party now (the routes the
+home association looks after). **As a spreadsheet** gives the same as CSV (semicolons, a decimal comma).
+
+Km is ground: a stretch counts once however many reports covered it, the whole of it where a report covered the
+whole, the part covered where it was a part. A report counts for each association whose routes it covered, its hours
+too, so the sum over the associations may be more than all. Hours and people are what the work parties say: the
+form says they are the volunteer hours counted, and the year says how many work parties said none.
+
+Over the API: `GET /api/v1/reports/year?year=2026[&area=jot]` and `GET /api/v1/reports/year.csv?...` (the feature
+`reports`).
+

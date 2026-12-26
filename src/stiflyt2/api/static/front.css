@@ -318,3 +318,12 @@ ul.report-files li { margin: 2px 0; }
 .winter-key .swatch { display: inline-flex; align-items: center; gap: 5px; }
 .winter-key .swatch i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }
 
+/* What a year came to, among the reports (front/reports.js). */
+.year-fold .actions { align-items: center; }
+.year-table { overflow-x: auto; margin: 6px 0; }
+.year-table table { border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+.year-table th, .year-table td { padding: 3px 7px; border-bottom: 1px solid #e4e8eb; text-align: right; }
+.year-table thead th { font-weight: 600; color: #5a6872; vertical-align: bottom; white-space: normal; min-width: 52px; }
+.year-table tbody th { text-align: left; font-weight: 500; }
+.year-table tr.total th, .year-table tr.total td { font-weight: 700; }
+
