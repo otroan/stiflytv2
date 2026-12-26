@@ -205,7 +205,11 @@ async function linesOfAreas(season, areas) {
 const overlaps = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 // The routes of ours as vector tiles of a season (layer "routes"), asked for with the mark of `owned/routes.version`:
 // the browser keeps them until something changes. Put together as text: URL() would write the braces as %7B.
-function routeTilesUrl(of, mark) { return `${API}tiles/owned/{z}/{x}/{y}.mvt?season=${of}${mark ? `&v=${mark}` : ""}`; }
+// In the winter the tiles say where each route stands on a day (`on`): a tile of a day is kept as that day's.
+function routeTilesUrl(of, mark, on) { return `${API}tiles/owned/{z}/{x}/{y}.mvt?season=${of}${mark ? `&v=${mark}` : ""}${on ? `&on=${on}` : ""}`; }
+// Where a winter route stands, by the `winter` of a line of the tiles: its colour on the map and its word.
+const WINTER_SHADES = [[4, "#1739b8", "Open"], [3, "#4f7be0", "Staked"], [2, "#93aee8", "Not open yet"], [1, "#8a949c", "Closed"],
+                       [0, "#b4bfcc", "No days said"]];
 // What one may change, where it is limited to areas or to an association's routes (`stiflyt2.scope`): said at the
 // foot of the pages. A change that reaches anything else is refused, saying so.
 function mayChangeSaid(m) {
@@ -333,6 +337,32 @@ function morningMail(me) {
     box, el("span", {}, tx("Morning e-mail"), said));
 }
 
+// What is wrong or missing, in the person's own words, from any page: kept on the server for whoever looks after the
+// tool (the admin page), with where they were in the pages. A page may say more of where (`whereNow`).
+function tellWhatIsWrong() {
+  const box = el("dialog", { class: "tell-dialog" });
+  const text = el("textarea", { rows: 5, maxlength: 2000, required: true, "aria-label": tx("What is wrong or missing"),
+    placeholder: tx("What did you want to do, and what happened instead?") });
+  const said = el("div", { role: "alert" });
+  const where = () => { let more = {}; try { if (typeof whereNow === "function") more = whereNow(); } catch {} return { page: location.pathname, at: location.search, ...more }; };
+  box.append(el("form", { onsubmit: async e => {
+      e.preventDefault();
+      const message = text.value.trim();
+      if (!message) return;
+      try { await send("POST", "feedback", { message, context: where() }); box.replaceChildren(el("p", {}, tx("Kept for whoever looks after the tool.")),
+        el("div", { class: "actions" }, el("button", { class: "btn main", onclick: () => box.close() }, tx("Close")))); }
+      catch (err) { said.className = "error"; said.textContent = tx`That was not kept: ${err.message}`; }
+    } },
+    el("h2", {}, tx("Something wrong or missing here?")), text,
+    el("div", { class: "sub" }, tx("Where you are in the pages is noted with it.")), said,
+    el("div", { class: "actions" }, el("button", { class: "btn main", type: "submit" }, tx("Send")),
+      el("button", { class: "btn quiet", type: "button", onclick: () => box.close() }, tx("Cancel")))));
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box);
+  box.showModal();
+  text.focus();
+}
+
 function personMenu(me, box) {
   if (!box) return;
   const has = f => (me.features || []).includes(f);
@@ -347,6 +377,9 @@ function personMenu(me, box) {
     has("admin") ? item("/admin", tx("Admin"), tx("Who is let in, as what, and what has been changed")) : "",
     me.sign_in && has("assistant") ? item("/oauth/connections", tx("Assistants"), tx("The assistants that work as you, and how one is connected")) : "",
     has("field") ? item("/felt", tx("On the phone"), tx("Stiflyt on a phone in the field: open this on the phone and put it on the home screen")) : "",
+    has("routes") ? el("button", { type: "button", role: "menuitem", onclick: () => { show(false); tellWhatIsWrong(); } },
+      tx("Something wrong or missing here?")) : "",
+    item("/kom-i-gang", tx("Getting started"), tx("What you do on the front page: issues, reports, photos, tracks, signs and the winter")),
     item("/hjelp", tx("Help"), tx("What the pages are for, and answers to what people ask")),
     item("/om", tx("About Stiflyt"), tx("The version that is running, who made it, and the sources the map is made from")),
     el("div", { class: "person-lang" }, el("span", {}, tx("Language")), lang),

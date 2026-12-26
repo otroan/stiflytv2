@@ -98,6 +98,15 @@ check("the person menu opens from the band, with who one is, Help and About", aw
   && /Help/.test(document.querySelector(".person-menu").textContent) && /About Stiflyt/.test(document.querySelector(".person-menu").textContent)`, 5), await text(".person-menu"));
 await js(`document.body.click()`);
 check("and a click elsewhere closes it", await until(`document.querySelector(".person-menu").hidden`, 5));
+// What is wrong or missing, from the menu: a form of its own over the page, closed again unsent.
+if (await js(`(me.features || []).includes("routes")`)) {
+  await js(`document.querySelector("header button.person").click()`);
+  await clickOn(`[...document.querySelectorAll(".person-menu [role=menuitem]")].find(b => /Something wrong or missing/.test(b.textContent))`);
+  check("the menu offers to say what is wrong or missing, with where one is", await until(`Boolean(document.querySelector("dialog.tell-dialog[open] textarea"))
+    && /Getting started/.test(document.querySelector(".person-menu").textContent)`, 5), await text("dialog.tell-dialog"));
+  await clickOn(`[...document.querySelectorAll("dialog.tell-dialog button")].find(b => b.textContent === "Cancel")`);
+  check("and Cancel closes it, sending nothing", await until(`!document.querySelector("dialog.tell-dialog")`, 5));
+}
 check("the areas are listed by the associations that maintain them, the ten with most kilometres first, one open, the rest folded under one",
   await until(`areas.every(a => !(a.associations || []).length) || (() => {
     const g = byAssociation(), shown = [...document.querySelectorAll("#panel > details.association")];
@@ -764,6 +773,7 @@ if (await js(`hasLandowners()`)) {
   await clickOn(`document.querySelector("#panel .backbar .btn")`);
   await until(`view === "landowners" && route === null`, 10);
   // A click off the routes: the property there, or that none is known there.
+  await until(`map.areTilesLoaded() && !map.isMoving()`, 15);      // a spot off the routes is found among the lines drawn
   const off = await js(`(() => { const c = map.getCenter(); for (let dx = 0; dx < 400; dx += 40) for (const sx of [1, -1]) {
       const p = map.project(c); p.x += sx * dx; p.y += 60; if (!routesAt(p).length) { const r = document.getElementById("map").getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.left + p.x), y: Math.round(r.top + p.y) }); } } return "null"; })()`);
   await click(JSON.parse(off));
@@ -806,6 +816,7 @@ if (await js(`hasAuthorities()`)) {
     && /From km 0.0 to/.test(document.getElementById("panel").textContent)`, 20), await text("#panel"));
   await clickOn(`document.querySelector("#panel .backbar .btn")`);
   await until(`view === "authorities" && route === null`, 10);
+  await until(`map.areTilesLoaded() && !map.isMoving()`, 15);      // a spot off the routes is found among the lines drawn
   const off = await js(`(() => { const c = map.getCenter(); for (let dx = 0; dx < 400; dx += 40) for (const sx of [1, -1]) {
       const p = map.project(c); p.x += sx * dx; p.y += 60; if (!routesAt(p).length) { const r = document.getElementById("map").getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.left + p.x), y: Math.round(r.top + p.y) }); } } return "null"; })()`);
   await click(JSON.parse(off));
@@ -883,7 +894,8 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
     await until(`season === "winter" && location.search.includes("season=winter") && document.body.classList.contains("winter") && Array.isArray(areas) && !document.querySelector(".season-switch button.coming")
       && areas.every(a => a.routes >= 0) && /Areas, in the winter/.test(document.querySelector("#panel h2").textContent)`, 20), await text("#panel"));
   check("and the winter's lines on the map are none of the summer's", await js(`shownLines().features.every(f => !/\\|bre1[89]\\|/.test(f.properties.codes_in_use || ""))`));
-  check("and they are blue, thicker, on a wider white edge", await until(`map.getPaintProperty("routes", "line-color") === WINTER_COLOUR
+  check("and they are blue, thicker, on a wider white edge", await until(`JSON.stringify(map.getPaintProperty("routes", "line-color")) === JSON.stringify(routeLineColour()) && routeLineColour()[0] === "match"
+    && JSON.stringify(routeLineColour()).includes(WINTER_COLOUR)
     && JSON.stringify(map.getPaintProperty("routes", "line-width")) === JSON.stringify(ROUTE_WIDTH.winter) && map.getLayoutProperty("routes-edge", "visibility") !== "none"
     && JSON.stringify(map.getPaintProperty("routes-edge", "line-width")) === JSON.stringify(ROUTE_EDGE.winter)`, 10),
     await js(`JSON.stringify([map.getPaintProperty("routes", "line-color"), map.getLayoutProperty("routes-edge", "visibility"), map.getPaintProperty("routes-edge", "line-width")])`));
@@ -905,6 +917,14 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
       f.elements.opens.value = d(-7); f.elements.closes.value = d(3); f.requestSubmit(); return true; })()`);
     check("kept, the route is open, in the fold and in the list", await until(`Boolean(winterHere()) && winterHere().counts.open > 0
       && [...document.querySelectorAll("#panel ul:not(.winter-list) li.hit .tag")].some(t => t.textContent === "Open")`, 20), await text("#panel"));
+    check("and the map draws its line as open: the tiles are asked for with the day", await until(`map.getSource("routes").tiles[0].includes("&on=")
+      && map.querySourceFeatures("routes", { sourceLayer: "routes" }).some(f => f.properties.winter === 4)`, 20),
+      await js(`map.getSource("routes").tiles[0] + " " + JSON.stringify([...new Set(map.querySourceFeatures("routes", { sourceLayer: "routes" }).map(f => f.properties.winter))])`));
+    await js(`(() => { winterDayChosen("${new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10)}"); return true; })()`);
+    check("on a day after it closes, the list and the map say closed", await until(`Boolean(winterHere()) && winterHere().counts.closed > 0
+      && map.querySourceFeatures("routes", { sourceLayer: "routes" }).some(f => f.properties.winter === 1)`, 20), await text("#panel .winter-fold"));
+    await js(`(() => { winterDayChosen(null); return true; })()`);
+    await until(`Boolean(winterHere())`, 15);
     const gone = await js(`send("PUT", "winter/periods", { routes: [${JSON.stringify(made)}], winter: winterHere().winter, opens: null, closes: null }).then(() => "ok", e => e.message)`);
     check("and taken away again", gone === "ok", gone);
     await js(`(() => { winterChosen.clear(); loadWinter(true); return true; })()`);

@@ -63,3 +63,9 @@ Over the API: `GET /api/v1/photos?area=|route=|entry=|unplaced=true`,
 `caption`, `area` in the query, `GET /api/v1/photos/{id}/thumb|1600|original`,
 `PATCH` (`caption`, `lon`/`lat`, `entry`) and `DELETE` on one. An assistant
 has `route_photos`.
+
+## How old
+
+Nothing is deleted for its age (decided 2026-12-23). Above the photos of an area, and so on the map and on a
+route, one chooses to see all of them, or those taken in the last 5, 3 or 1 years (by when they were taken, else
+when they were added); the choice is one's own, kept in the browser, and holds for the tracks too.

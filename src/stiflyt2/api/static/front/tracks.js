@@ -129,7 +129,7 @@ function tracksAway() {
 function renderTracks() {
   if (trackOpen) { renderTrack(); return; }
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null }) }, tx("‹ Areas")));
-  const all = tracksAll || [], R = trackReport;
+  const every = tracksAll || [], all = every.filter(freshTrack), R = trackReport;
   let drop = "";
   if (mayAddTracks()) {
     const pick = el("input", { type: "file", accept: ".gpx,application/gpx+xml", multiple: "", hidden: "", onchange: e => { const f = trackFiles(e.target.files); if (f.length) addTracks(f); } });
@@ -150,6 +150,8 @@ function renderTracks() {
         + (T.tracks > 1 ? tx`, from ${pct(T.against_rule_least)} to ${pct(T.against_rule_most)} track by track` : "") + ". "
         + (T.device_against_model ? tx`The devices climbed ${Math.round(T.device_up_m).toLocaleString(NUMBERS)} m where the height model says ${Math.round(T.model_up_m).toLocaleString(NUMBERS)} m along the same ways.` : "")) : "",
     drop,
+    every.length ? ageChoice() : "",
+    all.length < every.length ? el("div", { class: "sub" }, tx`${every.length - all.length} older are not shown, here or on the map.`) : "",
     R ? el("div", { class: R.failed.length ? "error" : "said", role: "status", style: "margin:8px 0" },
       [R.added && tx`${many(R.added, "track", "tracks")} added`, R.again && tx`${many(R.again, "was", "were")} here already`, R.failed.length && tx`${R.failed.length} not added`].filter(Boolean).join("; ") + ".",
       ...R.failed.map(f => el("div", { class: "sub" }, f))) : "",
@@ -252,7 +254,8 @@ function drawTracks() {
     trackSwitch.setAttribute("aria-label", trackSwitch.title);
     map.setLayoutProperty("tracks", "visibility", on ? "visible" : "none");
     for (const id of ["track-came", "track-open", "track-stops"]) map.setLayoutProperty(id, "visibility", lens ? "visible" : "none");
-    map.getSource("tracks").setData(on && trackLines ? { type: "FeatureCollection", features: trackLines.features.map(f => ({ ...f, properties: { ...f.properties, open: Boolean(shown) && f.properties.id === trackOpen } })) } : empty);
+    const kept = new Set((tracksAll || []).filter(freshTrack).map(t => t.id));
+    map.getSource("tracks").setData(on && trackLines ? { type: "FeatureCollection", features: trackLines.features.filter(f => kept.has(f.properties.id)).map(f => ({ ...f, properties: { ...f.properties, open: Boolean(shown) && f.properties.id === trackOpen } })) } : empty);
     map.getSource("track-open").setData(shown ? { type: "Feature", properties: {}, geometry: trackShown.line } : empty);
     map.getSource("track-came").setData(shown && trackShown.came ? { type: "Feature", properties: {}, geometry: trackShown.came } : empty);
     map.getSource("track-stops").setData(shown ? { type: "FeatureCollection", features: trackShown.stops.map(s => ({ type: "Feature", properties: { s: s.s, at: s.at }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) } : empty);

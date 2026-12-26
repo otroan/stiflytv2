@@ -120,3 +120,31 @@ def test_the_pages_say_and_show_the_days(cleared, monkeypatch):
         assert next(r for r in got["routes"] if r["id"] == route)["opens"] == "2027-02-13"
         assert client.post(f"{V1}/winter/undo", headers=PAGE, json={}).status_code == 200
         assert "function winterFold" in client.get("/static/front/winter.js").text
+
+
+def test_the_winter_tiles_say_where_the_routes_stand_on_a_day(cleared):
+    import math
+
+    from test_routes import mvt_features
+
+    c = cleared
+    route = act(c, lambda: routes.make(c, candidate(c, "bre8v"), AUTHOR))
+    act(c, lambda: winter.say(c, AUTHOR, [route], 2027, {"opens": D(2027, 2, 13), "closes": D(2027, 4, 21)}))
+    lon, lat = c.execute("""SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_PointOnSurface(ST_Collect(v.geom)), 4326) p
+                            FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
+                            JOIN core.edge_revision v ON v.id = e.current_revision_id WHERE l.route_id = %s) x""", (route,)).fetchone()
+
+    def said(on, z=12):
+        x = int((lon + 180) / 360 * 2 ** z)
+        y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z)
+        states = {r: d["state"] for r, d in winter.this_winter(c, on).items()}
+        return {f["winter"] for f in mvt_features(routes.tile(c, z, x, y, season="winter", states=states)) if f"|{route}|" in f["ids"]}
+
+    assert said(D(2027, 3, 1)) == {routes.WINTER_RANK["open"]}
+    assert said(D(2027, 1, 20)) == {routes.WINTER_RANK["coming"]}
+    assert said(D(2027, 5, 1)) == {routes.WINTER_RANK["closed"]}
+    assert said(D(2027, 3, 1), z=8) == {routes.WINTER_RANK["open"]}           # drawn together below the stretches' zoom
+    # A change to the days is a change to what the map shows: the tiles' mark is another.
+    before = routes.lines_version(c)
+    act(c, lambda: winter.say(c, AUTHOR, [route], 2027, {"staked_on": D(2027, 2, 2)}))
+    assert routes.lines_version(c) != before

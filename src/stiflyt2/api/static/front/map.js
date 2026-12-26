@@ -15,6 +15,10 @@ const SINCE_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 6];     //
 const IN_USE_HERE = ["!=", ["get", "unused"], true];
 // The colour of the routes of the season shown: the summer's red, the winter's blue.
 const seasonColour = () => season === "winter" ? WINTER_COLOUR : css("--sign");
+// The routes' lines: in the winter by where each route stands on the day chosen (today), open in the winter's blue and
+// the others paler (`winter` of the tiles); in the summer the summer's colour.
+const routeLineColour = () => season === "winter"
+  ? ["match", ["get", "winter"], ...WINTER_SHADES.slice(0, -1).flatMap(([n, c]) => [n, c]), WINTER_SHADES.at(-1)[1]] : seasonColour();
 
 const map = new maplibregl.Map({
   container: "map", hash: true, center: [7.6, 61.7], zoom: 9, maxZoom: 19,
@@ -176,7 +180,8 @@ function drawMap() {
     map.setPaintProperty("routes-gone", "line-opacity", area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.85, 0.3] : 0.85);
     // A winter route is blue, thicker, on a white edge: another season's line, staked over lakes and bogs.
     const winter = season === "winter", routeColour = seasonColour();
-    map.setPaintProperty("routes", "line-color", routeColour);
+    // In the winter, by where each route stands on the day chosen (today): open in the winter's blue, the others paler.
+    map.setPaintProperty("routes", "line-color", routeLineColour());
     map.setPaintProperty("routes", "line-width", ROUTE_WIDTH[winter ? "winter" : "summer"]);
     map.setPaintProperty("routes-edge", "line-width", ROUTE_EDGE[winter ? "winter" : "summer"]);
     map.setPaintProperty("routes-edge", "line-opacity", area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9);
@@ -396,10 +401,10 @@ async function fit() {
 }
 let linesShown = null;            // the season and mark of the tiles on the map
 async function showLines(of = season) {
-  const { v } = await get("owned/routes.version");
-  if (linesShown === `${of}/${v}`) return;
-  linesShown = `${of}/${v}`;
-  whenLoaded(() => map.getSource("routes").setTiles([routeTilesUrl(of, v)]));
+  const { v } = await get("owned/routes.version"), on = of === "winter" ? winterDay() : null;
+  if (linesShown === `${of}/${v}/${on}`) return;
+  linesShown = `${of}/${v}/${on}`;
+  whenLoaded(() => map.getSource("routes").setTiles([routeTilesUrl(of, v, on)]));
 }
 // Others change the routes too: once a minute the page asks whether the map shows them as they are.
 setInterval(() => { if (document.visibilityState === "visible") showLines().catch(() => {}); }, 60000);

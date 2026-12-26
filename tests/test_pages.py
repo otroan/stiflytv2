@@ -32,7 +32,7 @@ def test_a_script_is_addressed_by_what_is_in_it(tmp_path, monkeypatch):
 
 
 def test_the_pages_load_what_is_kept_and_answer_unchanged(client):
-    for at in ("/", "/ruter", "/om", "/hjelp"):
+    for at in ("/", "/ruter", "/om", "/hjelp", "/kom-i-gang"):
         page = client.get(at, headers=PAGE)
         assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
         loaded = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
@@ -46,6 +46,12 @@ def test_the_pages_load_what_is_kept_and_answer_unchanged(client):
     assert client.get(script, headers=PAGE).headers["cache-control"] == pages.KEPT
     # Asked for without its mark (by a script, or the field app), it is asked about every time.
     assert client.get("/static/common.js", headers=PAGE).headers["cache-control"] == "no-cache"
+    # Every page's menu offers to say what is wrong; the front page tells its own faults; photos and tracks have an age.
+    common, page = client.get("/static/common.js", headers=PAGE).text, client.get("/static/front/page.js", headers=PAGE).text
+    assert "function tellWhatIsWrong" in common and "/kom-i-gang" in common
+    assert "function tellFault" in page and "function ageChoice" in page
+    assert "Kom i gang" in client.get("/kom-i-gang", headers={**PAGE, "X-Stiflyt-Lang": "nb"}).text
+    assert "Getting started" in client.get("/kom-i-gang", headers={**PAGE, "X-Stiflyt-Lang": "en"}).text
     # The map's labels and the fonts are there.
     assert client.get("/static/vendor/glyphs-1/Open Sans Semibold/0-255.pbf", headers=PAGE).status_code == 200
     assert client.get("/static/vendor/barlow-1/barlow.css", headers=PAGE).status_code == 200

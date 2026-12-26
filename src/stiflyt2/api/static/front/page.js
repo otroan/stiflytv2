@@ -1,3 +1,34 @@
+// How old the photos and tracks shown may be (decided 2026-12-23: nothing is deleted; older ones can be left out of
+// what is shown): every one, or those of the last years. One's own choice, kept in the browser.
+const AGES = [[0, tx("All")], [5, tx("The last 5 years")], [3, tx("The last 3 years")], [1, tx("The last year")]];
+let newerThan = Number(localStorage.getItem("stiflyt2.newer")) || 0;
+function fresh(iso) {
+  if (!newerThan || !iso) return true;
+  const since = new Date(); since.setFullYear(since.getFullYear() - newerThan);
+  return new Date(iso) >= since;
+}
+const freshPhoto = p => fresh(p.taken_at || p.made_at), freshTrack = t => fresh(t.started_at || t.made_at);
+function ageChoice() {
+  return el("div", { class: "filter age-choice", role: "group", "aria-label": tx("How old the ones shown may be") },
+    ...AGES.map(([n, word]) => el("button", { "aria-pressed": String(newerThan === n), onclick: () => {
+      newerThan = n; localStorage.setItem("stiflyt2.newer", String(n)); render(); drawPhotos(); drawTracks(); } }, word)));
+}
+// A fault in this page is told to the server, as the route editor's are: each once and at most ten, and not what the
+// server answered nor a lost connection. Only by one who may say what is wrong (the feature `routes`).
+const toldFaults = new Set();
+function tellFault(message, trace) {
+  try {
+    message = String(message || tx("a fault in the page")).slice(0, 2000);
+    if (typeof me === "undefined" || !me || !(me.features || []).includes("routes") || toldFaults.size >= 10 || toldFaults.has(message)
+        || /^[45]\d\d |Failed to fetch|NetworkError|Load failed/.test(message)) return;
+    toldFaults.add(message);
+    send("POST", "feedback", { kind: "failed", what: "page", message, trace: trace ? String(trace).slice(0, 8000) : null,
+                               context: { page: location.pathname, at: location.search } }).catch(() => {});
+  } catch {}
+}
+window.addEventListener("error", e => tellFault(e.message, e.error && e.error.stack));
+window.addEventListener("unhandledrejection", e => tellFault(e.reason && e.reason.message || e.reason, e.reason && e.reason.stack));
+
 // The front page: where one is in it, what has been fetched, and what the side shows.
 // What stands in the page as it came is put into the language chosen, and the choice is put in the band.
 translatePage();

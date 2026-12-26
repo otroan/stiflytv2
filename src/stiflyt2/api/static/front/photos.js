@@ -63,7 +63,7 @@ function addPhotosButton(params, label = tx("Add photos")) {
 const photoFiles = list => [...list].filter(f => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
 function renderPhotos() {
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null }) }, tx("‹ Areas")));
-  const all = photosAll || [], waiting = all.filter(p => p.lon === null), R = photoReport;
+  const every = photosAll || [], all = every.filter(freshPhoto), waiting = every.filter(p => p.lon === null), R = photoReport;
   let drop = "";
   if (mayAddPhotos()) {
     const pick = el("input", { type: "file", accept: "image/*,.heic,.heif", multiple: "", hidden: "", onchange: e => { const f = photoFiles(e.target.files); if (f.length) addPhotos(f, { area }); } });
@@ -79,7 +79,9 @@ function renderPhotos() {
   }
   panel.replaceChildren(back,
     el("h2", { class: "area" }, tx`Photos in ${area}`),
-    el("div", { class: "sub", style: "margin-bottom:8px" }, tx`${many(all.length, "photo", "photos")} from the routes here. Only those who are signed in see them.`),
+    el("div", { class: "sub", style: "margin-bottom:8px" }, tx`${many(every.length, "photo", "photos")} from the routes here. Only those who are signed in see them.`),
+    every.length ? ageChoice() : "",
+    all.length < every.length ? el("div", { class: "sub" }, tx`${every.length - all.length} older are not shown, here or on the map.`) : "",
     drop,
     R ? el("div", { class: R.failed.length ? "error" : "said", role: "status", style: "margin:8px 0" },
       [R.added && tx`${many(R.added, "photo", "photos")} added`, R.again && tx`${many(R.again, "was", "were")} here already`, R.unplaced && tx`${R.unplaced} with no position from the camera`,
@@ -197,7 +199,7 @@ function drawPhotos() {
     photoSwitch.title = photosShown ? tx("Hide the photos on the map") : tx("Show the photos on the map");
     photoSwitch.setAttribute("aria-label", photoSwitch.title);
     for (const id of ["photos", "photo-groups", "photo-counts"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-    map.getSource("photos").setData({ type: "FeatureCollection", features: (on ? photosAll : []).filter(p => p.lon !== null).map(p => ({ type: "Feature",
+    map.getSource("photos").setData({ type: "FeatureCollection", features: (on ? photosAll : []).filter(p => p.lon !== null && freshPhoto(p)).map(p => ({ type: "Feature",
       properties: { id: p.id }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) });
   });
 }

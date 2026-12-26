@@ -364,7 +364,7 @@ function routePhotos(r) {
     mine.photos = false;
     get("photos", { route: r.id }).then(list => { mine.photos = list; if (shownRoute === mine && route) renderRoute(); }).catch(() => {});
   }
-  const list = mine && mine.photos;
+  const list = mine && mine.photos && mine.photos.filter(freshPhoto);
   return [el("h2", { class: "next" }, tx("Photos")),
     list && list.length ? photoRow(list) : el("div", { class: "sub" }, list ? tx("None taken within 75 m of it yet.") : tx("Loading…")),
     el("div", { class: "actions" }, addPhotosButton({ area }))];

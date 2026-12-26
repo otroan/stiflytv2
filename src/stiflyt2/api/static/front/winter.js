@@ -8,9 +8,16 @@ const WINTER_STATES = { open: [tx("Open"), "tag yours"], staked: [tx("Staked"), 
 let winterSaid = null, winterFor = null, winterProblem = null, winterOpen = false;   // the area's routes this winter
 const winterChosen = new Set();                                                     // routes ticked, to say of at once
 let winterRoute = null;          // what is said of the route shown: { id, got, problem }
+let winterOn = null;             // the day the map and the list say where the routes stand: null, today
 let staking = null;              // what the track shown is the staking of: { track, got, problem }
 
 function winterOf(d = new Date()) { return d.getMonth() >= 6 ? d.getFullYear() + 1 : d.getFullYear(); }
+// The day chosen, as YYYY-MM-DD: today, where none is.
+function winterDay() {
+  if (winterOn) return winterOn;
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 function dayShort(iso) { return iso ? new Date(`${iso}T12:00:00`).toLocaleDateString(DATES, { day: "numeric", month: "short" }) : ""; }
 
 // What is said of a route one winter, in a sentence: staked, open from and until, and the word on it.
@@ -22,13 +29,29 @@ function periodSaid(p) {
 
 function loadWinter(force) {
   if (season !== "winter" || !area) return;
-  const key = `${area}|${winterOf()}`;
+  const key = `${area}|${winterOf()}|${winterDay()}`;
   if (!force && winterFor === key) return;
   winterFor = key;
-  get("winter/periods", { area }).then(got => { if (winterFor === key) { winterSaid = got; winterProblem = null; render(); } })
+  get("winter/periods", { area, on: winterDay() }).then(got => { if (winterFor === key) { winterSaid = got; winterProblem = null; render(); } })
     .catch(err => { if (winterFor === key) { winterProblem = err.message; render(); } });
 }
-function winterHere() { return winterSaid && winterFor === `${area}|${winterOf()}` ? winterSaid : null; }
+function winterHere() { return winterSaid && winterFor === `${area}|${winterOf()}|${winterDay()}` ? winterSaid : null; }
+// The day to show: the list says where the routes stand that day, and the map is drawn so.
+function winterDayChosen(on) {
+  winterOn = on && on !== winterDay() ? on : null;
+  loadWinter(true);
+  showLines().catch(() => {});
+}
+// What the colours of the winter's lines say, and the day they are of.
+function winterKey() {
+  const today = !winterOn;
+  return el("div", { class: "winter-key" },
+    el("label", { class: "sub" }, tx("Where they stand on"), " ",
+      el("input", { type: "date", value: winterDay(), "aria-label": tx("The day the map and the list are of"), onchange: e => winterDayChosen(e.target.value) }),
+      today ? "" : el("button", { type: "button", class: "link", onclick: () => winterDayChosen(null) }, tx("today"))),
+    el("div", { class: "swatches" }, ...WINTER_SHADES.map(([, colour, word]) => el("span", { class: "swatch" },
+      el("i", { style: `background:${colour}` }), tx(word)))));
+}
 
 // Where a route stands this winter, as a tag in the list of the area's routes.
 function winterChip(id) {
@@ -63,7 +86,7 @@ function periodForm(routes, winter, prefill, done) {
   return form;
 }
 async function winterSend(act, done, said) {
-  try { await act(); winterRoute = null; staking = null; loadWinter(true); if (done) done(); render(); }
+  try { await act(); winterRoute = null; staking = null; loadWinter(true); showLines().catch(() => {}); if (done) done(); render(); }
   catch (err) { said.textContent = err.message; said.className = "error"; }
 }
 
@@ -83,6 +106,7 @@ function winterFold() {
   return el("details", { class: "winter-fold", open: winterOpen ? "" : false, ontoggle: e => { winterOpen = e.target.open; } },
     el("summary", {}, summary),
     el("div", { class: "sub" }, tx("When each winter route is staked and open, as the area contact says. UT.no is to read them from here.")),
+    winterKey(),
     keep ? el("div", { class: "actions" },
       el("button", { class: "btn quiet", onclick: () => { W.routes.forEach(r => winterChosen.add(r.id)); render(); } }, tx("Choose all")),
       chosen.length ? el("button", { class: "btn quiet", onclick: () => { winterChosen.clear(); render(); } }, tx("Choose none")) : "",
@@ -102,7 +126,7 @@ async function winterUndo() {
     if (!would) { alert(tx("There is nothing of yours to undo.")); return; }
     if (!confirm(tx`Take back: ${would.what}?`)) return;
     await send("POST", "winter/undo", { txid: would.txid });
-    winterRoute = null; staking = null; loadWinter(true); render();
+    winterRoute = null; staking = null; loadWinter(true); showLines().catch(() => {}); render();
   } catch (err) { alert(err.message); }
 }
 

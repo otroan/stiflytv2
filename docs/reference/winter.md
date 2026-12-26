@@ -26,6 +26,12 @@ back one's latest change in operations.
 A winter route says this winter's days, the tracks it was staked by, and the winters before; one with the feature
 says its days there too.
 
+**The map** in the winter draws each line by where its routes stand (the best of them, where several share it): open
+in the winter's blue, staked a lighter blue, not open yet paler still, closed grey, and pale grey-blue where no days
+are said; the fold says what the colours are. The fold has a day to show: today, or another, as "where they stand on
+1 March"; the list and the map are of that day. The tiles are asked for with the day (`&on=`), and their mark changes
+when what is said of a winter route does, so the browser keeps a day's tiles and no older ones.
+
 ## The year's staking tracks
 
 The people who stake the routes hand in a GPX track of where they went. Added among the tracks (the feature `tracks`),
@@ -54,5 +60,4 @@ Kept in `ops.winter_period` and `ops.staking_track` (import migration `0042`).
 
 ## Not yet
 
-The map drawn by where each route stands (open, staked, closed); the winter's days in the morning e-mail; the winter
-signs; the staking map («kvistekart»).
+The winter's days in the morning e-mail; the winter signs; the staking map («kvistekart»).

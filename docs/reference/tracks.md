@@ -181,3 +181,9 @@ something there. Tracks saved from Garmin Connect one by one as GPX are
 taken in with `tracks take-in --only-along-routes` instead. (The export of
 a whole account that Garmin sends on request holds the watch's own files,
 FIT, which are not read here.)
+
+## How old
+
+Nothing is deleted for its age (decided 2026-12-23). Above the tracks of an area, and so on the map, one chooses to
+see all of them, or those walked in the last 5, 3 or 1 years (by when they were walked, else when they were added);
+the choice is one's own, kept in the browser, and holds for the photos too.

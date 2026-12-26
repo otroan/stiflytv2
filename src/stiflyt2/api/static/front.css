@@ -312,4 +312,9 @@ ul.report-files li { margin: 2px 0; }
 .winter-form label { display: flex; flex-direction: column; gap: 2px; }
 .winter-form .actions, .winter-form > .sub, .winter-form > .error { flex-basis: 100%; margin: 0; }
 .winter-say { margin: 6px 0; }
+.winter-key { margin: 6px 0; }
+.winter-key input[type=date] { font: inherit; }
+.winter-key .swatches { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 13px; }
+.winter-key .swatch { display: inline-flex; align-items: center; gap: 5px; }
+.winter-key .swatch i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }
 

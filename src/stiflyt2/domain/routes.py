@@ -3981,22 +3981,27 @@ WEB_MERCATOR_WIDTH = 40075016.68557849
 OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes are drawn as one line, simpler
 
 
-def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes:
+WINTER_RANK = {"open": 4, "staked": 3, "coming": 2, "closed": 1}      # a stretch says the best of its routes
+
+
+def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER, states: dict[str, str] | None = None) -> bytes:
     """The routes of ours of a season on one map tile (a Mapbox vector tile, layer "routes"), with what the front
     page asks of each line: the routes in use that run there (`ids`, `codes_in_use`), the discontinued ones
     (`gone_ids`, `gone_codes`: drawn grey where no route in use runs, and opened by a click), the sketches (`sketch_ids`, shown only when asked for), the routes on the manual list (`manual_ids`, for a person
     to look at), whether none in use does (`unused`), the areas they are of, by their codes and as routes added to
     an area (`areas`), and the kind of ground (`kind`). Lists are written `|a|b|`, for the map to ask with `in`.
+    In the winter, where the routes in use there stand on a day (`winter`, by `states`, route id to state: 4 open,
+    3 staked, 2 not open yet, 1 closed, 0 nothing said; the best of them).
     From OVERVIEW_BELOW each stretch is a line of its own with its id (`edge_id`); below it the stretches that say
     the same are one line, simplified to what shows."""
     width = WEB_MERCATOR_WIDTH / 2 ** z
     overview = z < OVERVIEW_BELOW
     drawn = ("""SELECT ST_AsMVTGeom(ST_Simplify(ST_LineMerge(ST_Collect(ST_Transform(l.geom, 3857))), %(tolerance)s * 4),
-                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas
+                       b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, l.winter
                 FROM lines l, b WHERE ST_Length(l.geom) > %(pixel)s
-                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, b.tile""" if overview else
+                GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, l.winter, b.tile""" if overview else
              """SELECT ST_AsMVTGeom(ST_Simplify(ST_Transform(l.geom, 3857), %(tolerance)s), b.tile, 4096, 64, true) AS geom,
-                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas
+                       l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, l.winter
                 FROM lines l, b""")
     row = conn.execute(f"""
         WITH b AS (SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS tile,
@@ -4006,7 +4011,8 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
                    rt.discontinued_since IS NULL AND rt.unpublished_why IS NULL AND rt.sketch IS NULL AS in_use,
                    rt.discontinued_since IS NOT NULL AND rt.unpublished_why IS NULL AND rt.sketch IS NULL AS gone,
                    rt.sketch IS NOT NULL AND rt.unpublished_why IS NULL AS sketch,
-                   rt.manual IS NOT NULL AND rt.sketch IS NULL AS manual
+                   rt.manual IS NOT NULL AND rt.sketch IS NULL AS manual,
+                   coalesce((%(ranks)s::jsonb ->> rt.id::text)::int, 0) AS rank
             FROM b, core.edge_revision r
             JOIN core.edge e ON e.current_revision_id = r.id
             JOIN core.route_leg l ON l.edge_id = e.id
@@ -4020,7 +4026,8 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
                    '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_codes,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE sketch), '') || '|' AS sketch_ids,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE manual), '') || '|' AS manual_ids,
-                   NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use OR gone) AS used
+                   NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use OR gone) AS used,
+                   coalesce(max(rank) FILTER (WHERE in_use), 0) AS winter
             FROM legs GROUP BY edge, geom, kind HAVING bool_or(in_use) OR bool_or(gone) OR bool_or(sketch)),
         lines AS (
             SELECT e.*, '|' || coalesce((SELECT string_agg(a, '|' ORDER BY a) FROM (
@@ -4030,16 +4037,17 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER) -> bytes
         f AS ({drawn})
         SELECT ST_AsMVT(f, 'routes', 4096, 'geom') FROM f WHERE geom IS NOT NULL""",
         {"z": z, "x": x, "y": y, "season": seasons.known(season), "tolerance": width / 4096,
-         "pixel": width / 256 / 2}).fetchone()
+         "pixel": width / 256 / 2,
+         "ranks": json.dumps({r: WINTER_RANK[s] for r, s in (states or {}).items() if s in WINTER_RANK})}).fetchone()
     return bytes(row[0] or b"")
 
 
 def lines_version(conn) -> str:
     """A mark that is another whenever anything the map shows of the routes may have changed: a change to the routes,
-    the stretches or the junctions, one taken back, or a route added to an area. The page asks for its tiles with it,
-    so that the browser may keep them until it changes."""
+    the stretches or the junctions, one taken back, a route added to an area, or when a winter route is open. The page
+    asks for its tiles with it, so that the browser may keep them until it changes."""
     core = conn.execute("SELECT coalesce(max(id), 0), coalesce(max(undone_at)::text, '') FROM core.undo_log").fetchone()
-    ops = conn.execute("SELECT coalesce(max(id), 0) FROM ops.undo_log WHERE tbl = 'area_route'").fetchone()
+    ops = conn.execute("SELECT coalesce(max(id), 0) FROM ops.undo_log WHERE tbl IN ('area_route', 'winter_period')").fetchone()
     return hashlib.md5(f"{core[0]}|{core[1]}|{ops[0]}".encode()).hexdigest()[:12]
 
 

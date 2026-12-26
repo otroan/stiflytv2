@@ -8,6 +8,7 @@ the database this service shares.
 """
 from __future__ import annotations
 
+import datetime as dt
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -52,6 +53,7 @@ from stiflyt2.api.params import Season
 from stiflyt2.config import settings
 from stiflyt2.domain import routes as owned_routes
 from stiflyt2.index import query
+from stiflyt2.ops import winter as winter_ops
 from stiflyt2.say import tx
 
 STATIC = Path(__file__).parent / "static"
@@ -147,6 +149,11 @@ def create_app() -> FastAPI:
         """A page of a guidebook as it was scanned (the feature `books`): /bok?b=til-fots-i-norge-2005&s=124."""
         return pages.page(request, ("book.nb.html" if say.language() == "nb" else "book.html"))
 
+    @app.get("/kom-i-gang", include_in_schema=False)
+    def getting_started(request: Request) -> Response:
+        """Getting started: what an area contact or a route inspector does on the front page."""
+        return pages.page(request, "start.nb.html" if say.language() == "nb" else "start.html")
+
     @app.get("/hjelp", include_in_schema=False)
     def help_page(request: Request) -> Response:
         """Help: what Stiflyt is, its pages, and questions people ask."""
@@ -235,18 +242,22 @@ def create_app() -> FastAPI:
 
     @app.get(f"{V1}/tiles/{{layer}}/{{z}}/{{x}}/{{y}}.mvt")
     def tile(layer: str, z: int, x: int, y: int, season: Season = seasons.SUMMER,
-             v: Annotated[str | None, Query(max_length=40)] = None) -> Response:
+             v: Annotated[str | None, Query(max_length=40)] = None, on: dt.date | None = None) -> Response:
         """A vector tile of a layer. `owned`: the routes of ours of a season, as the front page draws them; asked for
-        with the mark of `owned/routes.version` (`v`), it is kept by the browser until that changes."""
+        with the mark of `owned/routes.version` (`v`), it is kept by the browser until that changes. In the winter,
+        each line says where its routes stand on the day `on` (today): a tile of a day is kept as that day's."""
         if layer not in query.TILE_LAYERS and layer != "owned":
             raise HTTPException(404, tx("no such layer"))
         if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
             raise HTTPException(404, tx("no such tile"))
         if layer == "owned":
             with pool.connection() as conn:
-                body = owned_routes.tile(conn, z, x, y, season=season)
+                states = ({r: d["state"] for r, d in winter_ops.this_winter(conn, on).items()}
+                          if season == seasons.WINTER else None)
+                body = owned_routes.tile(conn, z, x, y, season=season, states=states)
             return Response(body, media_type="application/vnd.mapbox-vector-tile",
-                            headers={"Cache-Control": "private, max-age=604800, immutable" if v else "no-cache"})
+                            headers={"Cache-Control": "private, max-age=604800, immutable"
+                                     if v and (season != seasons.WINTER or on) else "no-cache"})
         with pool.connection() as conn:
             body = query.tile(conn, layer, z, x, y)
         return Response(body, media_type="application/vnd.mapbox-vector-tile",

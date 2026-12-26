@@ -61,3 +61,7 @@ button.person:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .person-menu .lang-switch button + button { border-left-color: #c5ccd2; }
 .person-menu .lang-switch button:hover { background: #f1f4f6; }
 .person-menu .lang-switch button[aria-pressed=true] { background: #c8161d; color: #fff; }
+.tell-dialog { max-width: 460px; width: calc(100% - 32px); border: 1px solid #c5ccd2; border-radius: 8px; padding: 16px; }
+.tell-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; margin: 6px 0; }
+.tell-dialog h2 { margin: 0 0 6px; font-size: 18px; }
+
