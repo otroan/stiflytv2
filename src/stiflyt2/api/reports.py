@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from stiflyt2 import filestore, seasons
-from stiflyt2.api import auth, mcp
+from stiflyt2.api import auth, mcp, ops_undo
 from stiflyt2.api.issues import Part
 from stiflyt2.api.params import AreaOrAll, IdPath, Season
 from stiflyt2.ops import issues, reports, undo
@@ -54,9 +54,6 @@ class Chosen(BaseModel):
     route: str = Field(max_length=40)
     parts: Annotated[list[Part], Field(min_length=1, max_length=reports.on_route.MOST_PARTS)]
 
-
-class Undo(BaseModel):
-    txid: int | None = None
 
 
 class Change(BaseModel):
@@ -124,16 +121,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return issues.parts(conn, body.route, [p.model_dump() for p in body.parts])
 
-    @app.get(f"{V1}/undo")
-    def would_undo(author: May) -> dict:
-        """What an undo would take back: your own latest decision in operations."""
-        with read.connection() as conn:
-            return {"last": undo.last(conn, author)}
-
-    @app.post(f"{V1}/undo")
-    def take_back(author: May, body: Undo | None = None) -> dict:
-        with write.connection() as conn:
-            return undo.undo(conn, author, body.txid if body else None)
+    ops_undo.register(app, V1, auth.may("reports"), read, write)
 
     @app.get(f"{V1}/{{report}}")
     def single(report: IdPath, _: May) -> dict:

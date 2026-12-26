@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Query
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2.api import auth
+from stiflyt2.api import auth, ops_undo
 from stiflyt2.api.params import AreaQuery, IdPath
 from stiflyt2.ops import undo, winter
 
@@ -26,9 +26,6 @@ class Said(BaseModel):
     closes: dt.date | None = None
     note: str | None = Field(None, max_length=400)
 
-
-class Undo(BaseModel):
-    txid: int | None = None
 
 
 class Tie(BaseModel):
@@ -54,17 +51,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: winter.say(conn, author, body.routes, body.winter, said))
 
-    @app.get(f"{V1}/undo")
-    def would_undo(author: Keeper) -> dict:
-        """What an undo would take back: your own latest decision in operations, whatever it was."""
-        with read.connection() as conn:
-            return {"last": undo.last(conn, author)}
-
-    @app.post(f"{V1}/undo")
-    def take_back(author: Keeper, body: Undo | None = None) -> dict:
-        """Take your latest decision in operations back."""
-        with write.connection() as conn:
-            return undo.undo(conn, author, body.txid if body else None)
+    ops_undo.register(app, V1, auth.may("winter"), read, write)
 
     @app.get(f"{V1}/routes/{{route}}")
     def of_route(route: IdPath) -> dict:

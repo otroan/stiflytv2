@@ -14,7 +14,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2 import seasons
-from stiflyt2.api import auth, mcp
+from stiflyt2.api import auth, mcp, ops_undo
 from stiflyt2.api.params import AreaOrAll, IdPath, Season
 from stiflyt2.ops import issues, undo
 from stiflyt2.say import later
@@ -74,9 +74,6 @@ class Chosen(BaseModel):
     parts: Parts
 
 
-class Undo(BaseModel):
-    txid: int | None = None
-
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(V1)
@@ -87,17 +84,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return issues.listing(conn, area, route, season=season)
 
-    @app.get(f"{V1}/undo")
-    def would_undo(author: May) -> dict:
-        """What an undo would take back: your own latest decision in operations, an issue or about signs."""
-        with read.connection() as conn:
-            return {"last": undo.last(conn, author)}
-
-    @app.post(f"{V1}/undo")
-    def take_back(author: May, body: Undo | None = None) -> dict:
-        """Take your latest decision in operations back."""
-        with write.connection() as conn:
-            return undo.undo(conn, author, body.txid if body else None)
+    ops_undo.register(app, V1, auth.may("issues"), read, write)
 
     @app.post(f"{V1}/parts")
     def chosen(body: Chosen, _: May) -> dict:

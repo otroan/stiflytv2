@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2.api import auth, kept
+from stiflyt2.api import auth, kept, ops_undo
 from stiflyt2.api.params import AreaQuery, IdPath
 from stiflyt2.ops import sheet, signs, undo
 
@@ -99,9 +99,6 @@ class Order(BaseModel):
 class MoveTo(BaseModel):
     key: Annotated[str, Field(max_length=160)]
 
-
-class Undo(BaseModel):
-    txid: int | None = None
 
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
@@ -219,17 +216,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with write.connection() as conn:
             return signs.move(conn, some_id, body.key, author)
 
-    @app.get(f"{V1}/undo")
-    def would_undo(author: Operator) -> dict:
-        """What an undo would take back: your own latest decision about signs, made the way you ask."""
-        with read.connection() as conn:
-            return {"last": undo.last(conn, author)}
-
-    @app.post(f"{V1}/undo")
-    def take_back(author: Operator, body: Undo | None = None) -> dict:
-        """Take your latest decision about signs back. An order that has been taken out stands."""
-        with write.connection() as conn:
-            return undo.undo(conn, author, body.txid if body else None)
+    ops_undo.register(app, V1, auth.operator, read, write)
 
     @app.get(f"{V1}/work")
     def item_of_work(author: Operator) -> dict:

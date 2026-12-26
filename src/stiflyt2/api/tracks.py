@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from stiflyt2 import seasons
-from stiflyt2.api import auth, mcp
+from stiflyt2.api import auth, mcp, ops_undo
 from stiflyt2.api.owned_routes import Seen
 from stiflyt2.api.params import AreaOrAll, AreaQuery, IdPath, Season
 from stiflyt2.api.places import Liner
@@ -34,9 +34,6 @@ class Change(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=200)
     area: str | None = Field(None, pattern="^[A-Za-z]{3}$")
 
-
-class Undo(BaseModel):
-    txid: int | None = None
 
 
 class OnTrack(BaseModel):
@@ -98,16 +95,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         with read.connection() as conn:
             return tracks.off_the_tracks(conn, area, season=season)
 
-    @app.get(f"{V1}/undo")
-    def would_undo(author: May) -> dict:
-        """What an undo would take back: your own latest decision in operations."""
-        with read.connection() as conn:
-            return {"last": undo.last(conn, author)}
-
-    @app.post(f"{V1}/undo")
-    def take_back(author: May, body: Undo | None = None) -> dict:
-        with write.connection() as conn:
-            return undo.undo(conn, author, body.txid if body else None)
+    ops_undo.register(app, V1, auth.may("tracks"), read, write)
 
     @app.get(f"{V1}/{{track}}")
     def single(track: IdPath, _: May, drawn: bool = True) -> dict:
