@@ -28,9 +28,10 @@ from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
+from stiflyt2 import refusals
 from stiflyt2.config import settings
-from stiflyt2.domain.places import Invalid
 from stiflyt2.ops import tracks, undo
+from stiflyt2.refusals import Invalid
 
 try:
     from garminconnect import GarminConnectAuthenticationError as Refused
@@ -66,7 +67,7 @@ OTHER_WAYS = ("cycling", "biking", "bike", "ride", "inline_skat", "swim", "sail"
               "flying", "gliding", "diving", "golf")
 
 
-class Unavailable(Exception):
+class Unavailable(refusals.Unavailable):
     """Garmin Connect cannot be asked now: the library is missing, the person has not signed in, or Garmin says no."""
 
 

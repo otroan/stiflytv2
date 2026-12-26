@@ -7,8 +7,9 @@ import heapq
 import itertools
 import math
 
-from stiflyt2.domain.places import Conflict, Invalid, NotFound, current_changeset
+from stiflyt2.domain.changesets import current_changeset
 from stiflyt2.domain.routes.common import BORDER_JOIN_M, CORRIDOR_M, KINDS, NODE_M, REACH_M, _event
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

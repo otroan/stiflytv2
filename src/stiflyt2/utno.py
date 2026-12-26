@@ -23,8 +23,9 @@ from urllib.parse import quote
 
 import httpx
 
+from stiflyt2 import refusals
 from stiflyt2.config import settings
-from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 
 HOSTS = ("ut.no", "www.ut.no")
@@ -37,7 +38,7 @@ _DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 _turn, _last = threading.Lock(), [0.0]
 
 
-class Unavailable(Exception):
+class Unavailable(refusals.Unavailable):
     """UT.no did not answer, or its page was not as it used to be."""
 
 

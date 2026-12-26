@@ -20,6 +20,7 @@ import uuid
 
 from psycopg.rows import dict_row
 
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 
 LIVE = {"route": "active", "node": "active", "edge": "active", "place": "confirmed"}
@@ -50,7 +51,6 @@ def earlier(conn, subject: str, subject_id: str) -> list[dict]:
 
 def current(conn, subject: str, subject_id: str) -> dict:
     """What an id stands for now: itself, what came instead of it, or nothing."""
-    from stiflyt2.domain.places import Invalid, NotFound  # places itself keeps names here
 
     if subject not in LIVE:
         raise Invalid(tx("ids are kept for {0}", ', '.join(LIVE)))

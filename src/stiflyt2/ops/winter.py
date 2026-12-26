@@ -17,12 +17,11 @@ from __future__ import annotations
 
 import datetime as dt
 
-from psycopg.types.json import Jsonb
-
 from stiflyt2 import features, seasons
-from stiflyt2.domain.places import Invalid, NotFound
-from stiflyt2.ops import anchor
+from stiflyt2.ops import along as on_route
+from stiflyt2.ops import anchor, events
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import day, tx
 from stiflyt2.sql import is_uuid
 from stiflyt2.sql import rows as _rows
@@ -59,10 +58,7 @@ def state(period: dict | None, on: dt.date) -> str:
     return "coming"
 
 
-def _event(conn, author, route: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, 'route', %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), route, type_, Jsonb(payload)))
+_event = events.about("route")
 
 
 def _winter_routes(conn, area: str) -> list[dict]:
@@ -123,10 +119,7 @@ def periods(conn, area: str, winter: int | None = None, on: dt.date | None = Non
 def of_route(conn, route: str, on: dt.date | None = None) -> dict:
     """What is said of a winter route, this winter and the winters before, newest first."""
     on = on or dt.date.today()
-    found = _rows(conn, "SELECT id::text, code, season FROM core.route WHERE id = %(r)s::uuid AND status = 'active'",
-                  {"r": route}) if is_uuid(route) else []
-    if not found:
-        raise NotFound(tx("no such route"))
+    found = [on_route.in_use(conn, route)]
     if found[0]["season"] != seasons.WINTER:
         return {"route": found[0]["id"], "winter": None, "this": None, "before": []}
     # The route's own id and those it stands for (one it was taken into keeps theirs).

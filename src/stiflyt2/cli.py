@@ -1071,7 +1071,7 @@ def odd_things(area: Annotated[str, typer.Argument(help="Area prefix, e.g. jot")
 def numbered(code: Annotated[str, typer.Argument(help="A route number, e.g. jot48")]) -> None:
     """Everything in the loaded Turrutebasen that carries a route number, segment by segment."""
     from stiflyt2.domain import lookup as look
-    from stiflyt2.domain.places import NotFound
+    from stiflyt2.refusals import NotFound
 
     with psycopg.connect(settings.api_dsn) as conn:
         try:
@@ -1405,8 +1405,8 @@ def tracks_take_in(
     import sys
 
     from stiflyt2.api.auth import Author
-    from stiflyt2.domain.places import Invalid
     from stiflyt2.ops import tracks, undo
+    from stiflyt2.refusals import Invalid
 
     author = Author(by, "api")
     told = {"added": 0, "again": 0, "refused": 0} | ({"not_along": 0} if only_along_routes else {})
@@ -1504,8 +1504,8 @@ def tracks_check() -> None:
     """Check the tracks with times and heights that have not been checked against Kartverket's height model and
     Naismith's rule (asks the height service, some seconds a track). Prints counts only."""
     from stiflyt2 import height
-    from stiflyt2.domain.places import Invalid
     from stiflyt2.ops import tracks
+    from stiflyt2.refusals import Invalid
 
     told = {"checked": 0, "not": 0}
     with psycopg.connect(settings.api_dsn) as conn, height.client() as http:

@@ -3,6 +3,7 @@ import psycopg
 import pytest
 from conftest import role_dsn
 
+from stiflyt2 import refusals
 from stiflyt2.domain import identity, places, routes, undo
 
 AUTHOR = "Test Editor"
@@ -82,7 +83,7 @@ def test_a_route_taken_into_another_is_found_by_its_id_and_by_its_code(conn):
     act(conn, lambda: routes.retire(conn, one, AUTHOR))
     assert identity.current(conn, "route", one)["state"] == "gone"
     assert identity.current(conn, "route", other)["state"] == "gone"
-    with pytest.raises(places.NotFound):
+    with pytest.raises(refusals.NotFound):
         identity.current(conn, "route", "not-an-id")
 
 
@@ -97,7 +98,7 @@ def test_a_route_and_a_place_are_found_by_what_they_were_called_before(conn):
     assert [(e["kind"], e["value"]) for e in routes.detail(conn, route)["earlier"]] == [
         ("name", "Over fjellet"), ("code", "bre18")]
     # The old code is not given to another route: it is the first one's still (the register of route numbers).
-    with pytest.raises(places.Conflict, match="bre18 was the number of bre118 before"):
+    with pytest.raises(refusals.Conflict, match="bre18 was the number of bre118 before"):
         act(conn, lambda: routes.lay_out(conn, AUTHOR, [
             (e["lon"], e["lat"]) for e in routes.detail(conn, route)["ends"]], "bre18"))
     assert [(f["id"], f["known_as"]) for f in identity.lookup(conn, "bre18")] == [(route, "earlier")]

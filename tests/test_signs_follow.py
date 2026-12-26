@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from stiflyt2.api.auth import Author
 from stiflyt2.domain import places, routes
 from stiflyt2.domain import undo as routes_undo
-from stiflyt2.domain.places import Conflict, NotFound
 from stiflyt2.ops import anchor, signs, undo
+from stiflyt2.refusals import Conflict, NotFound
 
 AUTHOR = Author("Test Editor", "viewer")
 OPS = ("sign", "sign_post", "sign_site", "sign_point")

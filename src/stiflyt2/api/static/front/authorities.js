@@ -31,7 +31,6 @@ whenLoaded(() => {
 
 const spansSaid = spans => spans.map(s => `${kmOf(s.from_m)}–${kmOf(s.to_m)}`).join(", ") + " km";
 const authLink = (href, text) => href && href.startsWith("http") ? el("a", { href, target: "_blank", rel: "noopener" }, text) : "";
-function councilSaid(c) { return c ? c.name : ""; }
 
 // One who manages land, as a row: what it is, who, and (along a route) where; pointing at it draws where the route is in it.
 function authRow(what, sub, spans, lines, extra) {

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
@@ -15,23 +15,16 @@ from starlette.concurrency import run_in_threadpool
 
 from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaOrAll, AreaQuery, IdPath, Season
 from stiflyt2.ops import photos, undo
-from stiflyt2.say import tx
+from stiflyt2.say import later
 
 V1 = "/api/v1/photos"
 May = Annotated[str, Depends(auth.may("photos"))]
-Id = Annotated[str, Path(max_length=40)]
 
 
-def _adder(who: May, request: Request):
-    person = auth.person_of(request)
-    if not (person.edits or person.operates):
-        raise HTTPException(403, tx("you may look at photos; adding and changing them needs the editor or operations role"))
-    return who
-
-
-Adder = Annotated[str, Depends(_adder)]
+Adder = Annotated[str, Depends(auth.contributor("photos", later(
+    "you may look at photos; adding and changing them needs the editor or operations role")))]
 
 
 class Change(BaseModel):
@@ -43,7 +36,7 @@ class Change(BaseModel):
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(V1)
-    def listed(_: May, area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+    def listed(_: May, area: AreaOrAll = None,
                route: Annotated[str | None, Query(max_length=40)] = None,
                entry: Annotated[str | None, Query(max_length=40)] = None, unplaced: bool = False,
                report: Annotated[str | None, Query(max_length=40)] = None, season: Season = seasons.SUMMER) -> list[dict]:
@@ -57,7 +50,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                   lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
                   entry: Annotated[str | None, Query(max_length=40)] = None,
                   caption: Annotated[str | None, Query(max_length=500)] = None,
-                  area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+                  area: AreaOrAll = None,
                   origin: Annotated[str | None, Query(max_length=200)] = None,
                   report: Annotated[str | None, Query(max_length=40)] = None) -> dict:
         """Add a photo: the file as the body. Placed where the camera says, else at `lon`, `lat`, else it waits."""
@@ -75,19 +68,19 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return made
 
     @app.get(f"{V1}/days")
-    def taken_on(_: May, area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")],
+    def taken_on(_: May, area: AreaQuery,
                  routes: Annotated[str | None, Query(max_length=2500)] = None, season: Season = seasons.SUMMER) -> list[dict]:
         """The days photos were taken in an area, or near some of its routes (ids, with commas): the latest first."""
         with read.connection() as conn:
             return photos.days(conn, area, [r for r in (routes or "").split(",") if r] or None, season=season)
 
     @app.get(f"{V1}/{{photo}}")
-    def single(photo: Id, _: May) -> dict:
+    def single(photo: IdPath, _: May) -> dict:
         with read.connection() as conn:
             return photos.one(conn, photo)
 
     @app.get(f"{V1}/{{photo}}/{{size}}")
-    def picture(photo: Id, size: Literal["thumb", "1600", "original"], _: May) -> Response:
+    def picture(photo: IdPath, size: Literal["thumb", "1600", "original"], _: May) -> Response:
         """The photo: its thumbnail, the copy 1600 px long to show, or the file as it came. An original that is kept
         in the bucket is answered with the way there (307): a link that holds for a few minutes."""
         with read.connection() as conn:
@@ -98,14 +91,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return FileResponse(here, media_type=kind, headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     @app.patch(f"{V1}/{{photo}}")
-    def change(photo: Id, body: Change, author: Adder) -> dict:
+    def change(photo: IdPath, body: Change, author: Adder) -> dict:
         """Say what a photo shows, where it was taken, or which issue it shows."""
         said = body.model_dump(exclude_unset=True)
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: photos.change(conn, author, photo, said))
 
     @app.delete(f"{V1}/{{photo}}", status_code=204)
-    def take_away(photo: Id, author: Adder) -> Response:
+    def take_away(photo: IdPath, author: Adder) -> Response:
         """Take a photo away. Undo brings it back."""
         with write.connection() as conn:
             undo.kept_as_made(conn, author, lambda: photos.take_away(conn, author, photo))

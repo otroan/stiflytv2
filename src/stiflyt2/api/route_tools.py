@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from stiflyt2 import feedback, seasons
+from stiflyt2 import feedback, refusals, seasons
 from stiflyt2.api import auth
 from stiflyt2.api.mcp import (
     UUID,
@@ -310,7 +310,7 @@ def make_yours(c: Call, a: Make) -> dict:
     table = seasons.CANDIDATES[seasons.of_code(label.split("/")[0])].route
     found = c.conn.execute(f"SELECT id FROM source_index.{table} WHERE lower(label) = lower(%s)", (label,)).fetchone()
     if not found:
-        raise places.NotFound(f"Turrutebasen has no candidate labelled {a.turrutebasen}")
+        raise refusals.NotFound(f"Turrutebasen has no candidate labelled {a.turrutebasen}")
     return _told(c.conn, routes.make(c.conn, found[0], c.author))
 
 
@@ -335,7 +335,7 @@ def made_from(c: Call, a: MadeFrom) -> dict:
     table = seasons.CANDIDATES[seasons.of_code(label.split("/")[0])].route
     found = c.conn.execute(f"SELECT id FROM source_index.{table} WHERE lower(label) = lower(%s)", (label,)).fetchone()
     if not found:
-        raise places.NotFound(f"Turrutebasen has no candidate labelled {a.turrutebasen}")
+        raise refusals.NotFound(f"Turrutebasen has no candidate labelled {a.turrutebasen}")
     told = routes.made_from(c.conn, rid, routes.detail(c.conn, rid)["version"], found[0], c.author, dry_run=a.dry_run)
     return told if a.dry_run else {"told": told, **_told(c.conn, rid)}
 
@@ -437,7 +437,7 @@ def set_stretch(c: Call, a: SetStretch) -> dict:
     and signed. It holds for every route on the stretch. A glacier is signed and never marked."""
     facts = a.model_dump(exclude={"stretch"}, exclude_none=True)
     if not facts:
-        raise places.Invalid("say what to change: kind, marked or signed")
+        raise refusals.Invalid("say what to change: kind, marked or signed")
     routes.set_stretch(c.conn, a.stretch, c.author, **facts)
     return {"stretch": a.stretch, **facts}
 
@@ -477,7 +477,7 @@ def describe_route(c: Call, a: Describe) -> dict:
     rid = _route_id(c.conn, a.route)
     said = a.model_dump(exclude={"route", "everywhere"}, exclude_none=True)
     if not said:
-        raise places.Invalid("say what to change")
+        raise refusals.Invalid("say what to change")
     routes.update(c.conn, rid, routes.detail(c.conn, rid)["version"], c.author, everywhere=a.everywhere, **said)
     return _told(c.conn, rid)
 
@@ -514,14 +514,14 @@ def set_state(c: Call, a: State) -> dict:
     terrain, kept for its history. Not published: kept, and not shown to the public. Withdrawn: no route of
     ours. Each has its opposite (not done, in use, published). Only on the person's word."""
     if not a.the_person_said_so:
-        raise places.Invalid(f"a route is said to be {a.state} by a person, not by an assistant: ask them, and "
+        raise refusals.Invalid(f"a route is said to be {a.state} by a person, not by an assistant: ask them, and "
                              "say so with the_person_said_so")
     rid = _route_id(c.conn, a.route)
     now = routes.detail(c.conn, rid)
     version, code = now["version"], now["code"]
     if a.state == "withdrawn":
         if not c.person.lines:
-            raise places.Invalid(auth.LINES_REFUSED)
+            raise refusals.Invalid(auth.LINES_REFUSED)
         routes.retire(c.conn, rid, c.author, a.why)
         return {"route": code, "withdrawn": True}
     if a.state in ("done", "not done"):
@@ -633,7 +633,7 @@ def report_gap(c: Call, a: Gap) -> dict:
     if a.route:
         try:
             about = ("route", _route_id(c.conn, a.route))
-        except places.NotFound:
+        except refusals.NotFound:
             about = None
     return {"kept_as": feedback.record(
         c.conn, "reported", "mcp", "report_gap", a.wanted, who=str(c.author), about=about,

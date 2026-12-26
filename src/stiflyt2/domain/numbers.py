@@ -24,8 +24,8 @@ from __future__ import annotations
 import re
 
 from stiflyt2 import seasons
-from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.features import feature
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

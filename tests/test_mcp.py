@@ -170,6 +170,12 @@ def test_who_the_assistant_acts_for_decides_what_it_may_do(loaded, monkeypatch):
                 assert not call(client, "find", his, text="bre18")[1]
                 said, refused = call(client, "make_yours", his, turrutebasen="bre18")
                 assert refused and said == "you are signed in to look, not to change: ask for the editor role"
+                # Given a part of operations, he looks at it; reporting is for one who contributes, as on its pages.
+                owner.execute("INSERT INTO access.person_feature (email, feature, given, by) VALUES (%s, 'issues', true, 'test')",
+                              (PER,))
+                assert not call(client, "route_issues", his, area="bre")[1]
+                said, refused = call(client, "report_issue", his, route="bre18")
+                assert refused and said == "you are signed in to look, not to change: ask for the editor or operations role"
                 # An editor's assistant changes, under her name.
                 made, refused = call(client, "make_yours", hers, turrutebasen="bre18")
                 assert not refused

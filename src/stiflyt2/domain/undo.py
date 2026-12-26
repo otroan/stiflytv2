@@ -35,7 +35,8 @@ from __future__ import annotations
 
 import json
 
-from stiflyt2.domain.places import Conflict, current_changeset
+from stiflyt2.domain.changesets import current_changeset
+from stiflyt2.refusals import Conflict
 from stiflyt2.say import later, many, speaking, tx
 from stiflyt2.sql import rows as _rows
 

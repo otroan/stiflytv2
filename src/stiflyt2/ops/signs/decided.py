@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 
 from stiflyt2 import seasons
 from stiflyt2.domain import identity
-from stiflyt2.domain.places import Conflict, Invalid, NotFound
+from stiflyt2.ops import events
 from stiflyt2.ops.signs.common import (
     COLOURS,
     DIRECTIONS,
@@ -28,14 +28,11 @@ from stiflyt2.ops.signs.common import (
 from stiflyt2.ops.signs.network import _Network
 from stiflyt2.ops.signs.sites import _leaving
 from stiflyt2.ops.signs.worked import _key_parts, _said, _the_one, listing, sign_key
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 
-
-def _event(conn, author, subject: str, subject_id: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, %s, %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), subject, subject_id, type_, Jsonb(payload)))
+_event = events.write
 
 
 def _site_parts(key: str) -> tuple[str, str]:

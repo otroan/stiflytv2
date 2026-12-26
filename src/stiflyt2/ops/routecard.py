@@ -20,14 +20,13 @@ from __future__ import annotations
 
 import html
 import math
-import uuid
 from datetime import UTC, datetime
 
 from stiflyt2 import height, utno
 from stiflyt2.domain import factsheet
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import authorities, issues, photos, reports, signs
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import day, language, later, tx
 from stiflyt2.sql import rows as _rows
 
@@ -68,14 +67,8 @@ def chosen(asked: str | None, has=lambda feature: True) -> list[str]:
 def gather(conn, route: str, parts: list[str], notices: bool = True) -> dict:
     """What a card of a route says, for the parts asked for. `owners` is not gathered here: it asks the register.
     `notices`: the notices in force are on it (for one who may see issues)."""
-    try:
-        uuid.UUID(route)
-    except ValueError:
-        raise NotFound(tx("no route in use has the id {0}", route)) from None
-    row = conn.execute("SELECT code, season FROM core.route WHERE id = %s AND status = 'active'", (route,)).fetchone()
-    if not row:
-        raise NotFound(tx("no route in use has the id {0}", route))
-    code, season = row
+    found = on_route.in_use(conn, route)
+    code, season = found["code"], found["season"]
     facts = factsheet.of_route(conn, route)
     walked = on_route.Route(conn, route)
     card = {"id": route, "code": code, "area": code[:3].lower(), "parts": parts, "facts": facts, "metres": walked.metres,

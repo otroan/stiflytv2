@@ -3,6 +3,7 @@ import psycopg
 import pytest
 from conftest import role_dsn
 
+from stiflyt2 import refusals
 from stiflyt2.domain import places, proposals, routes
 
 AUTHOR = "Test Editor"
@@ -58,7 +59,7 @@ def test_a_short_extra_end_is_proposed_taken_out_and_a_long_one_is_not(conn):
     assert after["shape"] == "line" and after["reviewed"] is False     # repaired is not the same as done
     assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (edge,)).fetchone() == ("active",)
     assert about(conn, route) == []
-    with pytest.raises(places.Conflict, match="no longer applies"):
+    with pytest.raises(refusals.Conflict, match="no longer applies"):
         proposals.approve(conn, AUTHOR, offered[0]["action"])
 
 

@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 from stiflyt2.api.app import create_app
 from stiflyt2.domain import places, routes
-from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.ops import signs
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 
 AUTHOR = "Test Editor"
 V1 = "/api/v1"

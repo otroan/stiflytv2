@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import uuid
 
-from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.ops.signs.common import NO_SIGNS, km_text, shown_km
 from stiflyt2.ops.signs.decided import _bring_along, _event
 from stiflyt2.ops.signs.sites import _nearby
 from stiflyt2.ops.signs.worked import _key_parts, _worked_out, listing
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

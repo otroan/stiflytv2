@@ -4,7 +4,7 @@ import pytest
 from conftest import role_dsn
 from fastapi.testclient import TestClient
 
-from stiflyt2 import seasons
+from stiflyt2 import refusals, seasons
 from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
 from stiflyt2.domain import places, routes
@@ -57,7 +57,7 @@ def test_a_winter_route_is_made_from_the_winter_candidate_of_stretches_of_its_ow
         ON sr.subject_type = 'edge' AND sr.subject_id = l.edge_id AND sr.ref_type = 'adopted_from'
         WHERE l.route_id = %s""", (winter,))} == {"skiloype"}
     assert routes.owner_of(conn, candidate(conn, "bre8v", "winter_route")) == winter
-    with pytest.raises(places.Conflict, match="already part"):
+    with pytest.raises(refusals.Conflict, match="already part"):
         routes.make(conn, candidate(conn, "bre8v", "winter_route"), AUTHOR)
     # bre12v shares a segment with bre8v: made a route of its own, it shares that stretch, of the winter.
     other = routes.make(conn, candidate(conn, "bre12v", "winter_route"), AUTHOR)
@@ -65,9 +65,9 @@ def test_a_winter_route_is_made_from_the_winter_candidate_of_stretches_of_its_ow
         SELECT count(*) FROM core.route_leg a JOIN core.route_leg b ON b.edge_id = a.edge_id
         WHERE a.route_id = %s AND b.route_id = %s""", (winter, other)).fetchone()[0] == 1
     # A winter route's code has a v after the number.
-    with pytest.raises(places.Invalid, match="a winter route's code is the summer route's with a v"):
+    with pytest.raises(refusals.Invalid, match="a winter route's code is the summer route's with a v"):
         routes.update(conn, winter, routes.detail(conn, winter)["version"], AUTHOR, code="bre8")
-    with pytest.raises(places.Invalid, match="a winter route's code"):
+    with pytest.raises(refusals.Invalid, match="a winter route's code"):
         routes.update(conn, summer, routes.detail(conn, summer)["version"], AUTHOR, code="bre18v")
 
 
@@ -75,11 +75,11 @@ def test_no_route_runs_over_a_stretch_of_the_other_season(conn):
     summer = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     winter = routes.make(conn, candidate(conn, "bre8v", "winter_route"), AUTHOR)
     theirs = conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s LIMIT 1", (winter,)).fetchone()[0]
-    with pytest.raises(places.Invalid, match="a summer route does not run over a winter route's stretch"):
+    with pytest.raises(refusals.Invalid, match="a summer route does not run over a winter route's stretch"):
         routes.common._add_legs(conn, summer, [theirs])
-    with pytest.raises(places.Invalid, match="different seasons"):
+    with pytest.raises(refusals.Invalid, match="different seasons"):
         routes.absorb(conn, summer, winter, AUTHOR)
-    with pytest.raises(places.Invalid, match="its own season only"):
+    with pytest.raises(refusals.Invalid, match="its own season only"):
         routes.add_piece(conn, summer, routes.detail(conn, summer)["version"],
                          candidate(conn, "bre12v", "winter_route"), AUTHOR)
     # The database refuses it too, whatever the code that asks.
@@ -100,12 +100,12 @@ def test_a_way_is_found_over_the_stretches_of_its_own_season(conn):
         summer_way = routes.plan(conn, ends, season="summer")
         assert not set(summer_way.get("edges", [])) & {str(e) for (e,) in conn.execute(
             "SELECT edge_id FROM core.route_leg WHERE route_id = %s", (winter["id"],))}
-    except (places.Invalid, routes.NoWay):
+    except (refusals.Invalid, routes.NoWay):
         pass
     # Laid out, a winter route takes its season from its code, and must have a winter code.
     twin = routes.detail(conn, routes.lay_out(conn, AUTHOR, ends, "bre99v"))
     assert twin["season"] == "winter" and season_of_edges(conn, twin["id"]) == {"winter"}
-    with pytest.raises(places.Invalid, match="a winter route's code"):
+    with pytest.raises(refusals.Invalid, match="a winter route's code"):
         routes.lay_out(conn, AUTHOR, ends, "bre98", season="winter")
 
 
@@ -153,7 +153,7 @@ def test_a_winter_route_goes_with_the_summer_route_of_its_number_and_follows_its
     assert conn.execute("""SELECT payload->>'following' FROM history.event WHERE subject_id = %s
                            AND type = 'route.code_changed' ORDER BY seq DESC LIMIT 1""", (winter,)).fetchone()[0] == "bre9"
     routes.update(conn, lone, routes.detail(conn, lone)["version"], AUTHOR, code="bre13v")
-    with pytest.raises(places.Conflict, match="bre9v would follow bre13 to it"):
+    with pytest.raises(refusals.Conflict, match="bre9v would follow bre13 to it"):
         routes.update(conn, summer, routes.detail(conn, summer)["version"], AUTHOR, code="bre13")
     assert routes.detail(conn, summer)["code"] == "bre9"
     # Among the winter's checks: a winter route with no summer route of its number.

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Query, Response
 from psycopg_pool import ConnectionPool
 
 from stiflyt2.api import auth
-from stiflyt2.domain.places import NotFound
+from stiflyt2.api.params import Lat, Lon
 from stiflyt2.ops import landowners
 
 V1 = "/api/v1/landowners"
@@ -27,7 +27,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             landowners.asked_by(conn, who, what, [u["id"] for u in units if u.get("id")])
 
     @app.get(f"{V1}/at")
-    def at(lon: Annotated[float, Query(ge=-180, le=180)], lat: Annotated[float, Query(ge=-90, le=90)],
+    def at(lon: Lon, lat: Lat,
            who: May, owners: Owners = False) -> dict:
         """The property at a spot: its parcel's outline, its number and name, and, when asked for, its owners."""
         with read.connection() as conn:
@@ -39,10 +39,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     def _along(route: str, who, owners: bool) -> dict:
         with read.connection() as conn:
-            try:
-                found = landowners.along(conn, route)
-            except NotFound as e:
-                raise HTTPException(404, str(e)) from e
+            found = landowners.along(conn, route)
         if owners and found["properties"]:
             asked(who, found["route"]["code"], found["properties"])
             found = landowners.with_owners(found, found["properties"])

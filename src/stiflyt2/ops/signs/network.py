@@ -8,9 +8,9 @@ import math
 
 from stiflyt2 import seasons
 from stiflyt2.domain import identity
-from stiflyt2.domain.places import NotFound
 from stiflyt2.domain.routes import abroad as routes_abroad
 from stiflyt2.ops.signs.common import _LEN, BEARING_OVER_M, DESTINATIONS, VIA, bearing
+from stiflyt2.refusals import NotFound
 from stiflyt2.sql import rows as _rows
 
 

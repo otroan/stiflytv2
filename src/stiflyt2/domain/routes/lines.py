@@ -8,7 +8,6 @@ import itertools
 import math
 
 from stiflyt2.domain import identity
-from stiflyt2.domain.places import Conflict, Invalid, NotFound
 from stiflyt2.domain.routes.common import (
     _LEN,
     NODE_M,
@@ -33,6 +32,7 @@ from stiflyt2.domain.routes.stretches import (
     _revise,
     mapped_lines,
 )
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

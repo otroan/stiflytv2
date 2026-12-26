@@ -3,7 +3,8 @@ import psycopg
 import pytest
 from conftest import TEST_DB, role_dsn
 
-from stiflyt2.domain import places, proposals
+from stiflyt2 import refusals
+from stiflyt2.domain import changesets, places, proposals
 from stiflyt2.index import build
 
 AUTHOR = "Test Editor"
@@ -46,11 +47,11 @@ def test_adopting_an_anchor_makes_a_place_with_connected_access_points(conn):
     assert [(e["type"], e["author"]) for e in place["history"]] == [("place.adopted", AUTHOR)]
     assert conn.execute("""SELECT c.state, c.closed_at IS NOT NULL FROM core.changeset c JOIN history.event e ON e.changeset_id = c.id
                            WHERE e.subject_id = %s AND c.author = %s""", (place["id"], AUTHOR)).fetchall() == [("closed", True)]
-    assert places.changeset_status(conn, AUTHOR) is None
+    assert changesets.changeset_status(conn, AUTHOR) is None
 
-    with pytest.raises(places.Conflict, match="already been adopted"):
+    with pytest.raises(refusals.Conflict, match="already been adopted"):
         places.adopt(conn, ARENTZBU, AUTHOR)
-    with pytest.raises(places.NotFound):
+    with pytest.raises(refusals.NotFound):
         places.adopt(conn, "place:0", AUTHOR)
 
 
@@ -60,9 +61,9 @@ def test_a_place_can_be_edited_and_every_change_is_an_event(conn):
 
     places.update(conn, place_id, place["version"], AUTHOR, name="Arentzbu turisthytte",
                   kind="other", lon=place["lon"] + 0.001, lat=place["lat"])
-    with pytest.raises(places.Conflict, match="changed since"):  # an outdated version
+    with pytest.raises(refusals.Conflict, match="changed since"):  # an outdated version
         places.update(conn, place_id, place["version"], AUTHOR, name="Stale")
-    with pytest.raises(places.Invalid):
+    with pytest.raises(refusals.Invalid):
         places.update(conn, place_id, place["version"] + 1, AUTHOR, name="  ")
 
     # A new access point is connected at once; it can be made primary, and the
@@ -72,7 +73,7 @@ def test_a_place_can_be_edited_and_every_change_is_an_event(conn):
     added = place["access_points"][-1]
     old_primary = place["primary_node_id"]
     assert not added["is_primary"] and len(place["connectors"]) == len(place["access_points"]) - 1
-    with pytest.raises(places.Invalid, match="another primary"):
+    with pytest.raises(refusals.Invalid, match="another primary"):
         places.remove_access_point(conn, place_id, str(old_primary), AUTHOR)
     places.update(conn, place_id, place["version"], AUTHOR, primary_node_id=str(added["id"]))
     places.remove_access_point(conn, place_id, str(old_primary), AUTHOR)
@@ -95,7 +96,7 @@ def test_a_place_can_be_edited_and_every_change_is_an_event(conn):
 
     # Withdrawing the place makes its anchor a proposal again.
     places.retire(conn, place_id, AUTHOR)
-    with pytest.raises(places.NotFound):
+    with pytest.raises(refusals.NotFound):
         places.detail(conn, place_id)
     assert places.adopt(conn, ARENTZBU, AUTHOR) != place_id
 
@@ -169,7 +170,7 @@ def test_places_are_made_by_default_and_follow_their_proposals(conn, monkeypatch
     assert places.make_default(conn) == {**rest, "kept": made - 1, "left withdrawn": left + 1}
     # Everything made by default is in the automatic author's own, closed, changesets.
     assert conn.execute("SELECT count(*) FROM core.changeset WHERE author = %s AND state = 'open'",
-                        (places.AUTOMATIC,)).fetchone() == (0,)
+                        (changesets.AUTOMATIC,)).fetchone() == (0,)
 
 
 def test_a_hut_made_a_place_by_hand_is_not_made_again_from_its_proposal(conn):
@@ -189,7 +190,7 @@ def test_a_hut_that_is_a_place_is_not_made_one_again_under_another_name(conn):
     places.adopt(conn, ARENTZBU, AUTHOR)
     beside = one(conn, """INSERT INTO core.node (geom) SELECT ST_Translate(geom, 40, 0) FROM source_index.anchor
                           WHERE id = %s RETURNING id""", ARENTZBU)
-    with pytest.raises(places.Conflict, match="Arentzbu is a place already"):
+    with pytest.raises(refusals.Conflict, match="Arentzbu is a place already"):
         places.at_node(conn, str(beside), AUTHOR, "Another hut")
 
 
@@ -231,12 +232,12 @@ def test_a_route_end_beside_a_hut_becomes_a_place_named_after_the_hut(conn):
     assert (place["name"], place["kind"], place["reviewed"]) == (hut[0], "hut", True)
     assert conn.execute("SELECT place_id::text, (SELECT primary_node_id::text FROM core.place WHERE id = n.place_id) "
                         "FROM core.node n WHERE n.id = %s", (node,)).fetchone() == (str(place["id"]), node)
-    with pytest.raises(places.Conflict, match="already an arrival point"):
+    with pytest.raises(refusals.Conflict, match="already an arrival point"):
         places.at_node(conn, node, AUTHOR)
     # Far from any hut a name has to be given.
     far = str(conn.execute("INSERT INTO core.node (geom) VALUES (ST_Translate(%s::geometry, 5000, 5000)) "
                            "RETURNING id", (hut[1],)).fetchone()[0])
-    with pytest.raises(places.Invalid, match="needs a name"):
+    with pytest.raises(refusals.Invalid, match="needs a name"):
         places.at_node(conn, far, AUTHOR)
     assert places.detail(conn, places.at_node(conn, far, AUTHOR, "Keisarpasset"))["kind"] == "other"
 
@@ -266,14 +267,14 @@ def test_an_end_is_named_after_what_lies_there_when_no_hut_does(conn):
     other = str(conn.execute("INSERT INTO core.node (geom) VALUES (ST_Translate(%s::geometry, 0, 30)) RETURNING id",
                              (spot,)).fetchone()[0])
     assert places._named(conn, places.suggest(conn, other)["name"], stedsnavn_id) == str(place["id"])
-    with pytest.raises(places.Conflict, match=f"already a place called {name}"):
+    with pytest.raises(refusals.Conflict, match=f"already a place called {name}"):
         places.at_node(conn, other, AUTHOR)
     proposals.approve(conn, AUTHOR, {"kind": "arrival", "node": other, "place": str(place["id"])})
     assert one(conn, "SELECT place_id::text FROM core.node WHERE id = %s", other) == str(place["id"])
     assert one(conn, """SELECT count(*) FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
                         WHERE e.status = 'active' AND r.kind = 'connector' AND %s::uuid IN (r.a_node, r.b_node)""",
                other) == 1
-    with pytest.raises(places.Conflict, match="already an arrival point"):
+    with pytest.raises(refusals.Conflict, match="already an arrival point"):
         places.take_in(conn, str(place["id"]), other, AUTHOR)
 
     # On a road with a name and nothing else named there: the road gives the name.
@@ -330,9 +331,9 @@ def test_two_places_that_are_one_are_made_one_and_what_lies_round_a_place_is_lis
     assert conn.execute("SELECT payload FROM history.event WHERE subject_id = %s AND type = 'place.merged_into'",
                         (by_hand,)).fetchone()[0] == {"into": hut}
 
-    with pytest.raises(places.Invalid, match="the same place"):
+    with pytest.raises(refusals.Invalid, match="the same place"):
         places.merge(conn, hut, now["version"], hut, AUTHOR)
-    with pytest.raises(places.NotFound):
+    with pytest.raises(refusals.NotFound):
         places.merge(conn, hut, now["version"], by_hand, AUTHOR)
-    with pytest.raises(places.Conflict, match="changed since"):
+    with pytest.raises(refusals.Conflict, match="changed since"):
         places.merge(conn, hut, now["version"] - 1, places.at_node(conn, routes.detail(conn, route)["ends"][1]["id"], AUTHOR, "Andre enden"), AUTHOR)

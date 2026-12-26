@@ -24,7 +24,7 @@ import time
 import httpx
 from psycopg.rows import dict_row
 
-from stiflyt2 import seasons
+from stiflyt2 import refusals, seasons
 from stiflyt2.config import settings
 from stiflyt2.say import tx
 
@@ -54,7 +54,7 @@ GRADES = (("G", 5_000, 300), ("B", 10_000, 600), ("R", 20_000, 1_000))
 _LEN = "r.length_m"        # kept with the revision (d0028)
 
 
-class Unavailable(Exception):
+class Unavailable(refusals.Unavailable):
     """The height service did not answer, or answered something else than what was asked."""
 
 

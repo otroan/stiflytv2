@@ -29,6 +29,7 @@ from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 
+from stiflyt2 import refusals
 from stiflyt2.config import settings
 
 log = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ BACKUPS = "backups/"            # the nightly copies of the database, beside the
 GIVE_UP_AFTER = 3               # files in a row that could not be pushed: the bucket is not there, stop asking
 
 
-class Unreachable(Exception):
+class Unreachable(refusals.Unavailable):
     """The bucket did not answer, or refused what was asked."""
 
 

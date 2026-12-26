@@ -15,8 +15,8 @@ from stiflyt2 import access, filestore
 from stiflyt2.api.app import create_app
 from stiflyt2.api.auth import Author
 from stiflyt2.config import settings
-from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import photos, tracks
+from stiflyt2.refusals import NotFound
 
 AUTHOR = Author("Test Editor", "viewer")
 V1 = "/api/v1"

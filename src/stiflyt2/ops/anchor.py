@@ -19,7 +19,7 @@ from __future__ import annotations
 import uuid
 
 from stiflyt2.domain import identity
-from stiflyt2.domain.places import NotFound
+from stiflyt2.refusals import NotFound
 
 
 def stands_for(conn, kind: str, ids) -> dict[str, list[str]]:

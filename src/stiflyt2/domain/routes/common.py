@@ -9,14 +9,8 @@ import math
 
 from stiflyt2 import seasons
 from stiflyt2.domain import area_names, whose
-from stiflyt2.domain.places import (
-    AUTOMATIC,
-    Conflict,
-    Invalid,
-    NotFound,
-    close_changeset,
-    current_changeset,
-)
+from stiflyt2.domain.changesets import AUTOMATIC, close_changeset, current_changeset
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 
@@ -57,7 +51,7 @@ def _event(conn, author: str, type_: str, subject_id: str, payload: dict,
 def _route(conn, route_id: str, version: int | None = None) -> dict:
     found = _rows(conn, """SELECT id, code, code_provisional, name, status, version, reviewed,
                                   maintainers, grading, special_type, discontinued_since, discontinued_why,
-                                  description, description_back, unpublished_why, utno_id, manual
+                                  description, description_back, unpublished_why, utno_id, manual, sketch
                            FROM core.route WHERE id = %(id)s FOR UPDATE""", {"id": route_id})
     if not found or found[0]["status"] != "active":
         raise NotFound(tx("no such route"))

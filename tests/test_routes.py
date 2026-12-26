@@ -3,6 +3,7 @@ import psycopg
 import pytest
 from conftest import FIXTURES, later_delivery, role_dsn
 
+from stiflyt2 import refusals
 from stiflyt2.domain import numbers, places, proposals, routes
 from stiflyt2.index import build
 
@@ -58,9 +59,9 @@ def test_making_a_route_turns_its_segments_into_shared_edges(conn):
                                 AND sr.subject_id = l.edge_id AND sr.source_key = 'turrutebasen'
                            WHERE l.route_id = %s""", (route["id"],)).fetchone() == (True, True)
 
-    with pytest.raises(places.Conflict, match="already part of"):
+    with pytest.raises(refusals.Conflict, match="already part of"):
         routes.make(conn, candidate(conn, "bre18"), AUTHOR)
-    with pytest.raises(places.Conflict, match="already used"):
+    with pytest.raises(refusals.Conflict, match="already used"):
         routes.make(conn, candidate(conn, "bre19"), AUTHOR, code="BRE18")
 
     # The code is ours: it can be changed, and a hand-written name overrides the generated one.
@@ -115,7 +116,7 @@ def test_pieces_are_joined_by_a_crossing_that_is_not_walked(loaded, tmp_path, sm
                                 (route["id"],)).fetchall() == [("water", False, "drawn")]
 
             # A glacier is walked and signed, but never marked.
-            with pytest.raises(places.Invalid):
+            with pytest.raises(refusals.Invalid):
                 routes.add_crossing(conn, route["id"], route["version"], gap["from_node"],
                                     gap["from_node"], "glacier", AUTHOR)
             ends = [e["id"] for e in route["ends"]]
@@ -284,7 +285,7 @@ def test_a_stretch_can_be_called_a_glacier_and_snapped_to_the_mapped_path(loaded
                                        FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
                                        WHERE e.id = %s""", (edge,)).fetchone()[0]
                 assert routes.snap_meeting(conn, a_node, AUTHOR)["stretches"] == []       # they lie on it now
-                with pytest.raises(places.NotFound, match="no such junction"):
+                with pytest.raises(refusals.NotFound, match="no such junction"):
                     routes.snap_meeting(conn, "00000000-0000-0000-0000-000000000000", AUTHOR)
 
             # The line pulled 8 m, onto the mapped path: near the grab it follows the path, and
@@ -360,7 +361,7 @@ def test_a_stretch_can_be_called_a_glacier_and_snapped_to_the_mapped_path(loaded
                                    WHERE subject_id = %s AND ref_type = 'traced'""",
                                 (edge,)).fetchone()[0] == 2  # both pieces of the mapped path
             assert routes.detail(conn, route["id"])["shape"] == "line"
-            with pytest.raises(places.Conflict, match="already follows"):
+            with pytest.raises(refusals.Conflict, match="already follows"):
                 routes.snap(conn, edge, AUTHOR)
 
             # Called a glacier: walked and signed, never marked. It stays in the walking distance.
@@ -371,7 +372,7 @@ def test_a_stretch_can_be_called_a_glacier_and_snapped_to_the_mapped_path(loaded
             assert conn.execute("""SELECT r.kind, r.marked, r.signed, r.rev_no FROM core.edge e
                                    JOIN core.edge_revision r ON r.id = e.current_revision_id
                                    WHERE e.id = %s""", (edge,)).fetchone() == ("glacier", False, True, 3)
-            with pytest.raises(places.Invalid, match="no mapped path to follow"):
+            with pytest.raises(refusals.Invalid, match="no mapped path to follow"):
                 routes.snap(conn, edge, AUTHOR)
 
             # Taken out of the route, the stretch is gone from it but stays in the graph.
@@ -413,7 +414,7 @@ def test_a_stretch_is_redrawn_a_junction_moved_and_a_route_carried_on(conn):
                < ST_LineLocatePoint(r.geom, ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833))
         FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE e.id = %s""", (mid_lon, mid_lat, far_lon, far_lat, edge)).fetchone()[0]
-    with pytest.raises(places.Invalid, match="far from the stretch"):
+    with pytest.raises(refusals.Invalid, match="far from the stretch"):
         routes.redraw(conn, edge, AUTHOR, [(mid_lon + 1, mid_lat)])
 
     # A junction moved 30 m: the stretches meeting there follow, and the route is still one line.
@@ -431,11 +432,11 @@ def test_a_stretch_is_redrawn_a_junction_moved_and_a_route_carried_on(conn):
     routes.move_node(conn, b, AUTHOR, lon, lat)
     assert line(edge)[0] == 5 and line(edge)[3] < 0.01
     assert routes.detail(conn, route["id"])["shape"] == "line"
-    with pytest.raises(places.Invalid, match="at most 500 m"):
+    with pytest.raises(refusals.Invalid, match="at most 500 m"):
         routes.move_node(conn, b, AUTHOR, lon + 0.1, lat)
 
     # The earlier line of a stretch is given back, as undo does, unless its ends have moved since.
-    with pytest.raises(places.Conflict, match="no longer fits"):
+    with pytest.raises(refusals.Conflict, match="no longer fits"):
         routes.restore(conn, edge, 1, AUTHOR)
     routes.restore(conn, edge, 3, AUTHOR)
     assert line(edge)[0] == 6
@@ -455,9 +456,9 @@ def test_a_stretch_is_redrawn_a_junction_moved_and_a_route_carried_on(conn):
     longer = routes.detail(conn, route["id"])
     # A change does not make a route done: only a person saying so does.
     assert longer["length"]["legs"] == route["length"]["legs"] + 1 and longer["reviewed"] is False
-    with pytest.raises(places.Conflict, match="already part"):
+    with pytest.raises(refusals.Conflict, match="already part"):
         routes.add_stretch(conn, route["id"], longer["version"], AUTHOR, segment_id=onward)
-    with pytest.raises(places.Invalid, match="does not touch"):
+    with pytest.raises(refusals.Invalid, match="does not touch"):
         routes.add_stretch(conn, route["id"], longer["version"], AUTHOR, segment_id=FAR)
     routes.remove_leg(conn, route["id"], longer["version"], routes.common._segment_edges(
         conn, AUTHOR, "t.id = %(id)s", onward, season="summer")[0], AUTHOR)
@@ -529,7 +530,7 @@ def test_who_maintains_belongs_to_the_route_and_a_stretch_holds_only_an_exceptio
     assert after["maintained_by"] == ["DNT Oslo", "Luster Turlag"] and after["grading"] == "B"
     assert {m["name"]: m["length_m"] for m in after["maintainers"]} == {
         "DNT Oslo": after["length"]["on_foot_m"], "Luster Turlag": after["length"]["on_foot_m"]}
-    with pytest.raises(places.Invalid, match="a grading is one of"):
+    with pytest.raises(refusals.Invalid, match="a grading is one of"):
         routes.update(conn, route, after["version"], AUTHOR, grading="X")
 
     # One stretch is someone else's. Saying the same as the route takes the exception away again.
@@ -594,9 +595,9 @@ def test_a_route_is_laid_out_between_points_over_what_exists(conn):
         "line", 4, "Samme vei", False)
     assert str(twin["id"]) in worklist.routes_of(conn, "bre") and stretches() == had
     assert twin["history"][0]["type"] == "route.made"
-    with pytest.raises(places.Conflict, match="already used"):
+    with pytest.raises(refusals.Conflict, match="already used"):
         routes.lay_out(conn, AUTHOR, ends, "BRE18B")
-    with pytest.raises(places.Invalid, match="nothing is mapped between points 1 and 2, and they lie 10[0-9] km apart"):
+    with pytest.raises(refusals.Invalid, match="nothing is mapped between points 1 and 2, and they lie 10[0-9] km apart"):
         routes.plan(conn, [ends[0], (ends[0][0] + 2, ends[0][1])])
 
     # A Turrutebasen segment that is nobody's stretch yet can be walked: the plan names it by its
@@ -835,9 +836,9 @@ def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stret
     told = routes.move_end(conn, route, cut["version"], AUTHOR, inner, *spot[end])
     assert (told["added"], told["dropped"], told["new"]) == (1, 0, 0)
     assert routes.ends._in_order(conn, route)[1] in (edges, edges[::-1]) and lines() == untouched
-    with pytest.raises(places.Invalid, match="already ends there"):
+    with pytest.raises(refusals.Invalid, match="already ends there"):
         routes.move_end(conn, route, now()["version"], AUTHOR, end, *spot[end])
-    with pytest.raises(places.Invalid, match="not an end"):
+    with pytest.raises(refusals.Invalid, match="not an end"):
         routes.move_end(conn, route, now()["version"], AUTHOR, inner, *spot[end])
 
     # Another way round one of its stretches exists, by a junction to the side: the route is sent
@@ -859,7 +860,7 @@ def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stret
     round_about = routes.ends._in_order(conn, route)
     assert side in round_about[0] and grabbed not in round_about[1] and now()["shape"] == "line"
     assert lines() == untouched
-    with pytest.raises(places.Invalid, match="already goes there"):
+    with pytest.raises(refusals.Invalid, match="already goes there"):
         routes.send_via(conn, route, now()["version"], AUTHOR, round_about[1][0], *at)
 
 
@@ -885,7 +886,7 @@ def test_two_parts_made_as_routes_of_their_own_become_one_route(conn):
     assert conn.execute("SELECT status FROM core.route WHERE id = %s", (two,)).fetchone() == ("retired",)
     assert routes.withdrawn_by_a_person(conn) == withdrawn
     assert str(routes.owner_of(conn, candidate(conn, "bre19"))) == one
-    with pytest.raises(places.Conflict, match="already part of the route"):
+    with pytest.raises(refusals.Conflict, match="already part of the route"):
         routes.add_piece(conn, one, whole["version"], candidate(conn, "bre19"), AUTHOR)
     # Where the two pieces do not meet, the gap can be joined over a glacier: walked, signed, never marked.
     if whole["gaps"]:
@@ -1162,7 +1163,7 @@ def test_an_end_is_carried_on_along_mapped_paths_where_no_stretch_leads(loaded, 
             assert after["history"][0]["type"] == "route.end_moved" and after["history"][0]["payload"]["along_mapped_m"] > 690
 
             # Where nothing is mapped either, and it is far, it says so and nothing is changed.
-            with pytest.raises(routes.Invalid, match="no mapped path or road lies within 150 m.*further than the 500 m"):
+            with pytest.raises(refusals.Invalid, match="no mapped path or road lies within 150 m.*further than the 500 m"):
                 routes.move_end(conn, route, after["version"], AUTHOR, moved["id"], off_lon, off_lat)
             assert routes.detail(conn, route)["length"] == after["length"]
 
@@ -1205,7 +1206,7 @@ def test_an_end_is_carried_on_along_mapped_paths_where_no_stretch_leads(loaded, 
             now = routes.detail(conn, route)
             told = routes.move_end(conn, route, now["version"], AUTHOR, there["id"], hut_lon, hut_lat)
             assert (told["added"], told["straight_m"], told["stops"][-1]["place"]) == (1, 20, "Hytta ved enden")
-            with pytest.raises(routes.Invalid, match="already ends there"):
+            with pytest.raises(refusals.Invalid, match="already ends there"):
                 routes.move_end(conn, route, routes.detail(conn, route)["version"], AUTHOR, hut, hut_lon, hut_lat)
         finally:
             conn.rollback()
@@ -1271,12 +1272,12 @@ def test_a_route_is_not_left_with_no_stretches(conn):
     """Taking out its only stretch, or calling it done when it has none: it is withdrawn instead."""
     route = routes.make(conn, candidate(conn, "bre14"), AUTHOR)
     only, = conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s", (route,)).fetchall()
-    with pytest.raises(routes.Invalid, match="the only stretch of bre14: withdraw the route instead"):
+    with pytest.raises(refusals.Invalid, match="the only stretch of bre14: withdraw the route instead"):
         routes.remove_leg(conn, route, routes.detail(conn, route)["version"], only[0], AUTHOR)
     assert routes.detail(conn, route)["length"]["legs"] == 1
     # One that has come to have none, as could happen before, is not done: it is no route.
     conn.execute("DELETE FROM core.route_leg WHERE route_id = %s", (route,))
-    with pytest.raises(routes.Invalid, match="bre14 has no stretches"):
+    with pytest.raises(refusals.Invalid, match="bre14 has no stretches"):
         routes.review(conn, route, routes.detail(conn, route)["version"], AUTHOR)
     routes.retire(conn, route, AUTHOR)
     assert conn.execute("SELECT status FROM core.route WHERE id = %s", (route,)).fetchone() == ("retired",)
@@ -1353,7 +1354,7 @@ def test_a_route_is_sent_another_way_along_mapped_paths_where_no_stretch_leads(l
             assert after["ends"] and {e["id"] for e in after["ends"]} == {e["id"] for e in before["ends"]}
             assert after["history"][0]["payload"]["along_mapped_m"] == told["mapped_m"]
             # Sent there again, it is there already.
-            with pytest.raises(routes.Invalid, match="already goes there"):
+            with pytest.raises(refusals.Invalid, match="already goes there"):
                 routes.send_via(conn, route, after["version"], AUTHOR,
                                 conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s "
                                              "ORDER BY seq LIMIT 1", (route,)).fetchone()[0], lon, lat)
@@ -1387,7 +1388,7 @@ def test_a_new_route_is_laid_along_mapped_paths_between_points_that_no_stretch_j
     monkeypatch.setattr(routes._Paths, "parts", lambda *a: round_about)
     hop = routes.plan(conn, [half, lonlat[2]])
     assert hop["mapped_m"] == 0 and 300 < hop["straight_m"] < 380
-    with pytest.raises(routes.Invalid, match="is 9.0 km for 0.7 km as the crow flies: put a point between them on the way"):
+    with pytest.raises(refusals.Invalid, match="is 9.0 km for 0.7 km as the crow flies: put a point between them on the way"):
         routes.plan(conn, [lonlat[1], lonlat[2]])
     monkeypatch.setattr(routes._Paths, "parts", lambda *a: None)
     assert 690 < routes.plan(conn, [lonlat[1], lonlat[2]])["straight_m"] < 720      # nothing joins them at all
@@ -1416,7 +1417,7 @@ def test_a_route_is_said_to_be_discontinued_and_is_kept(conn):
     route = routes.make(conn, candidate(conn, "bre14"), AUTHOR)
     made = routes.detail(conn, route)
     assert made["discontinued"] is None
-    with pytest.raises(routes.Invalid, match="say why"):
+    with pytest.raises(refusals.Invalid, match="say why"):
         routes.discontinue(conn, route, made["version"], AUTHOR, "  ")
     routes.discontinue(conn, route, made["version"], AUTHOR, "Danger of rockfall", date(2026, 6, 1))
     kept = routes.detail(conn, route)
@@ -1459,7 +1460,7 @@ def test_a_route_is_said_to_be_discontinued_and_is_kept(conn):
     assert [(f["properties"]["code"], f["properties"]["state"]) for f in export.routes_geojson(conn, "bre")["features"]] == [
         ("bre14", "in use")]
     assert not [c for c in corrections.corrections(conn, "bre") if c["was"].get("rutenummer") == "bre14"]
-    with pytest.raises(routes.Conflict, match="not discontinued"):
+    with pytest.raises(refusals.Conflict, match="not discontinued"):
         routes.take_up_again(conn, route, again["version"], AUTHOR)
 
 
@@ -1490,7 +1491,7 @@ def test_the_pieces_of_a_route_are_joined_by_moving_an_end_of_one_to_the_other(c
     assert told["joined"] and joined["shape"] == "line" and joined["length"] == whole["length"]
     assert joined["history"][0]["payload"]["joined"] is True
     # An end that is no end of any piece is still refused.
-    with pytest.raises(routes.Invalid, match="not an end of the route"):
+    with pytest.raises(refusals.Invalid, match="not an end of the route"):
         routes.move_end(conn, route, joined["version"], AUTHOR, a, lon, lat)
 
 
@@ -1557,7 +1558,7 @@ def test_a_route_is_laid_straight_through_points_where_nothing_is_mapped_and_des
     # Let go on its neighbour: the corner is gone, and the line is as it was.
     routes.bend(conn, glacier, AUTHOR, lonlat(*moved[2]), lonlat(was[1][0] + 5, was[1][1]))
     assert corners() == was
-    with pytest.raises(routes.Invalid, match="pulled at most 10 km"):
+    with pytest.raises(refusals.Invalid, match="pulled at most 10 km"):
         routes.bend(conn, glacier, AUTHOR, lonlat(*mid), lonlat(mid[0] + 12_000, mid[1]))
 
     # What the route is like, in words: kept with it, handed on with it, and taken away again.
@@ -1614,7 +1615,7 @@ def test_an_end_dropped_on_the_routes_own_start_closes_it_as_a_round_trip(conn):
 
     # It has no ends to move or lay it between: said so. Taking a stretch out opens it again.
     now = routes.detail(conn, route)
-    with pytest.raises(routes.Invalid, match="the route is a round trip, with no ends to lay it between"):
+    with pytest.raises(refusals.Invalid, match="the route is a round trip, with no ends to lay it between"):
         routes.send_via(conn, route, now["version"], AUTHOR, legs[0], start["lon"] + 0.01, start["lat"])
     routes.remove_leg(conn, route, now["version"], back, AUTHOR)
     opened = routes.detail(conn, route)
@@ -1645,7 +1646,7 @@ def test_a_route_is_kept_without_being_published(conn):
     assert asked() == ["new segment"]       # published: Kartverket is asked for the stretch it lacks
     assert [f["properties"]["code"] for f in export.routes_geojson(conn, "bre")["features"]] == ["bre18"]
 
-    with pytest.raises(routes.Invalid, match="say why the route is not published"):
+    with pytest.raises(refusals.Invalid, match="say why the route is not published"):
         routes.unpublish(conn, route, made["version"], AUTHOR, " ")
     routes.unpublish(conn, route, made["version"], AUTHOR, "Kept for its history")
     kept = routes.detail(conn, route)
@@ -1667,7 +1668,7 @@ def test_a_route_is_kept_without_being_published(conn):
             if f["properties"]["codes"] == "bre18"} == {True}
 
     # Said again with another reason; and published after all.
-    with pytest.raises(routes.Conflict, match="said of it already"):
+    with pytest.raises(refusals.Conflict, match="said of it already"):
         routes.unpublish(conn, route, kept["version"], AUTHOR, "Kept for its history")
     routes.unpublish(conn, route, kept["version"], AUTHOR, "Not ready to be shown")
     again = routes.detail(conn, route)
@@ -1676,7 +1677,7 @@ def test_a_route_is_kept_without_being_published(conn):
     out = routes.detail(conn, route)
     assert out["unpublished"] is None and out["history"][0]["type"] == "route.published"
     assert asked() == ["new segment"] and len(export.routes_geojson(conn, "bre")["features"]) == 1
-    with pytest.raises(routes.Conflict, match="published already"):
+    with pytest.raises(refusals.Conflict, match="published already"):
         routes.publish(conn, route, out["version"], AUTHOR)
 
 
@@ -1705,7 +1706,7 @@ def test_a_route_that_runs_double_between_two_junctions_is_not_one_line(conn):
     todo = [i["text"] for i in worklist.worklist(conn, "bre")["items"] if str(i["id"]) == route and i["problem"] == "shape"]
     assert todo == [f"Two stretches between the same two junctions ({double['stretches'][1]['metres']} m): one too many"]
     # What needs the route to be one line says so.
-    with pytest.raises(routes.Invalid, match="the route must be one line with two ends"):
+    with pytest.raises(refusals.Invalid, match="the route must be one line with two ends"):
         routes.move_end(conn, route, twice["version"], AUTHOR, made["ends"][0]["id"], 7.5, 61.5, dry_run=True)
 
     # Proposed: the stretch too many taken out. Approved, it is a line again, as long as it was.
@@ -1736,7 +1737,7 @@ def test_two_routes_that_cross_between_the_same_two_junctions_share_the_crossing
     told = conn.execute("""SELECT payload FROM history.event WHERE type = 'route.crossing_added' AND subject_id = %s
                            ORDER BY seq DESC LIMIT 1""", (long_one,)).fetchone()[0]
     assert told["shared"] == first and told["kind"] == "glacier"
-    with pytest.raises(places.Conflict, match="already"):              # and not twice for one route
+    with pytest.raises(refusals.Conflict, match="already"):              # and not twice for one route
         routes.add_stretch(conn, long_one, routes.detail(conn, long_one)["version"], AUTHOR, edge_id=first)
     # Kartverket is asked for one segment there, with both numbers: not for two that lie on each other.
     from stiflyt2.domain import corrections
@@ -1747,7 +1748,7 @@ def test_two_routes_that_cross_between_the_same_two_junctions_share_the_crossing
     assert by_boat != first
 
     # A stretch routes run along is not taken away.
-    with pytest.raises(places.Conflict, match="bre14, bre18 run along that stretch"):
+    with pytest.raises(refusals.Conflict, match="bre14, bre18 run along that stretch"):
         routes.take_away(conn, first, AUTHOR)
     for route in (long_one, short):
         routes.remove_leg(conn, route, routes.detail(conn, route)["version"], first, AUTHOR)
@@ -1755,7 +1756,7 @@ def test_two_routes_that_cross_between_the_same_two_junctions_share_the_crossing
     theirs = conn.execute("""SELECT l.edge_id::text FROM core.route_leg l WHERE l.route_id = %s AND NOT EXISTS (
                                  SELECT 1 FROM core.route_leg o WHERE o.edge_id = l.edge_id AND o.route_id <> l.route_id)
                              ORDER BY l.seq LIMIT 1""", (long_one,)).fetchone()[0]
-    with pytest.raises(places.Conflict, match="bre18 runs along that stretch"):
+    with pytest.raises(refusals.Conflict, match="bre18 runs along that stretch"):
         routes.take_away(conn, theirs, AUTHOR)
     routes.remove_leg(conn, long_one, routes.detail(conn, long_one)["version"], theirs, AUTHOR)
     # Left by every route, one that came from Turrutebasen is taken away too, and says which segment it was.
@@ -1768,9 +1769,9 @@ def test_two_routes_that_cross_between_the_same_two_junctions_share_the_crossing
     assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (first,)).fetchone()[0] == "retired"
     assert conn.execute("SELECT type, payload->>'kind' FROM history.event WHERE subject_type = 'edge' AND subject_id = %s",
                         (first,)).fetchall() == [("edge.taken_away", "glacier")]
-    with pytest.raises(places.NotFound):
+    with pytest.raises(refusals.NotFound):
         routes.take_away(conn, first, AUTHOR)
-    with pytest.raises(places.NotFound):
+    with pytest.raises(refusals.NotFound):
         routes.take_away(conn, "no-such-stretch", AUTHOR)
 
 
@@ -1916,11 +1917,11 @@ def test_a_route_laid_out_anew_over_a_candidate_is_said_afterwards_to_be_made_fr
     assert routes.owner_of(conn, bre18) == laid and told["maintainers"]
     assert [s["code"] for s in routes.detail(conn, laid)["sources"]] == ["bre18"]
     assert conn.execute("SELECT count(*) FROM history.event WHERE type = 'route.made_from' AND subject_id = %s", (laid,)).fetchone()[0] == 1
-    with conn.transaction(), pytest.raises(routes.Conflict, match="made from bre18 already"):
+    with conn.transaction(), pytest.raises(refusals.Conflict, match="made from bre18 already"):
         routes.made_from(conn, laid, routes.detail(conn, laid)["version"], bre18, AUTHOR)
     # A route that runs on half of a candidate or less is not said to be made from it.
     other = candidate(conn, "bre19")
-    with conn.transaction(), pytest.raises(routes.Invalid, match="not on more than half"):
+    with conn.transaction(), pytest.raises(refusals.Invalid, match="not on more than half"):
         routes.made_from(conn, laid, routes.detail(conn, laid)["version"], other, AUTHOR, dry_run=True)
     # The link is logged for undo, and goes when the change is taken back (here with the laying out, which was made
     # in the same transaction): the candidate is not the route's any more.
@@ -1943,7 +1944,7 @@ def test_what_til_fots_i_norge_says_of_a_route_is_kept_beside_its_description_an
     assert routes.detail(conn, route)["in_the_book"]["text"] == "Read again."
     assert conn.execute("""SELECT count(*) FROM core.source_reference WHERE subject_id = %s AND source_key = %s""",
                         (route, routes.BOOK)).fetchone()[0] == 1
-    with conn.transaction(), pytest.raises(routes.Invalid, match="which edition"):
+    with conn.transaction(), pytest.raises(refusals.Invalid, match="which edition"):
         routes.from_the_book(conn, route, AUTHOR, {"edition": 2005, "no": "18"})
     # Another edition is kept beside it, the earliest first; the latest is what the book says now.
     earlier = {**said, "edition": 2000, "page": 260, "no": "22", "text": "Merket med varder."}
@@ -1966,7 +1967,7 @@ def test_a_sketch_is_in_none_of_the_default_views_until_it_is_made_a_route_prope
     from stiflyt2.domain import overview
     route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     routes.discontinue(conn, route, routes.detail(conn, route)["version"], AUTHOR, "Med i Til fots i Norge (2005)")
-    with conn.transaction(), pytest.raises(routes.Invalid, match="why the route is a sketch"):
+    with conn.transaction(), pytest.raises(refusals.Invalid, match="why the route is a sketch"):
         routes.sketch(conn, route, None, AUTHOR, " ")
     routes.sketch(conn, route, None, AUTHOR, "Lagt ut automatisk etter Til fots i Norge (2005)")
     assert routes.detail(conn, route)["sketch"] == "Lagt ut automatisk etter Til fots i Norge (2005)"
@@ -1980,12 +1981,12 @@ def test_a_sketch_is_in_none_of_the_default_views_until_it_is_made_a_route_prope
                        int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z))
     assert route.encode() in body and b"sketch_ids" in body and b"|bre18|" not in body
     # Made a route proper: discontinued, as it was said to be, and in none of the sketches.
-    with conn.transaction(), pytest.raises(routes.Conflict, match="changed since"):
+    with conn.transaction(), pytest.raises(refusals.Conflict, match="changed since"):
         routes.promote(conn, route, 0, AUTHOR)
     routes.promote(conn, route, routes.detail(conn, route)["version"], AUTHOR)
     area = overview.area(conn, "bre")
     assert "bre18" in [r["code"] for r in area["discontinued"]] and not area["sketches"]
-    with conn.transaction(), pytest.raises(routes.Conflict, match="no sketch"):
+    with conn.transaction(), pytest.raises(refusals.Conflict, match="no sketch"):
         routes.promote(conn, route, routes.detail(conn, route)["version"], AUTHOR)
 
 

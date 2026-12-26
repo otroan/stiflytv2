@@ -30,10 +30,10 @@ import datetime as dt
 from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, seasons
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
-from stiflyt2.ops import anchor
+from stiflyt2.ops import anchor, events
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import later, tx
 from stiflyt2.sql import is_uuid as _uuid
 from stiflyt2.sql import rows as _rows
@@ -51,18 +51,7 @@ OPEN = ("reported", "planned")
 MOST_PARTS = on_route.MOST_PARTS
 
 
-def _event(conn, author, entry: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, 'entry', %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), entry, type_, Jsonb(payload)))
-
-
-def _route(conn, route: str) -> dict:
-    found = _rows(conn, "SELECT id::text, code FROM core.route WHERE id = %(r)s::uuid AND status = 'active'",
-                  {"r": route}) if _uuid(route) else []
-    if not found:
-        raise NotFound(tx("no route of ours in use has that id"))
-    return found[0]
+_event = events.about("entry")
 
 
 def _text(text) -> str:
@@ -103,7 +92,7 @@ def report(conn, author, *, route: str, kind: str, text: str, about: str = "spot
     """
     if kind not in KINDS or about not in ABOUT or state not in STATES:
         raise Invalid(tx("kind is one of {0}; about one of {1}; state one of {2}", ', '.join(KINDS), ', '.join(ABOUT), ', '.join(STATES)))
-    r = _route(conn, route)
+    r = on_route.in_use(conn, route)
     valid_from, valid_until = _dates(kind, valid_from, valid_until)
     along = _along(conn, on_route.Route(conn, r["id"]), about, spot, parts)
     made = conn.execute("""
@@ -338,6 +327,6 @@ def one(conn, entry: str) -> dict:
 
 def parts(conn, route: str, said: list[dict]) -> dict:
     """What some parts of a route would be, drawn, and how long: for a page to show them while they are chosen."""
-    r = on_route.Route(conn, _route(conn, route)["id"])
+    r = on_route.Route(conn, on_route.in_use(conn, route)["id"])
     lines, told, _ = on_route.drawn(conn, r, _along(conn, r, "part", None, said))
     return {"lines": lines, "parts": told, "route_m": round(r.metres)}

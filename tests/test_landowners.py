@@ -9,7 +9,7 @@ import pytest
 from conftest import TEST_DB, role_dsn
 from fastapi.testclient import TestClient
 
-from stiflyt2 import access
+from stiflyt2 import access, refusals
 from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
 from stiflyt2.domain import routes
@@ -135,7 +135,7 @@ def test_the_properties_along_a_route_in_the_order_it_crosses_them(route):
     on = sum(p["metres"] for p in props) + sum(s["to_m"] - s["from_m"] for s in found["unknown"])
     assert on == pytest.approx(found["metres"], rel=0.05)
     assert found["not_loaded"] == [] or all(isinstance(n, str) for n in found["not_loaded"])
-    with pytest.raises(landowners.NotFound):
+    with pytest.raises(refusals.NotFound):
         landowners.along(conn, "not-a-route")
 
 

@@ -11,8 +11,8 @@ from test_mcp import call, rpc
 from stiflyt2 import access
 from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import books
+from stiflyt2.refusals import Invalid, NotFound
 
 V1 = "/api/v1/books"
 

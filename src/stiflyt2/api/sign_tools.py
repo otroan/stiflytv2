@@ -7,8 +7,9 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from stiflyt2 import refusals
 from stiflyt2.api.mcp import UUID, Area, Args, Call, DryRun, Lat, Lon, Point, tool
-from stiflyt2.domain import identity, places
+from stiflyt2.domain import identity
 from stiflyt2.ops import signs as sign_ops
 from stiflyt2.ops import undo as sign_undo
 
@@ -21,7 +22,7 @@ def _site_after(conn, area: str, key: str | None = None, *, post: str | None = N
         if (site["key"] == key or any(p["key"] == post for p in site["posts"])
                 or any(g["key"] == sign for p in site["posts"] for g in p["signs"])):
             return site
-    raise places.NotFound("no such sign site, post or sign in that area: `signs` lists them with their keys")
+    raise refusals.NotFound("no such sign site, post or sign in that area: `signs` lists them with their keys")
 
 
 class Signs(Args):
@@ -45,7 +46,7 @@ def signs(c: Call, a: Signs) -> dict:
         hits = [s for s in sites if said in (s["key"].lower(), (s["code"] or "").lower(), (s["name"] or "").lower())] or [
             s for s in sites if s["name"] and said in s["name"].lower()]
         if not hits:
-            raise places.NotFound(f"no sign site in {a.area} is called {a.site}. Leave `site` out to see them all")
+            raise refusals.NotFound(f"no sign site in {a.area} is called {a.site}. Leave `site` out to see them all")
         return {"area": a.area, "sites": hits}
     return {"area": a.area, "totals": found["totals"], "sites": [
         {"key": s["key"], "name": s["name"], "code": s["code"], "routes": s["routes"],
@@ -105,7 +106,7 @@ def sign_post(c: Call, a: SignPost) -> dict:
     pointed), for the person to look at; `arrows_right` says they are right as they are. Gives the site after."""
     if a.post is None:
         if a.junction is None or a.lon is None or a.lat is None:
-            raise places.Invalid("name a post, or give a junction and where the further post stands")
+            raise refusals.Invalid("name a post, or give a junction and where the further post stands")
         made = sign_ops.add_post(c.conn, a.junction, c.author, a.lon, a.lat)
         return _site_after(c.conn, a.area, post=made)
     sign_ops.set_post(c.conn, a.post, c.author, lon=a.lon, lat=a.lat, assumed=a.assumed, taken_out=a.taken_out,
@@ -140,7 +141,7 @@ def sign(c: Call, a: OneSign) -> dict:
     if said:
         sign_ops.set_sign(c.conn, a.sign, c.author, **said)
     if a.up is not None and not sign_ops.mark_up(c.conn, [a.sign], c.author, a.up):
-        raise places.Invalid("that sign has not been ordered, so it is not waiting to be put up")
+        raise refusals.Invalid("that sign has not been ordered, so it is not waiting to be put up")
     return _site_after(c.conn, a.area, sign=a.sign)
 
 
@@ -185,12 +186,12 @@ def add_sign_destination(c: Call, a: Destination) -> dict:
             found = [f for f in identity.lookup(c.conn, a.place) if f["type"] == "place"
                      and str(f["label"]).lower() == a.place.strip().lower()]
             if len(found) != 1:
-                raise places.NotFound(f"{len(found) or 'no'} places of ours are called {a.place}: give its id, or where it is")
+                raise refusals.NotFound(f"{len(found) or 'no'} places of ours are called {a.place}: give its id, or where it is")
             place = str(found[0]["id"])
     got = sign_ops.add_destination(c.conn, c.author, a.post, place=place, lon=a.at[0] if a.at else None,
                                    lat=a.at[1] if a.at else None, name=a.name)
     if "needs" in got:
-        raise places.Invalid(got["why"])
+        raise refusals.Invalid(got["why"])
     return _site_after(c.conn, a.area, sign=got["key"])
 
 

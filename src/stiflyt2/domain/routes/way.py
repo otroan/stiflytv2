@@ -9,7 +9,7 @@ import math
 
 from stiflyt2 import seasons
 from stiflyt2.domain import numbers
-from stiflyt2.domain.places import AUTOMATIC, Conflict, Invalid
+from stiflyt2.domain.changesets import AUTOMATIC
 from stiflyt2.domain.routes.common import (
     _LEN,
     NODE_M,
@@ -28,6 +28,7 @@ from stiflyt2.domain.routes.common import (
 )
 from stiflyt2.domain.routes.lines import split
 from stiflyt2.domain.routes.stretches import _line, _Paths, mapped_lines
+from stiflyt2.refusals import Conflict, Invalid
 from stiflyt2.say import later, tx
 from stiflyt2.sql import rows as _rows
 

@@ -16,7 +16,6 @@ from urllib.parse import parse_qsl
 
 from anyio import to_thread
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
@@ -137,10 +136,6 @@ class Told(BaseModel):
 
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
-    @app.exception_handler(feedback.NotFound)
-    def not_found(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=404)
-
     @app.post("/api/v1/feedback", status_code=201)
     def tell(body: Told, request: Request, author: Editor) -> dict:
         """Say that something is wrong, is missing or cannot be done. Kept for whoever looks after the tool."""

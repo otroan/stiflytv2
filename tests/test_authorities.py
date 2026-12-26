@@ -14,10 +14,10 @@ from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
 from stiflyt2.domain import routes
 from stiflyt2.domain import undo as routes_undo
-from stiflyt2.domain.places import Invalid
 from stiflyt2.importer import core, refresh
 from stiflyt2.importer.adapters import admin, naturbase, reindrift
 from stiflyt2.ops import authorities, routecard
+from stiflyt2.refusals import Invalid
 
 AUTHOR = "Test Editor"
 V1 = "/api/v1"

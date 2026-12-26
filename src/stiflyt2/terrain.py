@@ -24,6 +24,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
+from stiflyt2 import refusals
 from stiflyt2.config import settings
 
 WCS = "https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833"
@@ -45,7 +46,7 @@ KEPT = 16               # tiles kept read at once, 16 MB each
 TRIES = 3
 
 
-class Unavailable(Exception):
+class Unavailable(refusals.Unavailable):
     """The coverage service did not give a tile."""
 
 

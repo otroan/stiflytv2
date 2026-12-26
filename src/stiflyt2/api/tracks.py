@@ -7,35 +7,27 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import Depends, FastAPI, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from stiflyt2 import height, seasons
+from stiflyt2 import seasons
 from stiflyt2.api import auth, mcp
 from stiflyt2.api.owned_routes import Seen
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaOrAll, AreaQuery, IdPath, Season
 from stiflyt2.api.places import Liner
 from stiflyt2.domain import routes
 from stiflyt2.ops import tracks, undo
-from stiflyt2.say import tx
+from stiflyt2.say import later
 
 V1 = "/api/v1/tracks"
 May = Annotated[str, Depends(auth.may("tracks"))]
-Id = Annotated[str, Path(max_length=40)]
-Area = Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")]
 
 
-def _adder(who: May, request: Request):
-    person = auth.person_of(request)
-    if not (person.edits or person.operates):
-        raise HTTPException(403, tx("you may look at tracks; adding and changing them needs the editor or operations role"))
-    return who
-
-
-Adder = Annotated[str, Depends(_adder)]
+Adder = Annotated[str, Depends(auth.contributor("tracks", later(
+    "you may look at tracks; adding and changing them needs the editor or operations role")))]
 
 
 class Change(BaseModel):
@@ -59,7 +51,7 @@ class Cut(BaseModel):
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(V1)
-    def listed(_: May, area: Area = None, route: Annotated[str | None, Query(max_length=40)] = None,
+    def listed(_: May, area: AreaOrAll = None, route: Annotated[str | None, Query(max_length=40)] = None,
                season: Season = seasons.SUMMER) -> list[dict]:
         """The tracks of an area (or that come within 100 m of one of its routes of the season), or near a route: the
         latest first."""
@@ -67,13 +59,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return tracks.listing(conn, area, route, season=season)
 
     @app.get(f"{V1}.geojson")
-    def drawn(_: May, area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")], season: Season = seasons.SUMMER) -> dict:
+    def drawn(_: May, area: AreaQuery, season: Season = seasons.SUMMER) -> dict:
         """The tracks of an area as lines to draw, simplified to a few metres."""
         with read.connection() as conn:
             return tracks.lines(conn, area, season=season)
 
     @app.post(V1, status_code=201)
-    async def add(request: Request, response: Response, author: Adder, area: Area = None,
+    async def add(request: Request, response: Response, author: Adder, area: AreaOrAll = None,
                   name: Annotated[str | None, Query(max_length=200)] = None,
                   filename: Annotated[str | None, Query(max_length=300)] = None,
                   only_along: Annotated[bool, Query(description="Keep it only where it follows a route of the areas "
@@ -94,14 +86,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return made
 
     @app.get(f"{V1}/compared")
-    def compared(_: May, area: Area = None, season: Season = seasons.SUMMER) -> dict:
+    def compared(_: May, area: AreaOrAll = None, season: Season = seasons.SUMMER) -> dict:
         """What the checked tracks of an area (or all) come to: time walking against Naismith's rule, and the
         device's climb against the height model's."""
         with read.connection() as conn:
             return tracks.compared(conn, area, season=season)
 
     @app.get(f"{V1}/off")
-    def off(_: May, area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")], season: Season = seasons.SUMMER) -> list[dict]:
+    def off(_: May, area: AreaQuery, season: Season = seasons.SUMMER) -> list[dict]:
         """The stretches of the area's routes that lie away from where two or more tracks agree the way goes."""
         with read.connection() as conn:
             return tracks.off_the_tracks(conn, area, season=season)
@@ -118,13 +110,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.undo(conn, author, body.txid if body else None)
 
     @app.get(f"{V1}/{{track}}")
-    def single(track: Id, _: May, drawn: bool = True) -> dict:
+    def single(track: IdPath, _: May, drawn: bool = True) -> dict:
         """A track: what it comes to, and (`drawn`) its lines, cleaned and as it came, its stops and what was cut out."""
         with read.connection() as conn:
             return tracks.one(conn, track, drawn)
 
     @app.get(f"{V1}/{{track}}/gpx")
-    def as_gpx(track: Id, _: May, cleaned: bool = False) -> Response:
+    def as_gpx(track: IdPath, _: May, cleaned: bool = False) -> Response:
         """The file the track came as; `cleaned`, the track cleaned, as GPX."""
         with read.connection() as conn:
             if cleaned:
@@ -135,38 +127,35 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return FileResponse(where, media_type="application/gpx+xml", filename=name)
 
     @app.post(f"{V1}/{{track}}/check")
-    def check(track: Id, _: Adder) -> dict:
+    def check(track: IdPath, _: Adder) -> dict:
         """Check a track against Kartverket's height model and Naismith's rule (asks the height service)."""
         with read.connection() as conn:
-            try:
-                told = tracks.check(conn, track)
-            except height.Unavailable as e:
-                raise HTTPException(502, str(e)) from e
+            told = tracks.check(conn, track)
         with write.connection() as conn:
             tracks.keep_check(conn, track, told)
             return tracks.one(conn, track, drawn=True)
 
     @app.patch(f"{V1}/{{track}}")
-    def change(track: Id, body: Change, author: Adder) -> dict:
+    def change(track: IdPath, body: Change, author: Adder) -> dict:
         """Say what a track is called, or which area it is of."""
         said = body.model_dump(exclude_unset=True)
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: tracks.change(conn, author, track, said))
 
     @app.post(f"{V1}/{{track}}/cuts")
-    def cut(track: Id, body: Cut, author: Adder) -> dict:
+    def cut(track: IdPath, body: Cut, author: Adder) -> dict:
         """Cut out of a track the part between two points on it: what came stays, and Undo puts it back."""
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: tracks.cut(conn, author, track, body.from_point, body.to_point))
 
     @app.delete(f"{V1}/{{track}}/cuts/{{n}}")
-    def put_back(track: Id, n: Annotated[int, Path(ge=0, le=1000)], author: Adder) -> dict:
+    def put_back(track: IdPath, n: Annotated[int, Path(ge=0, le=1000)], author: Adder) -> dict:
         """Put back a part that was cut out, by its place in the track's list of cuts."""
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: tracks.put_back(conn, author, track, n))
 
     @app.delete(f"{V1}/{{track}}", status_code=204)
-    def take_away(track: Id, author: Adder) -> Response:
+    def take_away(track: IdPath, author: Adder) -> Response:
         """Take a track away. Undo brings it back."""
         with write.connection() as conn:
             undo.kept_as_made(conn, author, lambda: tracks.take_away(conn, author, track))
@@ -174,13 +163,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
 
     @app.get("/api/v1/owned/stretches/{edge_id}/tracks")
-    def along(edge_id: Annotated[str, Path(max_length=40)], _: May) -> list[dict]:
+    def along(edge_id: IdPath, _: May) -> list[dict]:
         """The tracks that pass both ends of a stretch, each with the line the stretch would have laid on it."""
         with read.connection() as conn:
             return routes.tracks_along(conn, edge_id)
 
     @app.post("/api/v1/owned/stretches/{edge_id}/track")
-    def lay(edge_id: Annotated[str, Path(max_length=40)], body: OnTrack, author: Liner, _: May, seen: Seen = None) -> dict:
+    def lay(edge_id: IdPath, body: OnTrack, author: Liner, _: May, seen: Seen = None) -> dict:
         """Lay a stretch on a track: its line becomes the track's way between its ends. Or preview that."""
         with (read if body.dry_run else write).connection() as conn:
             routes.as_seen(conn, edge_id, None if body.dry_run else seen)

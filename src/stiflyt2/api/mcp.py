@@ -36,11 +36,11 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from stiflyt2 import access, feedback, seasons, utno
+from stiflyt2 import access, feedback, refusals, seasons
 from stiflyt2 import scope as limits
 from stiflyt2.api import auth
 from stiflyt2.config import settings
-from stiflyt2.domain import identity, places
+from stiflyt2.domain import identity
 from stiflyt2.features import FEATURES
 
 log = logging.getLogger("stiflyt2.mcp")
@@ -49,7 +49,7 @@ PATH = "/mcp"
 SERVER = {"name": "stiflyt2", "title": "Stiflyt v2: hiking routes", "version": "0.1.0"}
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")       # newest first; what a client asks for, if it is here
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-REFUSALS = (places.Invalid, places.Conflict, places.NotFound, feedback.NotFound, utno.Unavailable, limits.OutOfScope)
+REFUSALS = (refusals.Invalid, refusals.Conflict, refusals.NotFound, refusals.Unavailable, limits.OutOfScope)
 
 PRACTICE = """\
 THIS IS A PRACTICE COPY, made from the real routes on {day}: a place to try things in. Nothing changed here \
@@ -160,7 +160,7 @@ def _route_id(conn, ref: str) -> str:
     found = ([f for f in known if str(f["label"]).lower() == ref.lower()]
              or [f for f in known if f.get("kind") == "code" and str(f.get("matched") or "").lower() == ref.lower()])
     if not found:
-        raise places.NotFound(f"no route of ours is called {ref}. `find` looks in Turrutebasen too, and "
+        raise refusals.NotFound(f"no route of ours is called {ref}. `find` looks in Turrutebasen too, and "
                               "`make_yours` takes a route in from there")
     return str(found[0]["id"])
 
@@ -213,10 +213,13 @@ class Server:
         t = TOOLS[name]
         if t.feature and not person.has(t.feature):
             return _text(f"that is not switched on for you: {FEATURES[t.feature].ask}", error=True)
-        # A tool of a feature is allowed by the feature; the others by the role's routes or signs.
-        if t.changes and not (person.has(t.feature) if t.feature else person.operates if t.operations else person.edits):
+        # A tool of a part of operations (issues, reports) is for one who contributes, as its pages are (F4); another
+        # tool of a feature is allowed by the feature; the others by the role's routes or signs.
+        part = bool(t.feature and t.operations)
+        if t.changes and not (person.contributes if part else person.has(t.feature) if t.feature
+                              else person.operates if t.operations else person.edits):
             return _text("you are signed in to look, not to change: ask for the "
-                         f"{'operations' if t.operations else 'editor'} role", error=True)
+                         f"{'editor or operations' if part else 'operations' if t.operations else 'editor'} role", error=True)
         if t.lines and not person.lines:
             return _text(auth.LINES_REFUSED, error=True)
         try:

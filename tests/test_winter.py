@@ -11,8 +11,8 @@ from test_tracks import AUTHOR, act, conn, gpx, lonlat, walk  # noqa: F401  (the
 from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
 from stiflyt2.domain import routes
-from stiflyt2.domain.places import Invalid
 from stiflyt2.ops import undo, winter
+from stiflyt2.refusals import Invalid
 
 D = dt.date
 V1 = "/api/v1"

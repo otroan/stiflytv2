@@ -14,7 +14,7 @@ from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
 from stiflyt2.domain import overview, routes
 from stiflyt2.domain import undo as routes_undo
-from stiflyt2.domain.places import Conflict, Invalid
+from stiflyt2.refusals import Conflict, Invalid
 
 AUTHOR = "Test Editor"
 V1 = "/api/v1"

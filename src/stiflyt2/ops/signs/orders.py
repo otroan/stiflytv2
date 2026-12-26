@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from psycopg.types.json import Jsonb
 
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import undo
 from stiflyt2.ops.signs.common import COLOURS, km_text
 from stiflyt2.ops.signs.decided import (
@@ -18,6 +17,7 @@ from stiflyt2.ops.signs.decided import (
     _site_row,
 )
 from stiflyt2.ops.signs.worked import _key_parts, listing
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

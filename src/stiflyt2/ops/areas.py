@@ -11,11 +11,9 @@ from __future__ import annotations
 
 import re
 
-from psycopg.types.json import Jsonb
-
 from stiflyt2 import seasons
-from stiflyt2.domain.places import Invalid, NotFound
-from stiflyt2.ops import anchor
+from stiflyt2.ops import anchor, events
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 
 _AREA = re.compile(r"^[a-z]{3}$")
@@ -53,10 +51,7 @@ def listing(conn) -> dict[str, list[dict]]:
     return {a: [{"id": i, "code": codes.get(i)} for i in v] for a, v in ids.items()}
 
 
-def _event(conn, author, area: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, 'area', %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), area, type_, Jsonb(payload)))
+_event = events.about("area")
 
 
 def _route(conn, code: str) -> dict:

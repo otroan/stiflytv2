@@ -11,9 +11,9 @@ one line.
 """
 from __future__ import annotations
 
-from stiflyt2 import seasons
+from stiflyt2 import refusals, seasons
 from stiflyt2.domain import kept, places, routes, worklist
-from stiflyt2.domain.places import AUTOMATIC
+from stiflyt2.domain.changesets import AUTOMATIC
 from stiflyt2.say import listed, num, tx
 from stiflyt2.sql import rows as _rows
 
@@ -130,7 +130,7 @@ def _try(conn, make) -> dict | None:
     try:
         with conn.transaction(force_rollback=True):
             return make()
-    except (places.Invalid, places.Conflict, places.NotFound):
+    except (refusals.Invalid, refusals.Conflict, refusals.NotFound):
         return None
 
 
@@ -138,7 +138,7 @@ def _snap(conn, edge_id: str) -> dict | None:
     """What laying a stretch on the mapped line would give, when that is worth proposing unseen."""
     try:
         traced = routes._trace(conn, edge_id)
-    except (places.Invalid, places.NotFound):
+    except (refusals.Invalid, refusals.NotFound):
         return None
     moved, lon, lat = conn.execute("""
         SELECT ST_HausdorffDistance(r.geom, g.new),
@@ -416,12 +416,12 @@ def approve(conn, author: str, action: dict) -> str | None:
         routes.add_stretch(conn, action["route"], _version(conn, action["route"]), author,
                            edge_id=action["edge"])
         if routes.detail(conn, action["route"])["shape"] != "line":
-            raise places.Conflict(tx("this no longer applies: the route would not be one line"))
+            raise refusals.Conflict(tx("this no longer applies: the route would not be one line"))
         return action["route"]
     route_id = action.get("route") or routes.make(conn, action["candidate"], author)
     done = _repair(conn, route_id, author)
     if not done or done["kind"] != kind:
-        raise places.Conflict(tx("this no longer applies: the route has changed since it was proposed"))
+        raise refusals.Conflict(tx("this no longer applies: the route has changed since it was proposed"))
     return route_id
 
 

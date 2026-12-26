@@ -47,8 +47,9 @@ from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.ops import events
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import is_uuid as _uuid
 from stiflyt2.sql import rows as _rows
@@ -95,10 +96,7 @@ ROUTES = """
     WHERE w.area_prefix = ANY(%(areas)s) AND w.maintainer ~ '(^|; )DNT'"""
 
 
-def _event(conn, author, track: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, 'track', %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), track, type_, Jsonb(payload)))
+_event = events.about("track")
 
 
 def path(sha: str) -> Path:

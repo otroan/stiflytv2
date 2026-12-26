@@ -7,10 +7,10 @@ import bisect
 import itertools
 import math
 
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.domain.routes.common import _LEN, _event, _route, _touch
 from stiflyt2.domain.routes.lines import _to_where_they_part
 from stiflyt2.domain.routes.stretches import _line, _Paths, _revise
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

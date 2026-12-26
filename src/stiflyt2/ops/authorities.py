@@ -25,10 +25,10 @@ from __future__ import annotations
 import uuid
 
 from stiflyt2 import features, seasons
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.index.query import WEB_MERCATOR_WIDTH
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import later, tx
 from stiflyt2.sql import rows as _rows
 
@@ -213,21 +213,11 @@ def _outside(municipalities: list[dict], part) -> list[dict]:
     return gaps
 
 
-def _route(conn, route: str) -> tuple:
-    try:
-        uuid.UUID(route)
-    except ValueError:
-        raise NotFound(tx("no route in use has the id {0}", route)) from None
-    r = conn.execute("SELECT code, name, season FROM core.route WHERE id = %s AND status = 'active'", (route,)).fetchone()
-    if not r:
-        raise NotFound(tx("no route in use has the id {0}", route))
-    return r
-
-
 def along(conn, route: str, from_m: float | None = None, to_m: float | None = None) -> dict:
     """Who manages the land a route crosses, in the order it crosses it, with where along it and how far: the whole
     route, or the part of it from `from_m` to `to_m` (metres from its start)."""
-    code, name, season = _route(conn, route)
+    r = on_route.in_use(conn, route)
+    code, name, season = r["code"], r["name"], r["season"]
     walked = on_route.Route(conn, route)
     lo, hi = from_m or 0.0, walked.metres if to_m is None else to_m
     if not 0 <= lo < hi <= walked.metres + 0.5:

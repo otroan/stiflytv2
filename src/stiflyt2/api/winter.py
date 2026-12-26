@@ -5,16 +5,16 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Path, Query
+from fastapi import Depends, FastAPI, Query
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2.api import auth
+from stiflyt2.api.params import AreaQuery, IdPath
 from stiflyt2.ops import undo, winter
 
 V1 = "/api/v1/winter"
 Keeper = Annotated[auth.Author, Depends(auth.may("winter"))]
-Id = Annotated[str, Path(max_length=40)]
 Routes = Annotated[list[Annotated[str, Field(min_length=1, max_length=40)]], Field(min_length=1, max_length=winter.MOST_ROUTES)]
 
 
@@ -38,7 +38,7 @@ class Tie(BaseModel):
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(f"{V1}/periods")
-    def periods(area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")],
+    def periods(area: AreaQuery,
                 winter_: Annotated[int | None, Query(alias="winter", ge=2000, le=2200)] = None,
                 on: dt.date | None = None) -> dict:
         """The winter routes of an area, each with when it is staked and open the winter asked for (this one), where
@@ -67,26 +67,26 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.undo(conn, author, body.txid if body else None)
 
     @app.get(f"{V1}/routes/{{route}}")
-    def of_route(route: Id) -> dict:
+    def of_route(route: IdPath) -> dict:
         """What is said of a winter route this winter and the winters before."""
         with read.connection() as conn:
             return winter.of_route(conn, route)
 
     @app.get(f"{V1}/tracks/{{track}}")
-    def staking(track: Id) -> dict:
+    def staking(track: IdPath) -> dict:
         """What a track is the staking of, and the winter routes it follows."""
         with read.connection() as conn:
             return winter.staking_of(conn, track)
 
     @app.post(f"{V1}/tracks/{{track}}")
-    def tie(track: Id, body: Tie, author: Keeper) -> dict:
+    def tie(track: IdPath, body: Tie, author: Keeper) -> dict:
         """Say a track is where winter routes were staked one winter. A route not said to be staked that winter is
         said to be staked the day the track was walked."""
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: winter.tie(conn, author, track, body.routes, body.winter))
 
     @app.delete(f"{V1}/tracks/{{track}}/{{route}}")
-    def untie(track: Id, route: Id, author: Keeper) -> dict:
+    def untie(track: IdPath, route: IdPath, author: Keeper) -> dict:
         """Say a track is not the staking of a route after all."""
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: winter.untie(conn, author, track, route))

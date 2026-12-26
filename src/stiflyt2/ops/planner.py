@@ -38,7 +38,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from stiflyt2 import features, height, seasons, terrain
-from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import later, tx
 
 features.feature("planner", "plan a walk from anywhere to anywhere in Norway",

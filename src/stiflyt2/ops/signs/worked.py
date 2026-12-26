@@ -8,7 +8,6 @@ from collections import Counter
 
 from stiflyt2 import seasons
 from stiflyt2.domain import area_names
-from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.ops.signs.common import (
@@ -35,6 +34,7 @@ from stiflyt2.ops.signs.sites import (
     _sites,
     _with_added,
 )
+from stiflyt2.refusals import NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

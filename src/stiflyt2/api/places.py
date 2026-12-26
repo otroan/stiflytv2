@@ -8,12 +8,11 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Request, Response
-from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2.api import auth
-from stiflyt2.domain import places
+from stiflyt2.domain import changesets, places
 
 V1 = "/api/v1"
 
@@ -51,18 +50,6 @@ Liner = Annotated[str, Depends(auth.liner)]        # the same, for a change to w
 
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
-    @app.exception_handler(places.NotFound)
-    def not_found(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=404)
-
-    @app.exception_handler(places.Conflict)
-    def conflict(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=409)
-
-    @app.exception_handler(places.Invalid)
-    def invalid(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=422)
-
     @app.get(f"{V1}/editing")
     def editing(request: Request) -> dict:
         """Whether your changes are accepted, as whom, and your open changeset if there is one."""
@@ -71,13 +58,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"editor": None, "changeset": None,
                     **({"reader": who.name, "sign_in": True} if auth.signed_in() else {})}
         with read.connection() as conn:
-            return {"editor": who.name, "lines": who.lines, "changeset": places.changeset_status(conn, who.name, who.through),
+            return {"editor": who.name, "lines": who.lines, "changeset": changesets.changeset_status(conn, who.name, who.through),
                     "may_change": auth.may_change(who), **({"sign_in": True} if auth.signed_in() else {})}
 
     @app.post(f"{V1}/changeset/close", status_code=204)
     def close(author: Editor) -> Response:
         with write.connection() as conn:
-            places.close_changeset(conn, author)
+            changesets.close_changeset(conn, author)
         return Response(status_code=204)
 
     @app.get(f"{V1}/places.geojson")

@@ -12,9 +12,9 @@ from stiflyt2 import access
 from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
 from stiflyt2.domain import places, routes
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.domain.routes import _Paths
 from stiflyt2.ops import trips
+from stiflyt2.refusals import Invalid, NotFound
 
 AUTHOR = "Test Editor"
 V1 = "/api/v1"

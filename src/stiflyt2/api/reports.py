@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
@@ -16,25 +16,18 @@ from starlette.concurrency import run_in_threadpool
 from stiflyt2 import filestore, seasons
 from stiflyt2.api import auth, mcp
 from stiflyt2.api.issues import Part
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaOrAll, IdPath, Season
 from stiflyt2.ops import issues, reports, undo
-from stiflyt2.say import tx
+from stiflyt2.say import later, tx
 
 V1 = "/api/v1/reports"
 May = Annotated[str, Depends(auth.may("reports"))]
-Id = Annotated[str, Path(max_length=40)]
 Kind = Literal["inspection", "work", "note"]
 Done = Literal["clearing", "marking", "signs", "bridges", "boards", "drainage", "other"]
 
 
-def _reporter(who: May, request: Request):
-    person = auth.person_of(request)
-    if not (person.edits or person.operates):
-        raise HTTPException(403, tx("you may look at reports; reporting needs the editor or operations role"))
-    return who
-
-
-Reporter = Annotated[str, Depends(_reporter)]
+Reporter = Annotated[str, Depends(auth.contributor("reports", later(
+    "you may look at reports; reporting needs the editor or operations role")))]
 
 
 class Cover(BaseModel):
@@ -82,14 +75,14 @@ class Change(BaseModel):
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(V1)
-    def listed(_: May, area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+    def listed(_: May, area: AreaOrAll = None,
                route: Annotated[str | None, Query(max_length=40)] = None, season: Season = seasons.SUMMER) -> list[dict]:
         """The reports of an area's routes of a season, or those that cover some of a route: the latest done first."""
         with read.connection() as conn:
             return reports.listing(conn, area, route, season=season)
 
     @app.get(f"{V1}/status")
-    def status(_: May, area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+    def status(_: May, area: AreaOrAll = None,
                maintainer: Annotated[str | None, Query(max_length=120)] = None,
                season: Season = seasons.SUMMER) -> list[dict]:
         """Each route in use: when it was last inspected and last had a work party, whether it is due, and whether the
@@ -99,7 +92,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.get(f"{V1}/year")
     def what_a_year_came_to(_: May, year: Annotated[int | None, Query(ge=1990, le=2200)] = None,
-                            area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None) -> dict:
+                            area: AreaOrAll = None) -> dict:
         """What a calendar year (this one, if none) came to, for the annual report: per area, per association and in
         all, the inspections and work parties (how many, km, people, hours), the issues reported and done, and (this
         year) the routes due now."""
@@ -108,7 +101,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.get(f"{V1}/year.csv")
     def a_year_as_a_spreadsheet(_: May, year: Annotated[int | None, Query(ge=1990, le=2200)] = None,
-                                area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None) -> Response:
+                                area: AreaOrAll = None) -> Response:
         """The same as a spreadsheet (CSV, semicolons, decimal comma)."""
         y = year or dt.date.today().year
         with read.connection() as conn:
@@ -119,7 +112,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.get(f"{V1}/coverage")
     def coverage(_: May, kind: Literal["inspection", "work"],
-                 area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+                 area: AreaOrAll = None,
                  season: Season = seasons.SUMMER) -> list[dict]:
         """What the inspections or the work parties covered, as lines with the day: the latest last."""
         with read.connection() as conn:
@@ -143,7 +136,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.undo(conn, author, body.txid if body else None)
 
     @app.get(f"{V1}/{{report}}")
-    def single(report: Id, _: May) -> dict:
+    def single(report: IdPath, _: May) -> dict:
         with read.connection() as conn:
             return reports.one(conn, report)
 
@@ -155,19 +148,19 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.kept_as_made(conn, author, lambda: reports.report(conn, author, **said))
 
     @app.patch(f"{V1}/{{report}}")
-    def change(report: Id, body: Change, author: Reporter) -> dict:
+    def change(report: IdPath, body: Change, author: Reporter) -> dict:
         said = body.model_dump(exclude_unset=True)
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: reports.change(conn, author, report, said))
 
     @app.delete(f"{V1}/{{report}}", status_code=204)
-    def take_away(report: Id, author: Reporter) -> Response:
+    def take_away(report: IdPath, author: Reporter) -> Response:
         with write.connection() as conn:
             undo.kept_as_made(conn, author, lambda: reports.take_away(conn, author, report))
         return Response(status_code=204)
 
     @app.post(f"{V1}/{{report}}/files", status_code=201)
-    async def add_file(report: Id, request: Request, author: Reporter, background: BackgroundTasks,
+    async def add_file(report: IdPath, request: Request, author: Reporter, background: BackgroundTasks,
                        name: Annotated[str, Query(min_length=1, max_length=255)]) -> dict:
         """Add a file the report was written as: a PDF, a Word or a spreadsheet file, as the body, with the name it
         is to be saved under again. At most 25 MB."""
@@ -186,7 +179,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return {k: v for k, v in made.items() if k != "sha256"}
 
     @app.get(f"{V1}/{{report}}/files/{{file}}")
-    def a_file(report: Id, file: Id, _: May) -> Response:
+    def a_file(report: IdPath, file: IdPath, _: May) -> Response:
         """A file of a report, saved under the name it came with: from the disk, or by a link straight to the
         bucket where it is kept there only."""
         with read.connection() as conn:
@@ -201,7 +194,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return FileResponse(here, media_type=kind, filename=found["name"])
 
     @app.delete(f"{V1}/{{report}}/files/{{file}}")
-    def remove_file(report: Id, file: Id, author: Reporter) -> dict:
+    def remove_file(report: IdPath, file: IdPath, author: Reporter) -> dict:
         """Take a file off a report. Undo puts it back."""
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: reports.remove_file(conn, author, report, file))

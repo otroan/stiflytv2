@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from stiflyt2 import utno
 from stiflyt2.api.app import create_app
-from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.refusals import Invalid, NotFound
 
 V1 = "/api/v1"
 ROUTE = {"__typename": "Route", "id": 13394424, "code": "sun35", "status": "PUBLIC", "type": "foot",

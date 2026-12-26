@@ -7,12 +7,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 
 from stiflyt2.api import auth
-from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import landowners, routecard
 
 V1 = "/api/v1/routecard"
@@ -27,10 +26,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         person = auth.person_of(request)
         chosen = routecard.chosen(parts, person.has)
         with read.connection() as conn:
-            try:
-                found = routecard.gather(conn, route, chosen, notices=person.has("issues"))
-            except NotFound as e:
-                raise HTTPException(404, str(e)) from e
+            found = routecard.gather(conn, route, chosen, notices=person.has("issues"))
         owners = None
         if "owners" in chosen:
             with read.connection() as conn:

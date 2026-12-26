@@ -25,12 +25,12 @@ from pathlib import Path
 
 import pillow_heif
 from PIL import Image, ImageOps, UnidentifiedImageError
-from psycopg.types.json import Jsonb
 
 from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.ops import events
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import is_uuid as _uuid
 from stiflyt2.sql import rows as _rows
@@ -52,10 +52,7 @@ _TYPE = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic", "webp": 
 _POINT = "ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833)"
 
 
-def _event(conn, author, photo: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, 'photo', %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), photo, type_, Jsonb(payload)))
+_event = events.about("photo")
 
 
 def path(sha: str, size: str, ext: str = "jpg") -> Path:

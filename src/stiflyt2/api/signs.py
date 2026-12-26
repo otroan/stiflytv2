@@ -7,17 +7,17 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Path, Query, Response
+from fastapi import Depends, FastAPI, Query, Response
 from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2.api import auth, kept
+from stiflyt2.api.params import AreaQuery, IdPath
 from stiflyt2.ops import sheet, signs, undo
 
 V1 = "/api/v1/signs"
 Operator = Annotated[str, Depends(auth.operator)]
-Area = Annotated[str, Query(pattern="^[A-Za-z]{3}$")]
 Text = Annotated[str, Field(max_length=400)]
 
 
@@ -112,7 +112,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return signs.areas(conn)
 
     @app.get(V1)
-    def sites(area: Area) -> dict:
+    def sites(area: AreaQuery) -> dict:
         """The sign sites of an area: each with its posts, and what the signs on them say."""
         with read.connection() as conn:
             return kept.answer(conn, "signs.listing", (area.lower(),), lambda: signs.listing(conn, area))
@@ -138,7 +138,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return Response(status_code=204)
 
     @app.get(f"{V1}/turned")
-    def turned(area: Area) -> list[dict]:
+    def turned(area: AreaQuery) -> list[dict]:
         """The signs on placed posts whose arrow has turned since the post was placed: the routes were mended."""
         with read.connection() as conn:
             return signs.turned(conn, area)
@@ -187,7 +187,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"signs": signs.mark(conn, body.keys, author, body.to_order, body.why)}
 
     @app.get(f"{V1}/sheet", response_class=HTMLResponse)
-    def field_sheet(area: Area, site: Annotated[str | None, Query(max_length=60)] = None,
+    def field_sheet(area: AreaQuery, site: Annotated[str | None, Query(max_length=60)] = None,
                     order: Annotated[int | None, Query(ge=1)] = None) -> HTMLResponse:
         """The field sheets of an area, to print or save as PDF: one page per sign site, with a map, the posts
         and what hangs on each. Of one site, of the sites an order has signs at, or of every site."""
@@ -208,13 +208,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return signs.adrift(conn)
 
     @app.post(f"{V1}/adrift/{{some_id}}/forget")
-    def forget(some_id: Annotated[str, Path(max_length=40)], author: Operator) -> dict:
+    def forget(some_id: IdPath, author: Operator) -> dict:
         """Forget what was decided about something that is gone. It can be taken back with undo."""
         with write.connection() as conn:
             return signs.forget(conn, some_id, author)
 
     @app.post(f"{V1}/adrift/{{some_id}}/move")
-    def move(some_id: Annotated[str, Path(max_length=40)], body: MoveTo, author: Operator) -> dict:
+    def move(some_id: IdPath, body: MoveTo, author: Operator) -> dict:
         """Say which sign a decision that is adrift is about now."""
         with write.connection() as conn:
             return signs.move(conn, some_id, body.key, author)
@@ -250,7 +250,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.discard(conn, author)
 
     @app.get(f"{V1}/orders")
-    def earlier(area: Area) -> list[dict]:
+    def earlier(area: AreaQuery) -> list[dict]:
         with read.connection() as conn:
             return signs.orders(conn, area)
 

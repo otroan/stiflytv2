@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
-from stiflyt2 import say, scope, seasons
+from stiflyt2 import refusals, say, scope, seasons
 from stiflyt2.api import about as about_api
 from stiflyt2.api import admin as admin_api
 from stiflyt2.api import auth as auth_api
@@ -49,7 +49,7 @@ from stiflyt2.api import tracks as tracks_api
 from stiflyt2.api import trailbase as trailbase_api
 from stiflyt2.api import trips as trips_api
 from stiflyt2.api import winter as winter_api
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaOrAll, AreaQuery, Season
 from stiflyt2.config import settings
 from stiflyt2.domain import routes as owned_routes
 from stiflyt2.index import query
@@ -118,9 +118,13 @@ def create_app() -> FastAPI:
     # Outermost of all: a request larger than it may be is refused before anything reads it.
     app.add_middleware(limits.BodyLimit)
 
-    @app.exception_handler(scope.OutOfScope)
-    def outside(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=403)
+    # What is refused, and what another service did not give, is answered alike from every endpoint (F3 of the
+    # review): the sentence it was refused with, under the status its kind has.
+    def answer(status: int):
+        return lambda request, exc: JSONResponse({"detail": str(exc)}, status_code=status)
+    for kind, status in ((refusals.NotFound, 404), (refusals.Conflict, 409), (refusals.Invalid, 422),
+                         (scope.OutOfScope, 403), (refusals.Unavailable, 502)):
+        app.add_exception_handler(kind, answer(status))
 
     @app.exception_handler(psycopg.errors.QueryCanceled)
     def too_slow(request: Request, exc: Exception) -> JSONResponse:
@@ -196,7 +200,7 @@ def create_app() -> FastAPI:
 
     @app.get(f"{V1}/routes")
     def routes(q: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
-               area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+               area: AreaOrAll = None,
                segment: Annotated[str | None, Query(max_length=64)] = None,
                limit: Annotated[int, Query(ge=1, le=100)] = 30) -> list[dict]:
         """Route candidates: by code or name (q), by area prefix, or by a segment they use."""
@@ -210,7 +214,7 @@ def create_app() -> FastAPI:
         raise HTTPException(422, tx("give q, area or segment"))
 
     @app.get(f"{V1}/anchors")
-    def anchors(area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")]) -> list[dict]:
+    def anchors(area: AreaQuery) -> list[dict]:
         """The huts and parking places where routes of an area end, most scattered first."""
         with pool.connection() as conn:
             return query.area_anchors(conn, area)

@@ -29,10 +29,10 @@ from psycopg.types.json import Jsonb
 from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain import whose
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import along as on_route
-from stiflyt2.ops import anchor
+from stiflyt2.ops import anchor, events
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import later, tx
 from stiflyt2.sql import is_uuid as _uuid
 from stiflyt2.sql import rows as _rows
@@ -55,10 +55,7 @@ _BEGINS = {"pdf": b"%PDF-", "docx": _ZIP, "xlsx": _ZIP, "pptx": _ZIP, "odt": _ZI
            "rtf": b"{\\rtf"}
 
 
-def _event(conn, author, subject: str, some_id: str, type_: str, payload: dict) -> None:
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%s, %s, %s, %s, %s, %s)""",
-                 (str(author), getattr(author, "through", "viewer"), subject, some_id, type_, Jsonb(payload)))
+_event = events.write
 
 
 def _covers(conn, covers: list[dict]) -> list[dict]:

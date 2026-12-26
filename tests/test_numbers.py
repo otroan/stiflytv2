@@ -3,6 +3,7 @@ import psycopg
 import pytest
 from conftest import role_dsn
 
+from stiflyt2 import refusals
 from stiflyt2.domain import lookup, numbers, routes
 
 AUTHOR = "Test Editor"
@@ -36,9 +37,9 @@ def test_the_next_free_number_is_one_above_the_highest_anybody_used(conn):
 
 def test_a_number_is_of_the_registers_form_and_turrutebasens_own_stands(conn):
     made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
-    with pytest.raises(routes.Invalid, match="three letters and a number"), conn.transaction():
+    with pytest.raises(refusals.Invalid, match="three letters and a number"), conn.transaction():
         routes.lay_out(conn, AUTHOR, ends(conn, made), "bre-97")
-    with pytest.raises(routes.Invalid, match="three letters and a number"), conn.transaction():
+    with pytest.raises(refusals.Invalid, match="three letters and a number"), conn.transaction():
         routes.update(conn, made, routes.detail(conn, made)["version"], AUTHOR, code="breheimen18")
     # A piece's own code is the tool's, and no number: it is not looked at.
     assert numbers.why_taken(conn, "bre18/2") is None and numbers.parse("bre18/2") is None
@@ -47,9 +48,9 @@ def test_a_number_is_of_the_registers_form_and_turrutebasens_own_stands(conn):
 
 def test_a_number_turrutebasen_has_for_another_line_is_not_given(conn):
     made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
-    with pytest.raises(routes.Conflict, match="Turrutebasen has bre22 for another line"), conn.transaction():
+    with pytest.raises(refusals.Conflict, match="Turrutebasen has bre22 for another line"), conn.transaction():
         routes.lay_out(conn, AUTHOR, ends(conn, made), "bre22")
-    with pytest.raises(routes.Conflict, match="Turrutebasen has bre22 for another line"), conn.transaction():
+    with pytest.raises(refusals.Conflict, match="Turrutebasen has bre22 for another line"), conn.transaction():
         routes.update(conn, made, routes.detail(conn, made)["version"], AUTHOR, code="bre22")
     # Its own number, and one nobody has, it may have.
     free = numbers.next_free(conn, "bre")
@@ -80,12 +81,12 @@ def test_a_number_is_not_given_out_again(conn):
     old = routes.lay_out(conn, AUTHOR, ends(conn, made), free, "Den gamle vegen")
     assert numbers.register(conn, "bre")["numbers"][-1]["routes"][0]["id"] == old
     routes.retire(conn, old, AUTHOR)
-    with pytest.raises(routes.Conflict, match="withdrawn: a number is not given out again"), conn.transaction():
+    with pytest.raises(refusals.Conflict, match="withdrawn: a number is not given out again"), conn.transaction():
         routes.lay_out(conn, AUTHOR, ends(conn, made), free)
     assert numbers.next_free(conn, "bre") != free
     # An earlier code of a route is taken too.
     routes.update(conn, made, routes.detail(conn, made)["version"], AUTHOR, code=numbers.next_free(conn, "bre"))
-    with pytest.raises(routes.Conflict, match="was the number of"), conn.transaction():
+    with pytest.raises(refusals.Conflict, match="was the number of"), conn.transaction():
         routes.lay_out(conn, AUTHOR, ends(conn, made), "bre18")
     # A route made again from the Turrutebasen route it was made from has its number back.
     again = routes.make(conn, candidate(conn, "bre19"), AUTHOR)
@@ -96,11 +97,11 @@ def test_a_number_is_not_given_out_again(conn):
 def test_a_number_kept_back_is_used_up_by_the_route_that_takes_it_or_let_go(conn):
     made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
     kept = numbers.keep_back(conn, "bre", AUTHOR, "the way over Smørstabbreen")
-    with pytest.raises(routes.Conflict, match="kept back for a route to come: the way over"), conn.transaction():
+    with pytest.raises(refusals.Conflict, match="kept back for a route to come: the way over"), conn.transaction():
         numbers.keep_back(conn, "bre", AUTHOR, "another", kept["code"])
-    with pytest.raises(routes.Invalid, match="is no number of"), conn.transaction():
+    with pytest.raises(refusals.Invalid, match="is no number of"), conn.transaction():
         numbers.keep_back(conn, "bre", AUTHOR, "elsewhere", "jot999")
-    with pytest.raises(routes.Conflict, match="Turrutebasen has bre22"), conn.transaction():
+    with pytest.raises(refusals.Conflict, match="Turrutebasen has bre22"), conn.transaction():
         numbers.keep_back(conn, "bre", AUTHOR, "taken", "bre22")
     listed = {n["code"]: n for n in numbers.register(conn, "bre")["numbers"]}
     assert listed[kept["code"]]["state"] == "kept back" and listed["bre22"]["state"] == "turrutebasen"
@@ -110,7 +111,7 @@ def test_a_number_kept_back_is_used_up_by_the_route_that_takes_it_or_let_go(conn
     assert {n["code"]: n for n in numbers.register(conn, "bre")["numbers"]}[kept["code"]]["state"] == "in use"
     other = numbers.keep_back(conn, "bre", AUTHOR, "a maybe")
     numbers.let_go(conn, other["code"], AUTHOR)
-    with pytest.raises(routes.NotFound), conn.transaction():
+    with pytest.raises(refusals.NotFound), conn.transaction():
         numbers.let_go(conn, other["code"], AUTHOR)
     assert numbers.keep_back(conn, "bre", AUTHOR, "after all", other["code"])["code"] == other["code"]
 

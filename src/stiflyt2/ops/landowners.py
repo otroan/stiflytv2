@@ -21,12 +21,10 @@ from __future__ import annotations
 import io
 import threading
 import time
-import uuid
 from datetime import UTC, datetime
 
-from stiflyt2 import features
+from stiflyt2 import features, refusals
 from stiflyt2.config import settings
-from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import along as on_route
 from stiflyt2.say import day, tx
 from stiflyt2.sql import rows as _rows
@@ -41,7 +39,7 @@ _POINT = "ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833)"
 _ROLES = {"H": "owner"}  # the register's own word is given beside it ("Hjemmelshaver"); others in its words
 
 
-class Unavailable(Exception):
+class Unavailable(refusals.Unavailable):
     """The register cannot be asked: no account set up here, or it did not answer."""
 
 
@@ -108,13 +106,8 @@ def along(conn, route: str) -> dict:
     property for more than a few metres, that is said, and why where it is known (the municipality's
     property map not loaded).
     """
-    try:
-        uuid.UUID(route)
-    except ValueError:
-        raise NotFound(tx("no route in use has the id {0}", route)) from None
-    r = conn.execute("SELECT code, name FROM core.route WHERE id = %s AND status = 'active'", (route,)).fetchone()
-    if not r:
-        raise NotFound(tx("no route in use has the id {0}", route))
+    found = on_route.in_use(conn, route)
+    r = (found["code"], found["name"])
     walked = on_route.Route(conn, route)
     legs = {leg["seq"]: leg for leg in walked.legs}
     parts = _rows(conn, """

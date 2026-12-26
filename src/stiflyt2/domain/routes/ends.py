@@ -7,7 +7,7 @@ from __future__ import annotations
 import itertools
 import math
 
-from stiflyt2.domain.places import AUTOMATIC, Invalid
+from stiflyt2.domain.changesets import AUTOMATIC
 from stiflyt2.domain.routes.beside import BESIDE_M
 from stiflyt2.domain.routes.common import (
     _LEN,
@@ -30,6 +30,7 @@ from stiflyt2.domain.routes.lines import FOLD_JOIN_M, SPLIT_END_M, move_node, sp
 from stiflyt2.domain.routes.pieces import take_away
 from stiflyt2.domain.routes.stretches import _between, _line, _locate, _Paths
 from stiflyt2.domain.routes.way import HOP_M, MAPPED_REACH_M, WAY_NODE_M, _draw_along, _Net, _to_xy
+from stiflyt2.refusals import Invalid
 from stiflyt2.say import later, tx
 from stiflyt2.sql import rows as _rows
 

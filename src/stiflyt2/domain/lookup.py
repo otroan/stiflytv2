@@ -18,7 +18,7 @@ import re
 
 from stiflyt2 import seasons
 from stiflyt2.domain import numbers, routes, worklist
-from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import listed, num, tx
 from stiflyt2.seasons import WINTER_CODE
 from stiflyt2.sql import rows as _rows

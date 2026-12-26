@@ -16,8 +16,8 @@ from datetime import date
 from html import escape
 
 from stiflyt2 import seasons
-from stiflyt2.domain.places import NotFound
 from stiflyt2.ops import signs
+from stiflyt2.refusals import NotFound
 
 TILES = "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png"
 TILE = 256

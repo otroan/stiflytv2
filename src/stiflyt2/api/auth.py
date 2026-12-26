@@ -227,6 +227,19 @@ def liner(request: Request) -> Author:
 operator = may("signs")         # the one whose decision about signs this is: operations, or a route responsible
 
 
+def contributor(feature: str, refused: str):
+    """What a part of operations asks for to add or change (issues, photos, reports, tracks): its feature, and to be
+    one who contributes (`Person.contributes`); with the feature alone one looks. `refused` says so, in a part's words."""
+    looks = may(feature)
+
+    def allowed(request: Request) -> Author:
+        author = looks(request)
+        if not person_of(request).contributes:
+            raise HTTPException(403, tx(refused))
+        return author
+    return allowed
+
+
 def install(app: FastAPI, pool: ConnectionPool) -> None:
     """The gate and the sessions. Added before the other middleware, so that it sits inside them."""
     app.add_middleware(Gate, pool=pool)

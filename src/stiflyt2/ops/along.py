@@ -9,12 +9,11 @@ worked out from the route as it is, when it is shown.
 """
 from __future__ import annotations
 
-import uuid
-
 from stiflyt2 import seasons
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import anchor
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import tx
+from stiflyt2.sql import is_uuid
 from stiflyt2.sql import rows as _rows
 
 ON_ROUTE_M = 50                         # a click this near a route's line is on it
@@ -162,15 +161,11 @@ def drawn(conn, route: Route, along: list) -> tuple[list, list, list]:
 
 
 def in_use(conn, route: str) -> dict:
-    """A route of ours in use, by its id: its id and code."""
-    try:
-        uuid.UUID(str(route))
-    except ValueError:
-        found = []
-    else:
-        found = _rows(conn, "SELECT id::text, code FROM core.route WHERE id = %(r)s::uuid AND status = 'active'", {"r": route})
+    """A route of ours in use, by its id: its id, code, name and season. The one way operations finds one (F2)."""
+    found = _rows(conn, "SELECT id::text, code, name, season FROM core.route WHERE id = %(r)s::uuid AND status = 'active'",
+                  {"r": route}) if is_uuid(route) else []
     if not found:
-        raise NotFound(tx("no route of ours in use has that id"))
+        raise NotFound(tx("no route in use has the id {0}", route))
     return found[0]
 
 

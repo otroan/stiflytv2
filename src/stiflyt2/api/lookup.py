@@ -13,11 +13,10 @@ from pydantic import BaseModel, Field
 
 from stiflyt2 import seasons
 from stiflyt2.api import kept
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaPath, Lat, Lon, Season
 from stiflyt2.domain import lookup
 
 V1 = "/api/v1"
-Area = Annotated[str, Path(pattern="^[A-Za-z]{3}$")]
 Id = Annotated[str, Query(pattern="^[0-9a-fA-F-]{36}$")]
 
 
@@ -36,7 +35,7 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
             return lookup.turrutebasen(conn, code)
 
     @app.get(f"{V1}/here")
-    def here(lon: Annotated[float, Query(ge=-180, le=180)], lat: Annotated[float, Query(ge=-90, le=90)],
+    def here(lon: Lon, lat: Lat,
              radius_m: Annotated[float, Query(gt=0, le=lookup.HERE_MAX_M)] = lookup.HERE_M,
              season: Season | None = None) -> dict:
         """What lies around a point: names, mapped paths and roads, Turrutebasen, and what is yours (of a season,
@@ -57,7 +56,7 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
             return lookup.shared(conn, a, b)
 
     @app.get(f"{V1}/areas/{{area}}/checks")
-    def checks(area: Area, season: Season = seasons.SUMMER) -> dict:
+    def checks(area: AreaPath, season: Season = seasons.SUMMER) -> dict:
         """The odd things of an area's routes of a season: where to look, not what is wrong."""
         with read.connection() as conn:
             return kept.answer(conn, "lookup.checks", (area.lower(), season), lambda: lookup.checks(conn, area, season=season))

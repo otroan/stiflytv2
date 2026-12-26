@@ -47,8 +47,8 @@ from psycopg.rows import dict_row
 
 from stiflyt2 import features, height, seasons
 from stiflyt2.domain import routes as owned
-from stiflyt2.domain.places import Invalid, NotFound
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.refusals import Invalid, NotFound
 from stiflyt2.say import later, listed, tx
 
 features.feature("trips", "plan trips that cover routes", "ask to be given the feature `trips`")

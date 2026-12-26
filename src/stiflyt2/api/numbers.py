@@ -13,11 +13,11 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2.api import auth, mcp
+from stiflyt2.api.params import AreaPath
 from stiflyt2.domain import numbers
 
 V1 = "/api/v1/numbers"
 May = Annotated[str, Depends(auth.may("numbers"))]
-AreaPath = Annotated[str, Path(pattern="^[A-Za-z]{3}$")]
 Code = Annotated[str, Path(max_length=40)]
 
 

@@ -6,12 +6,12 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
-from stiflyt2 import height
 from stiflyt2.api import auth, mcp
+from stiflyt2.api.params import Lat, Lon
 from stiflyt2.ops import planner
 from stiflyt2.say import tx
 
@@ -116,7 +116,7 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
                                     None if body.kept is None else [k is not None for k in body.kept], body.modes)
 
     @app.get(f"{V1}/near")
-    def near(lon: Annotated[float, Query(ge=-180, le=180)], lat: Annotated[float, Query(ge=-90, le=90)], who: May) -> dict:
+    def near(lon: Lon, lat: Lat, who: May) -> dict:
         """How far a point is from the nearest path or road, and where on it."""
         with read.connection() as conn:
             return planner.near(conn, lon, lat)
@@ -127,10 +127,7 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
         if sum(len(p.coords) for p in body.parts) > 200_000:
             raise HTTPException(422, tx("the way is too long to be asked about in one go"))
         with read.connection() as conn:
-            try:
-                return planner.heights(conn, [p.model_dump() for p in body.parts], body.hours)
-            except height.Unavailable as e:
-                raise HTTPException(502, str(e)) from e
+            return planner.heights(conn, [p.model_dump() for p in body.parts], body.hours)
 
 
 class PlanWalk(mcp.Args, How):

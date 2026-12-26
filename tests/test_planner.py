@@ -14,8 +14,8 @@ from test_mcp import call, rpc
 from stiflyt2 import access, height, terrain
 from stiflyt2.api.app import create_app
 from stiflyt2.config import settings
-from stiflyt2.domain.places import Invalid
 from stiflyt2.ops import planner, walknet
+from stiflyt2.refusals import Invalid
 
 V1 = "/api/v1"
 TRAIL = "ce4908aa-d039-413e-996d-96b4440a1dd0"        # bre20, 2.1 km, along which a path is mapped

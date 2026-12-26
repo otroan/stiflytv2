@@ -25,9 +25,8 @@ from __future__ import annotations
 
 import json
 
-from psycopg.types.json import Jsonb
-
-from stiflyt2.domain.places import Conflict
+from stiflyt2.ops import events
+from stiflyt2.refusals import Conflict
 from stiflyt2.say import later, many, speaking, tx
 from stiflyt2.sql import rows as _rows
 
@@ -79,18 +78,18 @@ def _whose(author) -> dict:
 
 
 def _describe(conn, txid: int) -> str:
-    events = _rows(conn, """SELECT type, payload FROM ops.event
+    done = _rows(conn, """SELECT type, payload FROM ops.event
                             WHERE txid = %(t)s AND type NOT LIKE '%%.followed' ORDER BY seq""", {"t": txid})
-    if not events:
+    if not done:
         return tx("a change")
-    first = events[0]
-    on_order = [e for e in events if e["type"] in ("sign.changed", "post.name_sign") and "to_order" in e["payload"]]
-    if on_order and len(on_order) == len(events):
+    first = done[0]
+    on_order = [e for e in done if e["type"] in ("sign.changed", "post.name_sign") and "to_order" in e["payload"]]
+    if on_order and len(on_order) == len(done):
         n = len(on_order)
         signs = many(n, "sign", "signs")
         return tx("{0} put on the order", signs) if on_order[0]["payload"]["to_order"] else tx("{0} taken off the order", signs)
     what = tx(_WHAT.get(first["type"], first["type"]))
-    same = sum(1 for e in events if e["type"] == first["type"])
+    same = sum(1 for e in done if e["type"] == first["type"])
     return what if same == 1 else tx("{0}, {1} times over", what, same)
 
 
@@ -147,9 +146,7 @@ def undo(conn, author, txid: int | None = None) -> dict:
     conn.execute("SELECT set_config('stiflyt2.undoing', 'off', true)")
     with speaking("en"):       # what is kept is in the code's language, whoever asked
         kept = _describe(conn, latest["txid"])
-    conn.execute("""INSERT INTO ops.event (who, through, subject, subject_id, type, payload)
-                    VALUES (%(who)s, %(how)s, 'action', %(id)s, 'undone', %(said)s)""",
-                 {**_whose(author), "id": str(latest["txid"]), "said": Jsonb({"what": kept})})
+    events.write(conn, author, "action", str(latest["txid"]), "undone", {"what": kept})
     return {"undone": latest["what"], "next": last(conn, author)}
 
 

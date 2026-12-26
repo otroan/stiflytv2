@@ -5,9 +5,10 @@ import math
 
 from stiflyt2 import height
 from stiflyt2.domain import identity
-from stiflyt2.domain.places import NotFound, suggest
+from stiflyt2.domain.places import suggest
 from stiflyt2.domain.routes.common import _LEN, _graph, _graphs
 from stiflyt2.domain.routes.facts import _twigs, doubles, in_the_books, named_after, twin
+from stiflyt2.refusals import NotFound
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 

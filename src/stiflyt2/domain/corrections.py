@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from stiflyt2 import height, seasons
-from stiflyt2.domain import routes, whose
+from stiflyt2.domain import changesets, routes, whose
 from stiflyt2.say import later, listed, tx
 from stiflyt2.sql import rows as _rows
 
@@ -339,7 +339,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             FROM gone g JOIN source_index.{T.route_segment} rs ON rs.route_id = g.id
             JOIN source_index.{T.segment} t ON t.id = rs.segment_id AND g.code = ANY(t.codes),
                  LATERAL (SELECT ST_Transform(ST_LineInterpolatePoint(ST_GeometryN(t.geom, 1), 0.5), 4326) AS p) p
-            ORDER BY g.code, t.id""", {**params, "auto": routes.AUTOMATIC}):
+            ORDER BY g.code, t.id""", {**params, "auto": changesets.AUTOMATIC}):
         withdrawn.setdefault(w["rutenummer"], []).append(w)
     for code, segments in withdrawn.items():
         # Set for a route withdrawn saying why, discontinued or not published: its number comes off wherever it is.

@@ -12,10 +12,10 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from psycopg_pool import ConnectionPool
 from pydantic import Field
 
-from stiflyt2 import seasons
+from stiflyt2 import refusals, seasons
 from stiflyt2.api import auth, mcp
-from stiflyt2.domain import identity, places
-from stiflyt2.domain.places import Invalid, NotFound
+from stiflyt2.api.params import AreaQuery, Lat, Lon
+from stiflyt2.domain import identity
 from stiflyt2.ops import authorities
 
 V1 = "/api/v1/authorities"
@@ -30,21 +30,16 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         municipalities and counties, protected areas, reindeer herding, wild reindeer areas and the heritage sites
         near it. The whole route, or the part from `from_m` to `to_m`."""
         with read.connection() as conn:
-            try:
-                return authorities.along(conn, route, from_m, to_m)
-            except NotFound as e:
-                raise HTTPException(404, str(e)) from e
-            except Invalid as e:
-                raise HTTPException(422, str(e)) from e
+            return authorities.along(conn, route, from_m, to_m)
 
     @app.get(f"{V1}/at")
-    def at(lon: Annotated[float, Query(ge=-180, le=180)], lat: Annotated[float, Query(ge=-90, le=90)], _: May) -> dict:
+    def at(lon: Lon, lat: Lat, _: May) -> dict:
         """Who manages the land at a spot: a hut, a parking place, where something is to be done."""
         with read.connection() as conn:
             return authorities.at(conn, lon, lat)
 
     @app.get(f"{V1}/area")
-    def area(area: Annotated[str, Query(pattern="^[A-Za-z]{3}$")], _: May,
+    def area(area: AreaQuery, _: May,
              season: Annotated[seasons.Season, Query()] = seasons.SUMMER) -> dict:
         """Of an area's routes in use: who manages the land each crosses, and of each who manages land there, the
         routes that cross it."""
@@ -109,7 +104,7 @@ def authorities_at(c: mcp.Call, a: AuthoritiesAt) -> dict:
     outfield, and in a protected area those who manage it too; the way there is a route: ask `route_authorities`
     of it. Public registers: who and where, not what the rules ask."""
     if (a.place is None) == (a.at is None):
-        raise places.Invalid("say a place or a spot, one of them")
+        raise refusals.Invalid("say a place or a spot, one of them")
     if a.at is not None:
         return authorities.at(c.conn, a.at[0], a.at[1])
     ref = a.place.strip()
@@ -117,7 +112,7 @@ def authorities_at(c: mcp.Call, a: AuthoritiesAt) -> dict:
         found = [f for f in identity.lookup(c.conn, ref) if f["type"] == "place"]
         exact = [f for f in found if str(f["label"]).lower() == ref.lower()] or found
         if not exact:
-            raise places.NotFound(f"no place of ours is called {ref}: `find` looks for it")
+            raise refusals.NotFound(f"no place of ours is called {ref}: `find` looks for it")
         ref = str(exact[0]["id"])
     return authorities.at_place(c.conn, ref)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from stiflyt2 import seasons
 from stiflyt2.domain import numbers, whose
-from stiflyt2.domain.places import AUTOMATIC, Conflict, Invalid, close_changeset
+from stiflyt2.domain.changesets import AUTOMATIC, close_changeset
 from stiflyt2.domain.routes.common import (
     _add_legs,
     _candidate,
@@ -18,7 +18,8 @@ from stiflyt2.domain.routes.common import (
     owner_of,
 )
 from stiflyt2.domain.routes.ends import _to_places
-from stiflyt2.say import tx
+from stiflyt2.refusals import Conflict, Invalid
+from stiflyt2.say import later, tx
 from stiflyt2.sql import rows as _rows
 
 
@@ -107,54 +108,57 @@ def take_up_again(conn, route_id: str, version: int, author: str) -> None:
     _touch(conn, route_id, author)
 
 
+def _mark(conn, route_id: str, version: int | None, author: str, column: str, why: str, *, refused: str, event: str,
+          again: str | None = None, words=str.strip) -> None:
+    """Mark a route with a reason (F8): a sketch, on the manual list, not to be published. Refused with no reason;
+    said again with the same, nothing happens, or it is refused with `again`; said with another, the reason changes.
+    The event says the reason, and the one it had before where it had one."""
+    route = _route(conn, route_id, version)
+    why = words(why or "")
+    if not why:
+        raise Invalid(tx(refused))
+    if route[column] == why:
+        if again:
+            raise Conflict(tx(again))
+        return
+    conn.execute(f"UPDATE core.route SET {column} = %s WHERE id = %s", (why, route_id))
+    _event(conn, author, event, route_id, {"why": why, **({"was": route[column]} if route[column] else {})})
+    _touch(conn, route_id, author)
+
+
+def _unmark(conn, route_id: str, version: int | None, author: str, column: str, *, refused: str, event: str) -> None:
+    """Take a mark of `_mark` off a route: refused where it has none. The event says what it was."""
+    route = _route(conn, route_id, version)
+    if not route[column]:
+        raise Conflict(tx(refused))
+    conn.execute(f"UPDATE core.route SET {column} = NULL WHERE id = %s", (route_id,))
+    _event(conn, author, event, route_id, {"was": route[column]})
+    _touch(conn, route_id, author)
+
+
 def sketch(conn, route_id: str, version: int | None, author: str, why: str) -> None:
     """Say that the route is a sketch: laid out roughly (by a script, from a guide) and not yet looked at. It is in
     none of the default views, and can be shown, greyed, and changed as any route. Said again, the reason changes."""
-    route = _route(conn, route_id, version)
-    why = (why or "").strip()
-    if not why:
-        raise Invalid(tx("say why the route is a sketch"))
-    if conn.execute("SELECT sketch FROM core.route WHERE id = %s", (route_id,)).fetchone()[0] == why:
-        return
-    conn.execute("UPDATE core.route SET sketch = %s WHERE id = %s", (why, route_id))
-    _event(conn, author, "route.sketched", route_id, {"why": why})
-    _touch(conn, route["id"], author)
+    _mark(conn, route_id, version, author, "sketch", why, refused=later("say why the route is a sketch"), event="route.sketched")
 
 
 def promote(conn, route_id: str, version: int, author: str) -> None:
     """Make a sketch a route proper: it is shown as any route from then on, in use or discontinued as it says."""
-    _route(conn, route_id, version)
-    was = conn.execute("SELECT sketch FROM core.route WHERE id = %s", (route_id,)).fetchone()[0]
-    if was is None:
-        raise Conflict(tx("the route is no sketch"))
-    conn.execute("UPDATE core.route SET sketch = NULL WHERE id = %s", (route_id,))
-    _event(conn, author, "route.promoted", route_id, {"was": was})
-    _touch(conn, route_id, author)
+    _unmark(conn, route_id, version, author, "sketch", refused=later("the route is no sketch"), event="route.promoted")
 
 
 def to_manual(conn, route_id: str, version: int | None, author: str, why: str) -> None:
     """Put a route on the manual list: for a person to look at, saying what (what a script or an assistant could not
     settle). The maps draw it apart until the route is said to be done or the mark is taken away. Said again, what
     is to be looked at changes."""
-    route = _route(conn, route_id, version)
-    why = " ".join((why or "").split())
-    if not why:
-        raise Invalid(tx("say what a person is to look at"))
-    if route["manual"] == why:
-        return
-    conn.execute("UPDATE core.route SET manual = %s WHERE id = %s", (why, route_id))
-    _event(conn, author, "route.manual", route_id, {"why": why, **({"was": route["manual"]} if route["manual"] else {})})
-    _touch(conn, route_id, author)
+    _mark(conn, route_id, version, author, "manual", why, refused=later("say what a person is to look at"),
+          event="route.manual", words=lambda said: " ".join(said.split()))
 
 
 def off_manual(conn, route_id: str, version: int, author: str) -> None:
     """Take a route off the manual list: what was to be looked at has been, or is no longer to be."""
-    route = _route(conn, route_id, version)
-    if not route["manual"]:
-        raise Conflict(tx("the route is not on the manual list"))
-    conn.execute("UPDATE core.route SET manual = NULL WHERE id = %s", (route_id,))
-    _event(conn, author, "route.manual_off", route_id, {"was": route["manual"]})
-    _touch(conn, route_id, author)
+    _unmark(conn, route_id, version, author, "manual", refused=later("the route is not on the manual list"),
+            event="route.manual_off")
 
 
 def unpublish(conn, route_id: str, version: int, author: str, why: str) -> None:
@@ -165,26 +169,14 @@ def unpublish(conn, route_id: str, version: int, author: str, why: str) -> None:
     asked for nothing new on its account, and where Turrutebasen has the route,
     to take its number off. Said again, the reason is changed.
     """
-    route = _route(conn, route_id, version)
-    why = (why or "").strip()
-    if not why:
-        raise Invalid(tx("say why the route is not published"))
-    if why == route["unpublished_why"]:
-        raise Conflict(tx("that is what is said of it already"))
-    conn.execute("UPDATE core.route SET unpublished_why = %s WHERE id = %s", (why, route_id))
-    _event(conn, author, "route.unpublished", route_id,
-           {"why": why, **({"was": route["unpublished_why"]} if route["unpublished_why"] else {})})
-    _touch(conn, route_id, author)
+    _mark(conn, route_id, version, author, "unpublished_why", why, refused=later("say why the route is not published"),
+          event="route.unpublished", again=later("that is what is said of it already"))
 
 
 def publish(conn, route_id: str, version: int, author: str) -> None:
     """The route is to be published after all: handed on like the others."""
-    route = _route(conn, route_id, version)
-    if not route["unpublished_why"]:
-        raise Conflict(tx("the route is published already"))
-    conn.execute("UPDATE core.route SET unpublished_why = NULL WHERE id = %s", (route_id,))
-    _event(conn, author, "route.published", route_id, {"was": route["unpublished_why"]})
-    _touch(conn, route_id, author)
+    _unmark(conn, route_id, version, author, "unpublished_why", refused=later("the route is published already"),
+            event="route.published")
 
 
 def withdrawn_by_a_person(conn) -> set[str]:

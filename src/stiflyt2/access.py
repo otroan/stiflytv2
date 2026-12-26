@@ -78,6 +78,12 @@ class Person:
         """Whether this one may change what is kept about signs. A route responsible may too."""
         return self.has("signs")
 
+    @property
+    def contributes(self) -> bool:
+        """Whether this one may add to and change what operations keeps (issues, photos, reports, tracks): one who
+        changes the routes or decides about signs. With a part's feature alone one looks at it."""
+        return self.edits or self.operates
+
 
 def lesser(role: str) -> list[str]:
     """Of the three first roles, those one with this role may look at the pages as: those that may do less."""

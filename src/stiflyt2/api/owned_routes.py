@@ -5,14 +5,14 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, Path, Query, Request, Response
+from fastapi import FastAPI, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2 import height, seasons, utno
+from stiflyt2 import height, refusals, seasons, utno
 from stiflyt2.api import auth, kept
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaOrAll, AreaPath, IdPath, Season
 from stiflyt2.api.places import Editor, Liner
 from stiflyt2.domain import (
     corrections,
@@ -21,7 +21,6 @@ from stiflyt2.domain import (
     gpx,
     identity,
     overview,
-    places,
     proposals,
     report,
     routes,
@@ -198,14 +197,12 @@ class Approved(BaseModel):
 
 # The revision of a stretch that the one asking has on their map: a change is refused if it is no longer that.
 Seen = Annotated[int | None, Header(alias="X-Stiflyt-Seen-Rev")]
-Area = Annotated[str, Path(pattern="^[A-Za-z]{3}$")]
-AreaOrAll = Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")]
 
 
 def utno_says(route: dict, address: str | None) -> dict:
     """What UT.no's page says about a route of ours, and whether it looks like the same route."""
     if not address and not route["utno_id"]:
-        raise places.Invalid(tx("which page on UT.no is {0}? Give the address of the route's page there, like "
+        raise refusals.Invalid(tx("which page on UT.no is {0}? Give the address of the route's page there, like "
                                "https://ut.no/rutebeskrivelse/13394424: it is asked for once, and kept. A web search for "
                                "it: {1}", route['code'], utno.search(route.get('name'), route['code'])))
     found = utno.fetch(utno.number(address or route["utno_id"]))
@@ -222,7 +219,7 @@ def utno_says(route: dict, address: str | None) -> dict:
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get("/api/v1/areas/{area}/worklist")
-    def todo(area: Area, season: Season = seasons.SUMMER) -> dict:
+    def todo(area: AreaPath, season: Season = seasons.SUMMER) -> dict:
         """What needs attention in an area's routes of the season: shapes, geometry, names, places."""
         with read.connection() as conn:
             return worklist.worklist(conn, area, season=season)
@@ -241,7 +238,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return kept.answer(conn, "overview.areas", (season,), lambda: overview.areas(conn, season=season))
 
     @app.get("/api/v1/owned/areas/{area}")
-    def area_in_use(area: Area, season: Season = seasons.SUMMER) -> dict:
+    def area_in_use(area: AreaPath, season: Season = seasons.SUMMER) -> dict:
         """One area: its routes of the season in use with length, climb, time and grading, and what they add up
         to."""
         with read.connection() as conn:
@@ -256,14 +253,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"home": settings.home_maintainer or None, "maintainers": report.maintainers(conn)}
 
     @app.get("/api/v1/areas/{area}/report")
-    def area_report(area: Area, season: Season = seasons.SUMMER) -> dict:
+    def area_report(area: AreaPath, season: Season = seasons.SUMMER) -> dict:
         """Where an area stands in a season: routes, lengths, maintainers, the network, and what is left."""
         with read.connection() as conn:
             return kept.answer(conn, "report.report", (area.lower(), season), lambda: report.report(conn, area, season=season))
 
     @app.get("/api/v1/current/{subject}/{subject_id}")
     def stands_for(subject: Literal["route", "node", "edge", "place"],
-                   subject_id: Annotated[str, Path(max_length=40)]) -> dict:
+                   subject_id: IdPath) -> dict:
         """What an id stands for now: itself, what came instead of it, or nothing."""
         with read.connection() as conn:
             return identity.current(conn, subject, subject_id)
@@ -275,13 +272,13 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return identity.lookup(conn, q)
 
     @app.get("/api/v1/areas/{area}/mapped")
-    def against_mapped(area: Area, season: Season = seasons.SUMMER) -> dict:
+    def against_mapped(area: AreaPath, season: Season = seasons.SUMMER) -> dict:
         """Every route of the area against the mapped paths and roads: what laying each on them would give."""
         with read.connection() as conn:
             return proposals.against_mapped(conn, area, season=season)
 
     @app.post("/api/v1/areas/{area}/mapped")
-    def lay_all_beside(area: Area, author: Liner, season: Season = seasons.SUMMER) -> dict:
+    def lay_all_beside(area: AreaPath, author: Liner, season: Season = seasons.SUMMER) -> dict:
         """Lay every route of the area that is not done on the mapped paths and roads beside it. One action.
         What lies further off, between parts beside a path, is left: that is laid route by route."""
         with write.connection() as conn:
@@ -390,7 +387,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def take_back_to(body: Undo, author: Editor) -> dict:
         """Take back one of your latest changes and every change of yours after it."""
         if body.txid is None:
-            raise routes.Invalid(tx("say down to which change"))
+            raise refusals.Invalid(tx("say down to which change"))
         with write.connection() as conn:
             return undo.back_to(conn, author, body.txid)
 
@@ -426,7 +423,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return Response(status_code=204)
 
     @app.get("/api/v1/areas/{area}/proposals")
-    def proposed(area: Area, season: Season = seasons.SUMMER) -> list[dict]:
+    def proposed(area: AreaPath, season: Season = seasons.SUMMER) -> list[dict]:
         """Repairs simple enough to approve at a glance. Each is tried out first; nothing is kept."""
         with write.connection() as conn:
             try:
@@ -446,7 +443,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                     with conn.transaction():
                         proposals.approve(conn, author, what)
                     done += 1
-                except (places.Invalid, places.Conflict, places.NotFound) as err:
+                except (refusals.Invalid, refusals.Conflict, refusals.NotFound) as err:
                     failed.append({"action": what, "why": str(err)})
         return {"done": done, "failed": failed}
 
@@ -486,14 +483,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.post("/api/v1/areas/{area}/routes", status_code=201)
-    def make_all(area: Area, author: Liner, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
+    def make_all(area: AreaPath, author: Liner, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
         """Make every clean candidate of the area yours, marked as not reviewed. Given a maintainer, only theirs
         (names compared as `domain.whose` does: no case, no "DNT | ", and "DNT" alone is DNT Oslo og omegn's)."""
         with write.connection() as conn:
             return routes.make_default(conn, area, maintainer)
 
     @app.post("/api/v1/areas/{area}/places", status_code=201)
-    def make_places(area: Area, author: Liner, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
+    def make_places(area: AreaPath, author: Liner, maintainer: Annotated[str | None, Query(max_length=120)] = None) -> dict:
         """Make a place of every proposed hut and parking place where routes of the area end, marked as not
         reviewed. Given a maintainer, only where their routes end."""
         from stiflyt2.domain import places as owned_places
@@ -516,7 +513,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return Response(status_code=204)
 
     @app.delete("/api/v1/owned/stretches/{edge_id}", status_code=204)
-    def take_stretch_away(edge_id: Annotated[str, Path(max_length=40)], author: Liner) -> Response:
+    def take_stretch_away(edge_id: IdPath, author: Liner) -> Response:
         """Take away a stretch that was made here and that no route uses."""
         with write.connection() as conn:
             routes.take_away(conn, edge_id, author)
@@ -604,7 +601,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def add_stretch(route_id: str, body: Along, author: Liner) -> dict:
         """Carry the route on along a stretch of yours or a Turrutebasen segment."""
         if (body.edge_id is None) == (body.segment_id is None):
-            raise routes.Invalid(tx("name one stretch: yours, or a Turrutebasen segment"))
+            raise refusals.Invalid(tx("name one stretch: yours, or a Turrutebasen segment"))
         with write.connection() as conn:
             routes.add_stretch(conn, route_id, body.version, author, edge_id=body.edge_id,
                                segment_id=body.segment_id)
@@ -690,7 +687,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def put_back(route_id: str, body: Undo, author: Liner) -> dict:
         """Put the route back as it was before one of its changes: that change and every later one to it."""
         if body.txid is None:
-            raise routes.Invalid(tx("say before which change"))
+            raise refusals.Invalid(tx("say before which change"))
         with write.connection() as conn:
             return undo.back(conn, author, route_id, body.txid)
 
@@ -719,7 +716,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def lay_out_again(route_id: str, body: Way, author: Liner) -> dict:
         """Replace the route's stretches by the shortest way through the points."""
         if body.version is None:
-            raise routes.Invalid(tx("say which version of the route this replaces"))
+            raise refusals.Invalid(tx("say which version of the route this replaces"))
         with write.connection() as conn:
             routes.lay_out_again(conn, route_id, body.version, author, body.points, body.reach_m)
             return routes.detail(conn, route_id)
@@ -751,7 +748,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"v": routes.lines_version(conn)}
 
     @app.get("/api/v1/owned/bounds")
-    def where_they_are(season: Season = seasons.SUMMER, area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+    def where_they_are(season: Season = seasons.SUMMER, area: AreaOrAll = None,
                        route: Annotated[str | None, Query(max_length=40)] = None) -> dict:
         """Where on the map an area's routes in use are, or one route: [west, south, east, north], or null."""
         with read.connection() as conn:
@@ -810,10 +807,6 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """
         with read.connection() as conn:
             return factsheet.of_route(conn, route_id)
-
-    @app.exception_handler(utno.Unavailable)
-    def utno_is_away(request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status_code=502)
 
     @app.get(f"{V1}/{{route_id}}/utno")
     def on_utno(route_id: str, address: Annotated[str | None, Query(max_length=300)] = None) -> dict:

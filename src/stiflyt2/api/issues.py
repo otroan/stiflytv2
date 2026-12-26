@@ -9,31 +9,22 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import Depends, FastAPI, Query, Response
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2 import seasons
 from stiflyt2.api import auth, mcp
-from stiflyt2.api.params import Season
+from stiflyt2.api.params import AreaOrAll, IdPath, Season
 from stiflyt2.ops import issues, undo
-from stiflyt2.say import tx
+from stiflyt2.say import later
 
 V1 = "/api/v1/issues"
 May = Annotated[str, Depends(auth.may("issues"))]
 
 
-def _reporter(who: May, request: Request):
-    """Reporting and changing issues is for one who may change the routes or decide about signs: with the
-    feature alone one looks."""
-    person = auth.person_of(request)
-    if not (person.edits or person.operates):
-        raise HTTPException(403, tx("you may look at issues; reporting and changing them needs the editor or operations role"))
-    return who
-
-
-Reporter = Annotated[str, Depends(_reporter)]
-Id = Annotated[str, Path(max_length=40)]
+Reporter = Annotated[str, Depends(auth.contributor("issues", later(
+    "you may look at issues; reporting and changing them needs the editor or operations role")))]
 Kind = Literal["closed", "warning", "clearing", "marking", "sign", "bridge", "wet", "other"]
 State = Literal["reported", "planned", "done", "dismissed"]
 About = Literal["spot", "part", "route"]
@@ -89,7 +80,7 @@ class Undo(BaseModel):
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(V1)
-    def listed(_: May, area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
+    def listed(_: May, area: AreaOrAll = None,
                route: Annotated[str | None, Query(max_length=40)] = None, season: Season = seasons.SUMMER) -> list[dict]:
         """The issues and notices of an area's routes of a season, or of a route: open first, notices in force
         first among them."""
@@ -115,7 +106,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return issues.parts(conn, body.route, [p.model_dump() for p in body.parts])
 
     @app.get(f"{V1}/{{entry}}")
-    def single(entry: Id, _: May) -> dict:
+    def single(entry: IdPath, _: May) -> dict:
         """One issue or notice, with who said what of it and when."""
         with read.connection() as conn:
             return issues.one(conn, entry)
@@ -127,14 +118,14 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.kept_as_made(conn, author, lambda: issues.report(conn, author, **body.model_dump()))
 
     @app.patch(f"{V1}/{{entry}}")
-    def change(entry: Id, body: Change, author: Reporter) -> dict:
+    def change(entry: IdPath, body: Change, author: Reporter) -> dict:
         """Say something else of an issue: its state, text, kind, dates, or where it is."""
         said = body.model_dump(exclude_unset=True)
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: issues.change(conn, author, entry, said))
 
     @app.delete(f"{V1}/{{entry}}", status_code=204)
-    def take_away(entry: Id, author: Reporter) -> Response:
+    def take_away(entry: IdPath, author: Reporter) -> Response:
         """Take an issue away. Undo brings it back."""
         with write.connection() as conn:
             undo.kept_as_made(conn, author, lambda: issues.take_away(conn, author, entry))

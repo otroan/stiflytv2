@@ -7,17 +7,17 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2 import access, digest
 from stiflyt2.api import auth
+from stiflyt2.api.params import AreaPath, IdPath
 from stiflyt2.ops import areas, undo
 from stiflyt2.say import tx
 
 Editor = Annotated[str, Depends(auth.editor)]
-Area = Annotated[str, Path(pattern="^[A-Za-z]{3}$")]
 Mailed = Annotated[auth.Author, Depends(auth.may("digest"))]
 
 
@@ -75,12 +75,12 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return areas.listing(conn)
 
     @app.post("/api/v1/areas/{area}/added", status_code=201)
-    def add(area: Area, body: Added, author: Editor) -> dict:
+    def add(area: AreaPath, body: Added, author: Editor) -> dict:
         """Add a route of another area to this one: Breheimen has sun27."""
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: areas.add(conn, author, area, body.code))
 
     @app.delete("/api/v1/areas/{area}/added/{route}")
-    def take_out(area: Area, route: Annotated[str, Path(max_length=40)], author: Editor) -> dict:
+    def take_out(area: AreaPath, route: IdPath, author: Editor) -> dict:
         with write.connection() as conn:
             return undo.kept_as_made(conn, author, lambda: areas.take_out(conn, author, area, route))

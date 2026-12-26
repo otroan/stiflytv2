@@ -16,9 +16,6 @@ reviewed, discontinued, published), `facts` (what is said of a route), `detail` 
 the lists) and `tiles` (the routes on the map). What other modules use is here, by the name it always had: a part's
 own helpers that another module uses as well are among it (`_event`, `_graph`, `_Paths` and a few more).
 """
-# What the routes' functions refuse with, and the author of what is done by itself, are places': here as well, by
-# the names callers have them by.
-from stiflyt2.domain.places import AUTOMATIC, Conflict, Invalid, NotFound
 from stiflyt2.domain.routes.beside import (
     BESIDE_M,
     BESIDE_PASSES,

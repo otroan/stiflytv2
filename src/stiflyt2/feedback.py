@@ -18,6 +18,7 @@ import json
 
 from psycopg.types.json import Jsonb
 
+from stiflyt2 import refusals
 from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 
@@ -28,8 +29,8 @@ SOON_S = 120            # a change undone within this long was most likely not w
 ORDER = ("reported", "failed", "refused")
 
 
-class NotFound(Exception):
-    pass
+class NotFound(refusals.NotFound):
+    """No such note of what was said."""
 
 
 def record(conn, kind: str, through: str, what: str, message: str, *, who: str | None = None,

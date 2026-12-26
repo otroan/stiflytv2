@@ -3,6 +3,7 @@ import psycopg
 import pytest
 from conftest import role_dsn
 
+from stiflyt2 import refusals
 from stiflyt2.api.auth import (
     Author,  # here, not in a test: conftest has httpx as it must be by then
 )
@@ -133,7 +134,7 @@ def test_a_batch_of_approved_proposals_is_one_action_and_undo_is_last_in_first_o
 
     act(conn, several)
     latest = undo.last(conn)
-    with pytest.raises(places.Conflict, match="something else has been changed"):
+    with pytest.raises(refusals.Conflict, match="something else has been changed"):
         undo.undo(conn, AUTHOR, latest["txid"] - 1)
     act(conn, lambda: undo.undo(conn, AUTHOR, latest["txid"]))
     assert state(conn) == before
