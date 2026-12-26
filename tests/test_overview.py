@@ -116,9 +116,11 @@ def test_an_area_is_its_routes_in_use_and_what_they_add_up_to(conn):
 def test_a_page_is_its_scripts_and_no_two_of_them_say_the_same_name(loaded):
     """Scripts loaded one after the other share their names: one declared twice stops the second script whole."""
     with TestClient(create_app()) as client:
-        for page, least in (("/", 6), ("/ruter", 3)):
+        for page, least in (("/", 6), ("/ruter", 10)):
             scripts = scripts_of(client, page)
             assert len(scripts) > least and "/static/common.js" in scripts
+            # None written into the page itself: a content security policy can then forbid that.
+            assert scripts[""] == "", page
             said: dict[str, str] = {}
             for src, text in scripts.items():
                 names = re.findall(r"^(?:async function|function|class)\s+([A-Za-z_$][\w$]*)", text, re.MULTILINE)

@@ -12,7 +12,7 @@
 // nouns (N) and small lowercase words that may be read by a person (?): look through the last two lists by hand.
 // A small word that is to be marked is named in WORDS, as file:line:text with | between them. What is marked
 // wrongly (markup, a style, a file written out) is unmarked by hand. Used for the front page 2026-12-02; the
-// route editor (index.html, one inline script) is to be cut out of its page and put back for it.
+// route editor's scripts are files as well since F12 (editor/*.js).
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 // Found where NODE_PATH says, as these are no part of the checkout.

@@ -44,6 +44,6 @@ tried with it).
 
 - **For the server's owner**: a size limit in Caddy as well; versioning or an object lock on the bucket; archiving the
   database's write-ahead log; an outside check of `/api/v1/alive` (the review's R items).
-- **A content security policy** (which scripts a page may run): the route editor's page has its script inline, and
-  would have to be split first (F12).
+- **A content security policy** (which scripts a page may run): no page has a script written into it since F12, so
+  one can say "only the service's own files". MapLibre starts its workers from `blob:` addresses, which it must allow.
 - **Limiting how often** one may ask: signing in is Google's; the rest is for people on the list.

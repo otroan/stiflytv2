@@ -690,7 +690,7 @@ def test_the_front_door_is_operations_and_the_routes_have_an_address_of_their_ow
     with TestClient(create_app()) as client:
         front, editor = ("\n".join(scripts_of(client, page).values()) for page in ("/", "/ruter"))
         assert "Signs" in client.get("/").text and 'get("signs", { area' in front
-        assert "Your route" in client.get("/ruter").text
+        assert "Your route" in editor
         # What the two share: the base maps and their switch, and the order as a basket on the signs page.
         shared = client.get("/static/basemap.js")
         assert shared.status_code == 200 and "tile.openstreetmap.org" in shared.text and "topograatone" in shared.text

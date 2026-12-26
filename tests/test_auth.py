@@ -233,7 +233,7 @@ def test_one_who_may_change_things_can_look_at_the_pages_as_one_who_may_do_less(
         # Both pages have the switch, from the script they share.
         shared = client.get("/static/common.js").text
         assert "X-Stiflyt-As" in shared and "function roleSwitch" in shared
-        assert "roleSwitch(me" in client.get("/ruter").text and "roleSwitch(me" in client.get("/static/front/start.js").text
+        assert "roleSwitch(me" in client.get("/static/editor/start.js").text and "roleSwitch(me" in client.get("/static/front/start.js").text
 
 
 def test_a_role_is_a_bundle_of_features_and_a_person_or_a_feature_can_be_set_apart(signed, owner):

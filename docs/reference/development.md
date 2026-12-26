@@ -45,7 +45,9 @@ names:
 | `front/routes.js` | the areas, an area, a route |
 | `front/signs.js` | the signs: sites, posts, the order and its basket |
 | `front/start.js` | what happens when it opens |
-| `index.html` | the route editor, still one file |
+| `index.html`, `editor/editor.css` | the route editor: its markup and its styles |
+| `editor/map.js` … `editor/open.js` | its parts, each saying at its top what it holds |
+| `editor/start.js` | what happens when it opens: last, so that what the server answers finds every part there |
 | `common.js` | for both: elements from data, asking the server, moving the map, the language |
 | `lang/nb.js` | the texts of the pages in Norwegian, by the English they are of |
 | `basemap.js`, `profile.js`, `profile.css` | for both: the base maps, and a route's height profile |
