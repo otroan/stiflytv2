@@ -151,6 +151,26 @@ const ROUTE_WIDTH = { summer: ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 
                       winter: ["interpolate", ["linear"], ["zoom"], 8, 2.6, 15, 5.5] };
 const WINTER_EDGE = ["interpolate", ["linear"], ["zoom"], 8, 4.6, 15, 8.5];
 const ROUTE_EDGE = { summer: ["interpolate", ["linear"], ["zoom"], 8, 4.3, 15, 6.5], winter: WINTER_EDGE };
+// The colours of what is not a route walked on a path, and of what is for a person to look at: the same on every map.
+const ROUTE_COLOURS = { water: "#0d3b8c", gone: "#7a8691", manual: "#ff1fce", sketch: "#8a6a3a" };     // ice: --ice
+// How a route is drawn, on the front page and in the route editor alike (F11 of the review): a layer of a kind, on the
+// map's own source, with what the map adds (its filter, whether it is shown at first). Over a glacier blue round dots:
+// there is no path there, and it is crossed as the ice lies. Over water dark blue dashes: a boat, or a crossing. A
+// discontinued route grey and dotted, plainly not one to walk; one on the manual list on a wide magenta band; a sketch
+// thin, brown and dashed. And under a route walked, a white edge, apart from the roads and the rivers.
+function routeLayer(kind, spec) {
+  const w = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
+  const round = { "line-cap": "round", "line-join": "round" };
+  const look = {
+    edge: [round, { "line-color": "#fff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 }],
+    ice: [round, { "line-color": css("--ice"), "line-width": w(8, 2.5, 15, 5), "line-dasharray": [0, 2], "line-opacity": 0.75 }],
+    water: [{ "line-join": "round" }, { "line-color": ROUTE_COLOURS.water, "line-width": w(8, 2, 15, 4), "line-dasharray": [2.5, 1.5], "line-opacity": 0.8 }],
+    gone: [{ "line-join": "round" }, { "line-color": ROUTE_COLOURS.gone, "line-width": w(8, 1.5, 15, 3.5), "line-dasharray": [1, 1.6], "line-opacity": 0.85 }],
+    manual: [round, { "line-color": ROUTE_COLOURS.manual, "line-width": w(6, 5, 10, 8, 15, 16), "line-opacity": 0.6 }],
+    sketch: [{ "line-join": "round" }, { "line-color": ROUTE_COLOURS.sketch, "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.8 }],
+  }[kind];
+  return { type: "line", ...spec, layout: { ...look[0], ...(spec.layout || {}) }, paint: { ...look[1], ...(spec.paint || {}) } };
+}
 // The summer, unless the address asks for the winter or it was chosen earlier in this tab: a new visit starts
 // with the summer.
 function seasonAsked() {

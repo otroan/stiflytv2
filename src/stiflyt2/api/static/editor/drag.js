@@ -9,7 +9,11 @@ function showWould(geometry) {      // the lines a change would give, or null to
   would = Boolean(geometry);
   whenStyled(() => { hold(geometry ? geometry.geometries.map(g => ({ type: "Feature", properties: {}, geometry: g })) : []); fade(would); });
 }
-const fade = on => { for (const id of [...YOURS, "selected-halo", "yours-edge"]) map.setPaintProperty(id, "line-opacity", on ? 0.3 : id === "selected-halo" ? 0.75 : id === "yours-edge" ? 0.9 : 1); };
+// What each line's opacity was before it faded (each has its own: `routeLayer`), to go back to.
+const unfaded = {};
+const fade = on => { for (const id of [...YOURS, "selected-halo", "yours-edge"]) {
+  if (!(id in unfaded)) unfaded[id] = map.getPaintProperty(id, "line-opacity") ?? 1;
+  map.setPaintProperty(id, "line-opacity", on ? 0.3 : unfaded[id]); } };
 map.on("mousedown", e => {
   if (!openRoute || !LINES || pick || draft || routing || settling || e.originalEvent.button !== 0) return;
   // Of the dots under the pointer: in route mode an end, which is the only handle there; else the nearest.

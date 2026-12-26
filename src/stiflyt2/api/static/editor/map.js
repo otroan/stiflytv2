@@ -7,8 +7,8 @@ const C = { trail: css("--trail"), path: css("--path"), road: css("--road"), her
             parcel: css("--parcel"), selected: css("--selected"), together: css("--together"),
             apart: css("--apart"), meeting: css("--meeting"), sign: css("--sign"), osm: css("--osm"),
             water: css("--water"), ice: css("--ice"), gpx: css("--gpx") };
-const MANUAL = "#ff1fce";      // a route on the manual list, for a person to look at: a glaring magenta band under it
-const GONE = "#7a8691", IN_USE = ["!=", ["get", "discontinued"], true];    // a discontinued route is drawn apart
+const MANUAL = ROUTE_COLOURS.manual, GONE = ROUTE_COLOURS.gone;     // drawn as on the front page (`routeLayer`)
+const IN_USE = ["!=", ["get", "discontinued"], true];                 // a discontinued route is drawn apart
 // A fault in this page is told to the server (`watchFaults`), by one who may change the routes, with where they were.
 watchFaults(() => Boolean(EDITOR), () => whereNow());
 
@@ -111,32 +111,25 @@ const map = new maplibregl.Map({
         paint: { "line-color": C.gpx, "line-width": width(1.4, 2.8), "line-opacity": 0.8 } },
       // Your routes: solid where marked, dashed where not; crossings in their own colours.
       // The routes on the manual list, for a person to look at: a wide magenta band under them.
-      { id: "yours-manual-overview", type: "line", source: "ownedtiles", "source-layer": "routes", maxzoom: LINES_FROM + 1,
-        filter: ["!=", ["get", "manual_ids"], "||"], layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": MANUAL, "line-width": width(5, 9), "line-opacity": 0.6 } },
-      { id: "yours-manual", type: "line", source: "ownedroutes", minzoom: LINES_FROM, filter: ["==", ["get", "manual"], true],
-        layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": MANUAL, "line-width": width(8, 16), "line-opacity": 0.55 } },
+      routeLayer("manual", { id: "yours-manual-overview", source: "ownedtiles", "source-layer": "routes", maxzoom: LINES_FROM + 1,
+        filter: ["!=", ["get", "manual_ids"], "||"] }),
+      routeLayer("manual", { id: "yours-manual", source: "ownedroutes", minzoom: LINES_FROM, filter: ["==", ["get", "manual"], true] }),
       { id: "yours-overview", type: "line", source: "ownedtiles", "source-layer": "routes", maxzoom: LINES_FROM + 1,
         filter: ["!=", ["get", "unused"], true], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": C.sign, "line-width": width(1.2, 2.4) } },
       // A route that is discontinued and kept: there, and plainly not one to walk.
-      { id: "yours-discontinued", type: "line", source: "ownedroutes", filter: ["==", ["get", "discontinued"], true],
-        paint: { "line-color": GONE, "line-width": width(1.4, 2.6), "line-dasharray": [0.8, 2.2] } },
+      routeLayer("gone", { id: "yours-discontinued", source: "ownedroutes", filter: ["==", ["get", "discontinued"], true] }),
       // A route of yours on a white edge (showSeason): apart from the roads, the rivers and the mapped paths; a winter
       // route's edge wider, under a blue and thicker line.
-      { id: "yours-edge", type: "line", source: "ownedroutes",
-        filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]]],
-        layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
+      routeLayer("edge", { id: "yours-edge", source: "ownedroutes", filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]]] }),
       { id: "yours-unmarked", type: "line", source: "ownedroutes",
         filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]], ["!=", ["get", "marked"], true]],
         paint: { "line-color": C.sign, "line-width": ROUTE_WIDTH.summer, "line-dasharray": [2, 1.5] } },
       { id: "yours-marked", type: "line", source: "ownedroutes",
         filter: ["all", IN_USE, ["!", ["in", ["get", "kind"], ["literal", ["water", "glacier"]]]], ["==", ["get", "marked"], true]],
         layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.sign, "line-width": ROUTE_WIDTH.summer } },
-      { id: "yours-water", type: "line", source: "ownedroutes", filter: ["all", IN_USE, ["==", ["get", "kind"], "water"]],
-        paint: { "line-color": C.water, "line-width": width(2, 3.5), "line-dasharray": [3, 1.2] } },
-      { id: "yours-glacier", type: "line", source: "ownedroutes", filter: ["all", IN_USE, ["==", ["get", "kind"], "glacier"]],
-        paint: { "line-color": C.ice, "line-width": width(2, 3.5), "line-dasharray": [3, 1.2] } },
+      routeLayer("water", { id: "yours-water", source: "ownedroutes", filter: ["all", IN_USE, ["==", ["get", "kind"], "water"]] }),
+      routeLayer("ice", { id: "yours-glacier", source: "ownedroutes", filter: ["all", IN_USE, ["==", ["get", "kind"], "glacier"]] }),
       // The open route's nodes: where one stretch stops and the next begins.
       // A line being drawn by hand.
       { id: "draft-line", type: "line", source: "draft", filter: ["==", ["geometry-type"], "LineString"],
@@ -200,8 +193,8 @@ const GROUPS = [
   { name: tx("Your route, marked"), ids: ["yours-edge", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier"], swatch: "", color: C.sign, from: 0, seasonal: true },
   { name: tx("Your route, not marked"), ids: [], swatch: "dash", color: C.sign, from: 0, seasonal: true },
   { name: tx("Crossing over water"), ids: [], swatch: "dash", color: C.water, from: 0 },
-  { name: tx("Crossing over glacier"), ids: [], swatch: "dash", color: C.ice, from: 0 },
-  { name: tx("Your route, discontinued"), ids: ["yours-discontinued"], swatch: "dash", color: GONE, from: 0 },
+  { name: tx("Crossing over glacier"), ids: [], swatch: "dots", color: C.ice, from: 0 },
+  { name: tx("Your route, discontinued"), ids: ["yours-discontinued"], swatch: "dots", color: GONE, from: 0 },
   // The manual list: on unless turned off; the choice is the front page's too, and is remembered.
   { name: tx("Your route, for a person to look at (manual)"), ids: ["yours-manual", "yours-manual-overview"], swatch: "", color: MANUAL, from: 0,
     remember: "stiflyt2.manual", off: localStorage.getItem("stiflyt2.manual") === "off" },

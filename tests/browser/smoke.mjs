@@ -25,7 +25,7 @@ const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--lang=en-US"
 // The browser goes when the walk ends, also when it is stopped or fails half-way, and then its profile: not before,
 // as a browser writes to it while it goes.
 const gone = new Promise(r => chrome.once("exit", r));
-const quit = async code => { chrome.kill(); await Promise.race([gone, sleep(5000)]); rmSync(profile, { recursive: true, force: true }); process.exit(code); };
+const quit = async code => { chrome.kill(); await Promise.race([gone, sleep(5000)]); try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} process.exit(code); };
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => quit(1));
 for (const fault of ["uncaughtException", "unhandledRejection"]) process.on(fault, e => { console.error(e); quit(1); });
 process.on("exit", () => chrome.kill());

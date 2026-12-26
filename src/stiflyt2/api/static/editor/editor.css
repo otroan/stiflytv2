@@ -92,6 +92,7 @@ label.layer { display: flex; align-items: center; gap: 8px; padding: 3px 0; curs
 .maplibregl-ctrl button.heritage-switch[aria-pressed=true] { color: #fff; background: var(--heritage); }
 .swatch { width: 22px; height: 0; border-top: 3px solid; flex: none; }
 .swatch.dash { border-top-style: dashed; }
+.swatch.dots { border-top-style: dotted; }
 .swatch.box { height: 12px; border: 2px solid; opacity: .8; }
 .swatch.dot { width: 10px; height: 10px; border: 0; border-radius: 50%; margin: 0 6px; }
 .swatch.ring { width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; margin: 0 5px; box-shadow: 0 0 0 1px #0004; }

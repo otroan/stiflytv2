@@ -1,14 +1,11 @@
 // The front page's map: the routes in use, the one open, the sign sites, and what a click on it means.
 const empty = { type: "FeatureCollection", features: [] };
 const GLACIER = css("--ice");   // a route over a glacier: the same colour on every map (`--ice`; F11 of the review)
-const WATER = "#0d3b8c";        // the dark blue of a route over water: by boat, dashed where a glacier is dotted
 const NOT_ON_FOOT = ["literal", ["glacier", "water"]];      // drawn apart from the routes walked on a path
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
 const PHOTO_BLUE = "#3949ab";   // where a photo was taken
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
-const GONE_GREY = "#7a8691";    // a discontinued route, open: grey and dotted, plainly not one to walk
-const MANUAL = "#ff1fce";       // a route on the manual list, for a person to look at: a glaring magenta band under it
-const SKETCH = "#8a6a3a";       // a sketch, laid out roughly by a script: brown and dashed, plainly not looked at
+const GONE_GREY = ROUTE_COLOURS.gone;     // a discontinued route, open: grey and dotted, plainly not one to walk
 const OPEN_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7];        // the open route
 const SINCE_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 6];     // how long since a stretch was done
 // A line some route in use runs over. One that only discontinued routes run over is there for the route that is open.
@@ -53,22 +50,15 @@ const map = new maplibregl.Map({
       // Over water it is dark blue dashes: a boat, or a crossing.
       // A winter route on a white edge: apart from the rivers.
       // The discontinued routes, where no route in use runs: grey and dotted, there to be seen and opened, not walked.
-      { id: "routes-gone", type: "line", source: "routes", "source-layer": "routes", filter: ["all", ["!=", ["get", "gone_ids"], "||"], ["==", ["get", "unused"], true]],
-        layout: { "line-join": "round" }, paint: { "line-color": GONE_GREY, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.5, 15, 3.5], "line-dasharray": [1, 1.6], "line-opacity": 0.85 } },
+      routeLayer("gone", { id: "routes-gone", source: "routes", "source-layer": "routes", filter: ["all", ["!=", ["get", "gone_ids"], "||"], ["==", ["get", "unused"], true]] }),
       // The routes on the manual list, for a person to look at: a wide magenta band under them, when asked for.
-      { id: "routes-manual", type: "line", source: "routes", "source-layer": "routes", filter: ["!=", ["get", "manual_ids"], "||"],
-        layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
-        paint: { "line-color": MANUAL, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 5, 10, 8, 15, 16], "line-opacity": 0.6 } },
-      { id: "routes-edge", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#fff", "line-width": ROUTE_EDGE.summer, "line-opacity": 0.9 } },
+      routeLayer("manual", { id: "routes-manual", source: "routes", "source-layer": "routes", filter: ["!=", ["get", "manual_ids"], "||"], layout: { visibility: "none" } }),
+      routeLayer("edge", { id: "routes-edge", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]] }),
       { id: "routes", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["!", ["in", ["get", "kind"], NOT_ON_FOOT]]], layout: { "line-join": "round" }, paint: { "line-color": css("--sign"), "line-width": ROUTE_WIDTH.summer, "line-opacity": 0.75 } },
-      { id: "routes-ice", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]], layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "line-dasharray": [0, 2], "line-opacity": 0.75 } },
-      { id: "routes-water", type: "line", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "water"]], layout: { "line-join": "round" },
-        paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 15, 4], "line-dasharray": [2.5, 1.5], "line-opacity": 0.8 } },
+      routeLayer("ice", { id: "routes-ice", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "glacier"]] }),
+      routeLayer("water", { id: "routes-water", source: "routes", "source-layer": "routes", filter: ["all", IN_USE_HERE, ["==", ["get", "kind"], "water"]] }),
       // The sketches (laid out roughly by a script from a guide): only when asked for, thin, brown and dashed.
-      { id: "routes-sketch", type: "line", source: "routes", "source-layer": "routes", filter: ["!=", ["get", "sketch_ids"], "||"],
-        layout: { "line-join": "round", visibility: "none" }, paint: { "line-color": SKETCH, "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.8 } },
+      routeLayer("sketch", { id: "routes-sketch", source: "routes", "source-layer": "routes", filter: ["!=", ["get", "sketch_ids"], "||"], layout: { visibility: "none" } }),
       // How long since each stretch was inspected, or had a work party (the feature `reports`): the latest on top.
       { id: "since", type: "line", source: "since", layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "t"] },
         paint: { "line-color": ["get", "colour"], "line-width": SINCE_WIDTH } },
@@ -77,7 +67,7 @@ const map = new maplibregl.Map({
       { id: "route-open-ice", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": GLACIER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 8], "line-dasharray": [0, 1.8] } },
       { id: "route-open-water", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-join": "round" },
-        paint: { "line-color": WATER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7], "line-dasharray": [2.5, 1.2] } },
+        paint: { "line-color": ROUTE_COLOURS.water, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7], "line-dasharray": [2.5, 1.2] } },
       // Where the route open crosses the property pointed at in its list.
       { id: "owned-along", type: "line", source: "owned", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": OWNED_PURPLE, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 9], "line-opacity": 0.85 } },
