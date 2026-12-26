@@ -240,6 +240,9 @@ def test_what_a_year_came_to_is_counted_for_the_annual_report(conn, monkeypatch)
     assert reports.year(conn, 2026, "jot", today=dt.date(2026, 12, 20))["rows"] == [] or all(
         r["inspections"] == 0 for r in reports.year(conn, 2026, "jot", today=dt.date(2026, 12, 20))["rows"])
 
+    # A name a spreadsheet would take for a formula is said as text.
+    tricky = {**before, "rows": [{**before["rows"][0], "name": "=HYPERLINK(1)"}]}
+    assert ";'=HYPERLINK(1);" in reports.year_csv(tricky)
     sheet = reports.year_csv(before)
     assert sheet.splitlines()[0].startswith("Year;Kind;Who;Inspections") and ";9,5;" in sheet
     monkeypatch.setattr(settings, "editor", "Test Editor")

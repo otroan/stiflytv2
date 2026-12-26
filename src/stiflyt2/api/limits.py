@@ -76,3 +76,26 @@ async def _refuse(send, limit: int) -> None:
     await send({"type": "http.response.start", "status": 413,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
     await send({"type": "http.response.body", "body": body})
+
+
+class Hardened:
+    """Headers every answer has, unless it says otherwise (the security review of 2026-12-26): no page of the tool is
+    to be shown inside another site's (a click there could be one here); a file is what its type says, not what the
+    browser guesses from its first bytes (an uploaded text that looks like a page); and the address a link was
+    followed from is told to the tool's own pages only."""
+
+    HEADERS = ((b"x-frame-options", b"DENY"), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"))
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def sending(message):
+            if message["type"] == "http.response.start":
+                have = {k.lower() for k, _ in message.get("headers", [])}
+                message["headers"] = [*message.get("headers", []), *((k, v) for k, v in self.HEADERS if k not in have)]
+            await send(message)
+        return await self.app(scope, receive, sending)

@@ -48,3 +48,11 @@ def test_whether_the_service_is_alive_is_said_to_anybody(client, monkeypatch):
     monkeypatch.setattr(settings, "session_secret", "a secret for the tests only")
     told = client.get("/api/v1/alive")
     assert told.status_code == 200 and told.json() == {"alive": True}
+
+
+def test_every_answer_is_kept_out_of_other_sites_and_says_its_type(client):
+    """The security review (2026-12-26): no page inside another site's, no type guessed, no address told elsewhere."""
+    for at in ("/", "/api/v1/owned/areas", "/static/common.js", "/api/v1/alive", "/nothing-here"):
+        got = client.get(at, headers=PAGE)
+        assert (got.headers["x-frame-options"], got.headers["x-content-type-options"], got.headers["referrer-policy"]) == (
+            "DENY", "nosniff", "same-origin"), at

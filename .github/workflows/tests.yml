@@ -58,3 +58,25 @@ jobs:
         env:
           PYTHONPATH: src
         run: .venv/bin/python -m pytest -q -p no:cacheprovider
+
+  # The libraries against the known vulnerabilities (pip-audit, OSV and PyPI's advisories): a new one fails this, for
+  # whoever pushed to look at. Those that do not touch the tool are named here, each with why (security review
+  # 2026-12-26, docs/reference/security.md):
+  #   CVE-2026-137940  Pillow: ImageMath's divide; the tool uses no ImageMath. No release with a fix yet.
+  #   CVE-2026-150361  zeep: WS-Security signature checking; the property register is asked with a password over HTTPS,
+  #                    and no signature is checked. Fixed in zeep 5, which is a new major version: moved to when the
+  #                    property register can be tried with it.
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Known vulnerabilities in the libraries
+        run: |
+          python -m pip install -q pip-audit
+          pip-audit -r requirements.lock --progress-spinner off \
+            --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-150361
+

@@ -523,7 +523,13 @@ def year_csv(told: dict) -> str:
     w = csv.writer(out, delimiter=";")
     w.writerow([tx("Year"), tx("Kind"), *(tx(label) for _, label in YEAR_COLUMNS)])
     kinds = {"total": tx("All"), "area": tx("Area"), "association": tx("Association")}
+    def cell(v):
+        if v is None:
+            return ""
+        if isinstance(v, float):
+            return str(v).replace(".", ",")
+        # A name a spreadsheet would take for a formula (=, +, -, @) is said as text: it is a name, not a sum.
+        return f"'{v}" if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
     for r in told["rows"]:
-        w.writerow([told["year"], kinds[r["kind"]], *("" if r[k] is None else str(r[k]).replace(".", ",") if isinstance(r[k], float)
-                                                      else r[k] for k, _ in YEAR_COLUMNS)])
+        w.writerow([told["year"], kinds[r["kind"]], *(cell(r[k]) for k, _ in YEAR_COLUMNS)])
     return out.getvalue()

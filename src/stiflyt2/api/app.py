@@ -113,6 +113,8 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     # Outermost: whatever is said while a request is answered, also a refusal by the gate, is in its language.
     app.add_middleware(say.Language)
+    # Every answer: not to be shown inside another site, its type as said, no address told elsewhere.
+    app.add_middleware(limits.Hardened)
     # Outermost of all: a request larger than it may be is refused before anything reads it.
     app.add_middleware(limits.BodyLimit)
 
