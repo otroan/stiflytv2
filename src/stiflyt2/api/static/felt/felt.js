@@ -22,6 +22,8 @@ const CONDITION_WORDS = { good: tx("Good"), fair: tx("Fair"), poor: tx("Poor") }
 let me = JSON.parse(localStorage.getItem(ME_KEY) || "null");     // who one was when last asked: the page works on without
 let season = seasonAsked(), here = null, problem = null, signedOut = false, shown = [];
 const names = {}, areaKept = {}, areaNow = {};        // an area's data as it is coming, and once it has come
+// A fault in the field page is told to the server as well (`watchFaults`), by one who may say what is wrong.
+watchFaults(() => Boolean(me) && (me.features || []).includes("routes"), () => ({ page: location.pathname }));
 const NEARBY_M = 2000;        // the open issues this near are listed
 
 // --- asking the service ----------------------------------------------------------------------------------------------

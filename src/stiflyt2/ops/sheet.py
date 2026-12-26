@@ -182,6 +182,6 @@ def page(conn, area: str, site: str | None = None, order: int | None = None) -> 
   .notes {{ height: 70px; border: 1px solid #9aa5ad; }}
   @media print {{ .tools {{ display: none; }} .sheet {{ margin: 0 auto; }} th {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }} }}
 </style></head>
-<body><div class="tools"><button onclick="print()">Skriv ut, eller lagre som PDF</button>
+<body><div class="tools"><button data-print>Skriv ut, eller lagre som PDF</button>
  {len(sites)} {"skiltsted" if len(sites) == 1 else "skiltsteder"}, ett per side. Skrevet ut {date.today():%d.%m.%Y}. Kart: © Kartverket.</div>
-{body}</body></html>"""
+{body}<script src="/static/print.js"></script></body></html>"""

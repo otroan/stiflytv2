@@ -9,21 +9,8 @@ const C = { trail: css("--trail"), path: css("--path"), road: css("--road"), her
             water: css("--water"), ice: css("--ice"), gpx: css("--gpx") };
 const MANUAL = "#ff1fce";      // a route on the manual list, for a person to look at: a glaring magenta band under it
 const GONE = "#7a8691", IN_USE = ["!=", ["get", "discontinued"], true];    // a discontinued route is drawn apart
-// A fault in this page is told to the server, where what the tool refuses is kept too. Each fault
-// once, and not what the server has itself answered or a lost connection.
-const toldFaults = new Set();
-function tellFault(message, trace) {
-  try {
-    message = String(message || tx("a fault in the page")).slice(0, 2000);
-    if (!EDITOR || toldFaults.size >= 10 || toldFaults.has(message)
-        || /^[45]\d\d |Failed to fetch|NetworkError|Load failed/.test(message)) return;
-    toldFaults.add(message);
-    send("POST", "feedback", { kind: "failed", what: "page", message, trace: trace ? String(trace).slice(0, 8000) : null,
-                               context: whereNow() }).catch(() => {});
-  } catch {}
-}
-window.addEventListener("error", e => tellFault(e.message, e.error && e.error.stack));
-window.addEventListener("unhandledrejection", e => tellFault(e.reason && e.reason.message || e.reason, e.reason && e.reason.stack));
+// A fault in this page is told to the server (`watchFaults`), by one who may change the routes, with where they were.
+watchFaults(() => Boolean(EDITOR), () => whereNow());
 
 const vector = (layer, minzoom) => ({
   type: "vector", minzoom, maxzoom: 15, tiles: [`${API}tiles/${layer}/{z}/{x}/{y}.mvt`],

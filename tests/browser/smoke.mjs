@@ -35,7 +35,7 @@ if (!target) { console.error("Chrome did not start"); await quit(2); }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener("open", r));
 let seq = 0;
-const waiting = new Map(), thrown = [], refused = [], stopped = [], failed = [], asked = [], said = [];
+const waiting = new Map(), thrown = [], refused = [], stopped = [], failed = [], asked = [], said = [], policed = [];
 let pretend = null;         // what the service is made to say about who else is here
 let hutRefused = false;     // a second place beside a hut was tried, and refused as it should be
 let holdBack = null;        // requests to the service that are let through only after a moment
@@ -46,6 +46,8 @@ ws.addEventListener("message", m => {
   // A box the page puts up (alert, confirm) would stop everything here: it is answered yes, and told of below.
   if (d.method === "Page.javascriptDialogOpening") { said.push(d.params.message); send("Page.handleJavaScriptDialog", { accept: true }); }
   if (d.method === "Runtime.exceptionThrown") thrown.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+  // What the content security policy stopped, or would have stopped where it only reports: the browser logs it.
+  if (d.method === "Log.entryAdded" && /Content Security Policy/.test(d.params.entry.text)) policed.push(d.params.entry.text.slice(0, 300));
   if (d.method === "Network.responseReceived" && d.params.response.url.startsWith(HOME) && d.params.response.status >= 400 && !d.params.response.url.endsWith("/favicon.ico"))
     refused.push(`${d.params.response.status} ${d.params.response.url.slice(HOME.length - 1)}`);
   if (d.method === "Fetch.requestPaused") {
@@ -86,7 +88,7 @@ const onMap = expr => js(`(() => { const c = ${expr}; if (!c) return "null"; con
 const check = (what, ok, said = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${said ? `: ${String(said).replace(/\s+/g, " ").slice(0, ok ? 110 : 500)}` : ""}`); if (!ok) failed.push(what); };
 const open = async address => { await send("Page.navigate", { url: new URL(address, HOME).href }); };
 
-await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable");
+await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("Log.enable");
 await send("Fetch.enable", { patterns: [{ urlPattern: `${HOME}*` }] });
 
 // The front page: the areas come first; for one whose profile names areas, the first of them, and the areas a step back.
@@ -1405,6 +1407,7 @@ if (await js(`(me.features || []).includes("admin")`) && !TOKEN) {
 }
 
 check("the pages threw nothing", thrown.length === 0, thrown.join(" | "));
+check("and the content security policy stopped nothing", policed.length === 0, [...new Set(policed)].join(" | "));
 const boxes = said.filter(s => !/^Take .* into |^Take this (issue|photo|report) away/.test(s));       // those ask before two places are made one, or an issue is taken away, and are answered yes
 check("and put up no box to say that something went wrong", boxes.length === 0, boxes.join(" | "));
 const unasked = refused.filter(r => !r.startsWith("403 /api/v1/signs/undo") && !(EDIT && /^404 \/api\/v1\/places\/[0-9a-f-]{36}$/.test(r))      // that one was asked for as a reader, to be refused

@@ -708,5 +708,6 @@ footer {{ margin-top: 16px; padding-top: 6px; border-top: 1px solid var(--line);
   .notice, .grade, .legend i, table.issues span.issue {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
 }}
 </style></head>
-<body><div class="tools"><button onclick="print()">Print, or save as PDF</button></div><div class="page">{body}</div></body></html>
+<body><div class="tools"><button data-print>Print, or save as PDF</button></div><div class="page">{body}</div>
+<script src="/static/print.js"></script></body></html>
 """

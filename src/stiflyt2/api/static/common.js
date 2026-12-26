@@ -249,6 +249,26 @@ async function send(method, path, body, more) {
   if (afterChange) afterChange();
   return r.status === 204 ? null : r.json();
 }
+// A fault in a page is told to the server, where what the tool refuses is kept too: each once and at most ten, and
+// not what the server answered nor a lost connection; only by one who may say what is wrong (`may`), with where they
+// were (`where`). What the content security policy stopped, or would have stopped (`settings.csp`), is told so too.
+function watchFaults(may, where) {
+  const told = new Set();
+  const tell = (message, trace) => {
+    try {
+      message = String(message || tx("a fault in the page")).slice(0, 2000);
+      if (!may() || told.size >= 10 || told.has(message) || /^[45]\d\d |Failed to fetch|NetworkError|Load failed/.test(message)) return;
+      told.add(message);
+      send("POST", "feedback", { kind: "failed", what: "page", message, trace: trace ? String(trace).slice(0, 8000) : null,
+                                 context: where() }).catch(() => {});
+    } catch {}
+  };
+  window.addEventListener("error", e => tell(e.message, e.error && e.error.stack));
+  window.addEventListener("unhandledrejection", e => tell(e.reason && e.reason.message || e.reason, e.reason && e.reason.stack));
+  document.addEventListener("securitypolicyviolation", e => tell(`content security policy: ${e.effectiveDirective} ${e.blockedURI || "inline"}`,
+                                                                  `${e.disposition} at ${e.sourceFile || location.pathname}:${e.lineNumber}`));
+  return tell;
+}
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Today where the person is, as a date field says it: not in UTC, which is yesterday until after midnight here.

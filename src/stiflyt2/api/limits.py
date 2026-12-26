@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import json
 import re
+from urllib.parse import urlparse
+
+from stiflyt2.config import settings
 
 UPLOAD_BYTES = 50_000_000       # a photo is at most 40 MB, a track 30, a report's file 25
 SIGN_IN_BYTES = 64_000
@@ -78,16 +81,47 @@ async def _refuse(send, limit: int) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
+# What the pages load from elsewhere: the base maps' tiles (`basemap.js`), which MapLibre fetches and draws.
+TILES = ("https://cache.kartverket.no", "https://tile.openstreetmap.org")
+
+
+def bucket_origin() -> str | None:
+    """Where the bucket's links to files lead (`filestore.link_to`): a photo shown in full is fetched from there."""
+    if not (settings.s3_endpoint and settings.s3_bucket):
+        return None
+    at = urlparse(settings.s3_endpoint)
+    host = f"{settings.s3_bucket}.{at.hostname}" if settings.s3_addressing == "virtual" else at.hostname
+    return f"{at.scheme}://{host}" + (f":{at.port}" if at.port else "")
+
+
+def policy() -> str:
+    """The content security policy (F12 made it possible: no page has a script written into it). A page runs the
+    tool's own scripts and nothing else, and loads from the tool, the base maps and the bucket. MapLibre draws in
+    workers it makes from `blob:` addresses; the styles a script sets on an element are its own (`unsafe-inline` for
+    styles only). No form is held to the tool: signing an assistant in goes on from a form here to the assistant's
+    own address."""
+    outside = " ".join([*TILES, *filter(None, [bucket_origin()])])
+    return "; ".join((
+        "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+        f"img-src 'self' data: blob: {outside}", f"connect-src 'self' {outside}", "font-src 'self'",
+        "worker-src 'self' blob:", "child-src 'self' blob:", "object-src 'none'", "base-uri 'self'",
+        "frame-ancestors 'none'"))
+
+
 class Hardened:
     """Headers every answer has, unless it says otherwise (the security review of 2026-12-26): no page of the tool is
     to be shown inside another site's (a click there could be one here); a file is what its type says, not what the
-    browser guesses from its first bytes (an uploaded text that looks like a page); and the address a link was
-    followed from is told to the tool's own pages only."""
+    browser guesses from its first bytes (an uploaded text that looks like a page); the address a link was followed
+    from is told to the tool's own pages only; and a page loads and runs only what `policy` lets it (`settings.csp`:
+    held to it, or only telling what it would have stopped)."""
 
     HEADERS = ((b"x-frame-options", b"DENY"), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"))
+    CSP = (("enforce", b"content-security-policy"), ("report", b"content-security-policy-report-only"))
 
     def __init__(self, app):
         self.app = app
+        csp = dict(self.CSP).get(settings.csp)
+        self.headers = (*self.HEADERS, *([(csp, policy().encode())] if csp else []))
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -96,6 +130,6 @@ class Hardened:
         async def sending(message):
             if message["type"] == "http.response.start":
                 have = {k.lower() for k, _ in message.get("headers", [])}
-                message["headers"] = [*message.get("headers", []), *((k, v) for k, v in self.HEADERS if k not in have)]
+                message["headers"] = [*message.get("headers", []), *((k, v) for k, v in self.headers if k not in have)]
             await send(message)
         return await self.app(scope, receive, sending)

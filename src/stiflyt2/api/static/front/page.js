@@ -13,21 +13,9 @@ function ageChoice() {
     ...AGES.map(([n, word]) => el("button", { "aria-pressed": String(newerThan === n), onclick: () => {
       newerThan = n; localStorage.setItem("stiflyt2.newer", String(n)); render(); drawPhotos(); drawTracks(); } }, word)));
 }
-// A fault in this page is told to the server, as the route editor's are: each once and at most ten, and not what the
-// server answered nor a lost connection. Only by one who may say what is wrong (the feature `routes`).
-const toldFaults = new Set();
-function tellFault(message, trace) {
-  try {
-    message = String(message || tx("a fault in the page")).slice(0, 2000);
-    if (typeof me === "undefined" || !me || !(me.features || []).includes("routes") || toldFaults.size >= 10 || toldFaults.has(message)
-        || /^[45]\d\d |Failed to fetch|NetworkError|Load failed/.test(message)) return;
-    toldFaults.add(message);
-    send("POST", "feedback", { kind: "failed", what: "page", message, trace: trace ? String(trace).slice(0, 8000) : null,
-                               context: { page: location.pathname, at: location.search } }).catch(() => {});
-  } catch {}
-}
-window.addEventListener("error", e => tellFault(e.message, e.error && e.error.stack));
-window.addEventListener("unhandledrejection", e => tellFault(e.reason && e.reason.message || e.reason, e.reason && e.reason.stack));
+// A fault in this page is told to the server (`watchFaults`), by one who may say what is wrong (the feature `routes`).
+watchFaults(() => typeof me !== "undefined" && Boolean(me) && (me.features || []).includes("routes"),
+            () => ({ page: location.pathname, at: location.search }));
 
 // The front page: where one is in it, what has been fetched, and what the side shows.
 // What stands in the page as it came is put into the language chosen, and the choice is put in the band.

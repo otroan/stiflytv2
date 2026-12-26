@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     s3_addressing: str = "virtual"          # how the bucket is named in an address: virtual (bucket.host) or path
     s3_link_seconds: int = 300              # how long a link to an original photo in the bucket holds
     files_cache_bytes: int = 2_000_000_000  # the copies of photos to show that stay on this disk, together
+    # The content security policy every answer is sent with (`api/limits.py`): what a page may load and run.
+    # "enforce" holds the pages to it; "report" lets them do what they do, and a page tells what the policy would
+    # have stopped as a fault in it (`watchFaults` in common.js); "off" sends none.
+    csp: str = "report"
     user_agent: str = "stiflyt2-importer/0.1 (DNT route maintenance)"
     # A delivery in which more than this share of a layer's features changed is refused.
     max_churn: float = 0.5

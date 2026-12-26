@@ -46,10 +46,12 @@ def test_the_pages_load_what_is_kept_and_answer_unchanged(client):
     assert client.get(script, headers=PAGE).headers["cache-control"] == pages.KEPT
     # Asked for without its mark (by a script, or the field app), it is asked about every time.
     assert client.get("/static/common.js", headers=PAGE).headers["cache-control"] == "no-cache"
-    # Every page's menu offers to say what is wrong; the front page tells its own faults; photos and tracks have an age.
+    # Every page's menu offers to say what is wrong; the front page tells its faults (one way for every page, with what
+    # the content security policy stops); photos and tracks have an age.
     common, page = client.get("/static/common.js", headers=PAGE).text, client.get("/static/front/page.js", headers=PAGE).text
     assert "function tellWhatIsWrong" in common and "/kom-i-gang" in common
-    assert "function tellFault" in page and "function ageChoice" in page
+    assert "function watchFaults" in common and "securitypolicyviolation" in common
+    assert "watchFaults(" in page and "function ageChoice" in page
     assert "Kom i gang" in client.get("/kom-i-gang", headers={**PAGE, "X-Stiflyt-Lang": "nb"}).text
     assert "Getting started" in client.get("/kom-i-gang", headers={**PAGE, "X-Stiflyt-Lang": "en"}).text
     # The map's labels and the fonts are there.

@@ -670,7 +670,8 @@ def test_signs_hang_as_the_sign_manual_has_them_and_a_site_has_a_sheet_to_print(
     assert "cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/" in one and '<polyline points="' in one
     assert 'class="post"' in one and "Stolpe 1" in one and "stedsnavn, øverst" in one and "skal bestilles" in one
     assert all(g["text"] in one for g in site["posts"][0]["signs"] if g["text"]) and "UTM 32V" in one
-    assert "<script" not in one                                 # nothing but the print button runs
+    # Nothing runs but the print button, from a file of the tool's (the content security policy lets nothing else).
+    assert one.count("<script") == 1 and '<script src="/static/print.js"></script>' in one and "onclick" not in one
     # Of every site, one page each; of an order, the sites it has signs at; and a site that is not there.
     every = sheet.page(conn, "bre")
     assert every.count('<section class="sheet">') == len(found["sites"]) and "Kryss bre" in every

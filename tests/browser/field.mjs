@@ -33,7 +33,7 @@ if (!version) { console.error("Chrome did not start"); await quit(2); }
 const ws = new WebSocket(version.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener("open", r));
 let seq = 0;
-const waiting = new Map(), sessions = new Map(), thrown = [], failed = [];
+const waiting = new Map(), sessions = new Map(), thrown = [], failed = [], policed = [];
 const send = (method, params = {}, sessionId) => new Promise(r => { waiting.set(++seq, r); ws.send(JSON.stringify({ id: seq, method, params, ...(sessionId ? { sessionId } : {}) })); });
 let offline = false;
 const network = sid => send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, sid);
@@ -43,16 +43,18 @@ ws.addEventListener("message", m => {
   if (d.method === "Target.attachedToTarget") {
     const { sessionId, targetInfo } = d.params;
     sessions.set(sessionId, targetInfo.type);
-    (async () => { await send("Network.enable", {}, sessionId); await network(sessionId); await send("Runtime.runIfWaitingForDebugger", {}, sessionId); })();
+    (async () => { await send("Network.enable", {}, sessionId); await send("Log.enable", {}, sessionId); await network(sessionId); await send("Runtime.runIfWaitingForDebugger", {}, sessionId); })();
   }
   if (d.method === "Runtime.exceptionThrown") thrown.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+  // What the content security policy stopped, or would have stopped where it only reports: the browser logs it.
+  if (d.method === "Log.entryAdded" && /Content Security Policy/.test(d.params.entry.text)) policed.push(d.params.entry.text.slice(0, 300));
   if (d.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true }, d.sessionId);
 });
 await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
 const { targetId } = await send("Target.createTarget", { url: "about:blank" });
 const { sessionId: PAGE } = await send("Target.attachToTarget", { targetId, flatten: true });
 const page = (method, params) => send(method, params, PAGE);
-await page("Runtime.enable"); await page("Page.enable"); await page("Network.enable");
+await page("Runtime.enable"); await page("Page.enable"); await page("Network.enable"); await page("Log.enable");
 await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await page("Emulation.setTouchEmulationEnabled", { enabled: true });
 await send("Browser.grantPermissions", { origin: new URL(HOME).origin, permissions: ["geolocation"] });
@@ -230,5 +232,6 @@ await setOffline(false);
 
 check("no sheet said null or undefined", !nulls.length, nulls.join(" | "));
 check("the page threw nothing", thrown.length === 0, thrown.join(" | "));
+check("and the content security policy stopped nothing", policed.length === 0, [...new Set(policed)].join(" | "));
 console.log(failed.length ? `\n${failed.length} failed` : "\nall passed");
 ws.close(); await quit(failed.length ? 1 : 0);

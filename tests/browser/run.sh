@@ -28,7 +28,8 @@ pgrep -u "$USER" -f pytest >/dev/null && { echo "pytest is running: wait for it"
 for pid in $(pgrep -u "$USER" -f "uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101"); do kill "$pid"; done
 conn=$(grep '^STIFLYT2_TEST_ROLE_CONN=' .env | cut -d= -f2- | tr -d "\"'")
 # No account for the property register: the walk-through asks it about nobody.
-export STIFLYT2_API_DSN="dbname=stiflyt2_test user=stiflyt2_api $conn" STIFLYT2_EDITOR="Test Editor" STIFLYT2_GOOGLE_CLIENT_ID="" \
+# The pages held to the content security policy, whatever the service itself is set to: what it stops is a fault.
+export STIFLYT2_API_DSN="dbname=stiflyt2_test user=stiflyt2_api $conn" STIFLYT2_EDITOR="Test Editor" STIFLYT2_GOOGLE_CLIENT_ID="" STIFLYT2_CSP=enforce \
        STIFLYT2_MATRIKKEL_USERNAME="" STIFLYT2_MATRIKKEL_PASSWORD=""
 # The features that are given to nobody of themselves are switched on for all, in the test database, to be tried.
 .venv/bin/python -c "

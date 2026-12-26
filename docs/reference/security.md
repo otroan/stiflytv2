@@ -30,6 +30,14 @@ was put right, is here; and what stands as it is, with why.
 - Every answer says it is not to be shown inside another site's page (`X-Frame-Options: DENY`), that its type is
   what it says (`X-Content-Type-Options: nosniff`), and tells no other site the address it was opened from
   (`Referrer-Policy: same-origin`) (`limits.Hardened`).
+- **A content security policy** (`limits.policy`, since 2026-12-26): a page runs the tool's own script files and
+  nothing written into it (no page has any since F12; the route card's and the sign sheet's print buttons are wired
+  by `static/print.js`), and loads from the tool, the base maps (Kartverket, OpenStreetMap) and the bucket the photos
+  are in. MapLibre's workers come from `blob:` addresses; styles set by a script on an element are let through. No
+  form is held to the tool, as signing an assistant in goes on from a form here to the assistant's own address.
+  `STIFLYT2_CSP` says how: `enforce`, `report` (the default: the pages do what they do, and what the policy would
+  have stopped is told as a fault in the page, `watchFaults` in `common.js`, kept with the feedback), or `off`.
+  The walk in the browser holds the pages to it, and fails on anything it stops.
 - A spreadsheet the tool makes (the year's sums) says a name a spreadsheet would take for a formula as text.
 
 ## The libraries
@@ -44,6 +52,6 @@ tried with it).
 
 - **For the server's owner**: a size limit in Caddy as well; versioning or an object lock on the bucket; archiving the
   database's write-ahead log; an outside check of `/api/v1/alive` (the review's R items).
-- **A content security policy** (which scripts a page may run): no page has a script written into it since F12, so
-  one can say "only the service's own files". MapLibre starts its workers from `blob:` addresses, which it must allow.
+- **The content security policy held to** (`STIFLYT2_CSP=enforce`, or `enforce` the default) once the pages have
+  been used for some days with it only reporting, and nothing was told.
 - **Limiting how often** one may ask: signing in is Google's; the rest is for people on the list.

@@ -56,3 +56,27 @@ def test_every_answer_is_kept_out_of_other_sites_and_says_its_type(client):
         got = client.get(at, headers=PAGE)
         assert (got.headers["x-frame-options"], got.headers["x-content-type-options"], got.headers["referrer-policy"]) == (
             "DENY", "nosniff", "same-origin"), at
+
+
+@pytest.mark.parametrize("csp", ["enforce", "report", "off"])
+def test_a_page_runs_the_tools_own_scripts_and_nothing_else(csp, monkeypatch):
+    """The content security policy (F12 made it possible): held to, only told of, or none, as the setting says; what
+    a page may load from elsewhere is the base maps and the bucket the photos are in."""
+    monkeypatch.setattr(settings, "csp", csp)
+    monkeypatch.setattr(settings, "s3_endpoint", "https://hel1.example-objects.test")
+    monkeypatch.setattr(settings, "s3_bucket", "the-bucket")
+    with TestClient(create_app()) as client:
+        got = client.get("/", headers=PAGE).headers
+    held, told = got.get("content-security-policy"), got.get("content-security-policy-report-only")
+    assert (held is not None, told is not None) == {"enforce": (True, False), "report": (False, True), "off": (False, False)}[csp]
+    if csp == "off":
+        return
+    said = dict(d.split(" ", 1) for d in (held or told).split("; "))
+    assert said["script-src"] == "'self'" and said["object-src"] == "'none'" and said["frame-ancestors"] == "'none'"
+    assert "'unsafe-inline'" not in said["script-src"] and "'unsafe-eval'" not in said["script-src"]
+    assert "https://cache.kartverket.no" in said["connect-src"] and "https://the-bucket.hel1.example-objects.test" in said["img-src"]
+    assert "blob:" in said["worker-src"] and "form-action" not in said
+    monkeypatch.setattr(settings, "s3_addressing", "path")
+    assert limits.bucket_origin() == "https://hel1.example-objects.test"
+    monkeypatch.setattr(settings, "s3_bucket", "")
+    assert limits.bucket_origin() is None and "example-objects" not in limits.policy()
