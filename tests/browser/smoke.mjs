@@ -688,8 +688,8 @@ if (await js(`hasReports()`)) {
     && document.querySelectorAll("#panel li.hit .age-dot").length === upkeep.filter(r => r.ours !== false).length && /due/.test(document.querySelector("#panel .since-legend").textContent)`, 20), await text("#panel h2"));
   // What the year came to (M6): the fold opens to a table of the year, the area's and all of them, and a spreadsheet.
   await js(`(() => { yearOpen = true; render(); return true; })()`);
-  check("among the reports, what the year came to: a table, and the year as a spreadsheet", await until(`Boolean(document.querySelector(".year-fold[open]"))
-    && Boolean(yearSaid) && (Boolean(document.querySelector(".year-fold .year-table")) || /Nothing reported that year/.test(document.querySelector(".year-fold").textContent))
+  check("among the reports, what the year came to, in words, and the year as a spreadsheet", await until(`Boolean(document.querySelector(".year-fold[open]"))
+    && Boolean(yearSaid) && (Boolean(document.querySelector(".year-fold dl.facts")) || /Nothing reported that year/.test(document.querySelector(".year-fold").textContent))
     && document.querySelector(".year-fold a[download]").href.includes("reports/year.csv?year=")`, 20), await text(".year-fold"));
   await js(`(() => { yearOpen = false; render(); return true; })()`);
   if (await js(`hasPhotos()`)) check("the photos are on the map among the reports too, with the button that hides them", await until(`photosFor === area && !photoControl.box.hidden
@@ -1377,6 +1377,7 @@ if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(documen
 
 // The admin page (the feature `admin`): the band of the other pages, its parts each asked for by itself, and the
 // stone back to the front page.
+await until(`typeof me !== "undefined" && Array.isArray(me.features)`, 20);     // the page was just loaded anew in English
 if (await js(`(me.features || []).includes("admin")`) && !TOKEN) {
   await open("admin");
   check("the admin page has the band, with the person menu", await until(`Boolean(document.querySelector("header.band a.home")) && Boolean(document.querySelector("header.band button.person"))`, 20));
@@ -1384,11 +1385,14 @@ if (await js(`(me.features || []).includes("admin")`) && !TOKEN) {
   check("the nightly refresh, Kartverket and the disk are asked for and said", await until(`/The nightly refresh/.test(document.getElementById("admin").textContent)
     && /Waiting at Kartverket/.test(document.getElementById("admin").textContent) && /free of/.test(document.getElementById("admin").textContent)
     && !/Loading…|Being worked out/.test(document.getElementById("admin").textContent)`, 120), (await text("#admin")).slice(0, 300));
-  // Who is let in is changed here too (M8): a person is added from a form, and each has a way to be changed.
-  await clickOn(`[...document.querySelectorAll("#admin tbody button")].find(b => b.textContent === "Change")`);
-  check("each person can be changed from the page: role, features, limit, off the list; and a person added", await until(`Boolean(document.querySelector("#admin .add-person summary"))
-    && Boolean(document.querySelector("#admin tr.editing .person-form select")) && document.querySelectorAll("#admin tr.editing .feature-pick select").length > 3
-    && /Take off the list/.test(document.querySelector("#admin tr.editing").textContent)`, 10), await text("#admin tr.editing"));
+  // Who is let in is changed here too (M8): a person is added from a form, and each listed has a way to be changed.
+  check("a person can be added from the page", await until(`Boolean(document.querySelector("#admin .add-person summary"))`, 10), await text("#admin"));
+  if (await js(`[...document.querySelectorAll("#admin tbody button")].some(b => b.textContent === "Change")`)) {
+    await clickOn(`[...document.querySelectorAll("#admin tbody button")].find(b => b.textContent === "Change")`);
+    check("each person listed can be changed: role, features, limit, off the list", await until(`Boolean(document.querySelector("#admin tr.editing .person-form select"))
+      && document.querySelectorAll("#admin tr.editing .feature-pick select").length > 3 && /Take off the list/.test(document.querySelector("#admin tr.editing").textContent)`, 10),
+      await text("#admin tr.editing"));
+  } else console.log("    (nobody is listed on this server: changing a person is not tried)");
   await js(`document.querySelector("header.band a.home").click()`);
   check("and the stone leads back to the front page", await until(`location.pathname === "/" && typeof over !== "undefined"`, 20), await js("location.href"));
 }

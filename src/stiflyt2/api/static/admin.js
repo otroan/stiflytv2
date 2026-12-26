@@ -116,7 +116,7 @@ const ask = path => fetch(`/api/v1/admin${path}`, { headers: { Accept: "applicat
 let me = null, editing = null, lastSaid = null;      // who one is; the person being changed; what the last change said
 function peopleTable(a) {
   return h("table", {}, h("thead", {}, h("tr", {}, [T.name, T.role, T.more, T.mayChange, T.seen, T.changes, T.helpers, ""].map(t => h("th", {}, t)))),
-    h("tbody", {}, a.people.flatMap(p => [h("tr", {},
+    h("tbody", {}, !a.people.length ? h("tr", {}, h("td", { colspan: "8", class: "quiet" }, T.none)) : a.people.flatMap(p => [h("tr", {},
       h("td", {}, h("strong", {}, p.name), h("div", { class: "quiet" }, p.email)),
       h("td", {}, p.role),
       h("td", {}, tags(p.given.map(f => `+${f}`)), tags(p.denied.map(f => `−${f}`), "off")),

@@ -104,7 +104,7 @@ How it is used: English stays the text in the code, and Norwegian is a table of 
 | wet ground | bløtt parti | *Open.* Also possible: drenering (what is to be done, not what is wrong). |
 | something else | annet | |
 | reported · planned · done · dismissed | meldt · planlagt · gjort · avvist | |
-| inspection | tilsyn | *Open.* v1 said "inspeksjon". |
+| inspection | befaring | The route responsible's own word (2026-12-20: "saker, befaringer, … dugnader"); 2026-12-26 used throughout, where "tilsyn" stood before. v1 said "inspeksjon". |
 | work party | dugnad | |
 | diary note | dagboknotat | |
 | condition: good, fair, poor | tilstand: god, middels, dårlig | |

@@ -103,15 +103,25 @@ function yearFold() {
       .catch(err => { if (yearFor === key) { yearSaid = { problem: err.message }; render(); } });
   }
   const Y = yearSaid && yearFor === key ? yearSaid : null;
-  const num = v => v === null || v === undefined ? "–" : typeof v === "number" ? v.toLocaleString(NUMBERS) : v;
-  const COLS = [["inspections", tx("Inspections")], ["inspected_km", tx("Km inspected")], ["work_parties", tx("Work parties")], ["work_km", tx("Km of work")],
-                ["persons", tx("People")], ["hours", tx("Hours")], ["issues_reported", tx("Issues reported")], ["issues_done", tx("Issues done")],
-                ...(Y && Y.now ? [["due_inspection", tx("Due an inspection")], ["due_work", tx("Due a work party")]] : [])];
-  const table = rows => el("div", { class: "year-table" }, el("table", {},
-    el("thead", {}, el("tr", {}, el("th", {}, ""), ...COLS.map(([, h]) => el("th", {}, h)))),
-    el("tbody", {}, ...rows.map(r => el("tr", { class: r.kind }, el("th", {}, r.name), ...COLS.map(([k]) => el("td", {}, num(r[k]))))))));
+  const km1 = v => `${(v || 0).toLocaleString(NUMBERS, { maximumFractionDigits: 1 })} km`;
+  const both = (n, k) => n ? `${n} · ${km1(k)}` : "–";
+  // Narrow, for the side: the year in all in words; by area and by association a few columns each (the spreadsheet has
+  // every number).
+  const T0 = Y && Y.rows ? Y.rows.find(r => r.kind === "total") : null;
+  const said = T0 ? el("dl", { class: "facts" },
+    el("dt", {}, tx("Inspections")), el("dd", {}, T0.inspections ? `${T0.inspections}, ${km1(T0.inspected_km)}` : "–"),
+    el("dt", {}, tx("Work parties")), el("dd", {}, T0.work_parties ? `${T0.work_parties}, ${km1(T0.work_km)}` : "–"),
+    el("dt", {}, tx("Volunteer hours")), el("dd", {}, T0.work_parties ? tx`${T0.hours.toLocaleString(NUMBERS)} hours, ${T0.persons} people` : "–",
+      T0.work_parties > T0.with_hours ? el("div", { class: "sub" }, tx`${T0.work_parties - T0.with_hours} of the work parties say no hours.`) : ""),
+    el("dt", {}, tx("Issues")), el("dd", {}, tx`${T0.issues_reported} reported, ${T0.issues_done} done`),
+    Y.now ? el("dt", {}, tx("Due now")) : "", Y.now ? el("dd", {}, tx`${T0.due_inspection} routes an inspection, ${T0.due_work} a work party`) : "") : "";
+  const table = (rows, head) => el("div", { class: "year-table" }, el("table", {},
+    el("thead", {}, el("tr", {}, el("th", {}, head), el("th", {}, tx("Inspections")), el("th", {}, tx("Work parties")), el("th", {}, tx("Hours")))),
+    el("tbody", {}, ...rows.map(r => el("tr", {}, el("th", {}, r.name), el("td", {}, both(r.inspections, r.inspected_km)),
+      el("td", {}, both(r.work_parties, r.work_km)), el("td", {}, r.hours ? r.hours.toLocaleString(NUMBERS) : "–"))))));
   const csv = new URL(`reports/year.csv?year=${y}${yearAll ? "" : `&area=${area}`}${TEXTS ? "&lang=nb" : ""}`, API).href;
   const years = Y && !Y.problem ? Y.years : [y];
+  const byArea = Y && Y.rows ? Y.rows.filter(r => r.kind === "area") : [], byAssoc = Y && Y.rows ? Y.rows.filter(r => r.kind === "association") : [];
   return el("details", { class: "how year-fold", open: yearOpen ? "" : false, ontoggle: e => { if (e.target.open !== yearOpen) { yearOpen = e.target.open; render(); } } },
     el("summary", {}, tx("What the year came to")),
     el("div", { class: "actions" },
@@ -122,11 +132,10 @@ function yearFold() {
         el("button", { "aria-pressed": String(yearAll), onclick: () => { yearAll = true; render(); } }, tx("All areas"))),
       el("a", { class: "btn", href: csv, download: "" }, tx("As a spreadsheet"))),
     !Y ? el("div", { class: "sub" }, tx("Loading…")) : Y.problem ? el("div", { class: "error" }, Y.problem) : !Y.rows.length ? el("div", { class: "sub" }, tx("Nothing reported that year.")) : "",
-    Y && Y.rows && Y.rows.length ? table(Y.rows.filter(r => r.kind !== "association")) : "",
-    Y && Y.rows && Y.rows.some(r => r.kind === "association") ? el("h3", {}, tx("By association")) : "",
-    Y && Y.rows && Y.rows.some(r => r.kind === "association") ? table(Y.rows.filter(r => r.kind === "association")) : "",
-    Y && Y.rows && Y.rows.length ? el("div", { class: "sub" }, tx("Km is ground: a stretch counts once however many reports covered it. A report counts for each association whose routes it covered, its hours too. Hours and people are what the work parties' reports say: where none is said, nothing is counted."),
-      Y.rows[0] && Y.rows[0].work_parties > Y.rows[0].with_hours ? el("strong", {}, " " + tx`${Y.rows[0].work_parties - Y.rows[0].with_hours} of the work parties say no hours.`) : "") : "");
+    said,
+    yearAll && byArea.length > 1 ? table(byArea, tx("Area")) : "",
+    byAssoc.length ? table(byAssoc, tx("Association")) : "",
+    T0 ? el("div", { class: "sub" }, tx("Km is ground: a stretch counts once however many reports covered it. A report counts for each association whose routes it covered, its hours too. Hours and people are what the work parties' reports say: where none is said, nothing is counted.")) : "");
 }
 function renderReports() {
   const back = el("div", { class: "backbar" }, el("button", { class: "btn", onclick: () => visit({ area: null, route: null, site: null, entry: null, report: null }) }, tx("‹ Areas")));

@@ -6,7 +6,7 @@
 # Starts a viewer there on the test database (port 8101, local, no sign-in), makes the clean
 # route candidates of one area yours in it, opens a tunnel, walks through the pages in Chrome on
 # this machine (changing a route's name there to try undo and redo), then the field page as on a phone (sending an
-# issue and a photo there), and stops the viewer again. Run it after pytest, not during: pytest makes the test
+# issue and a photo there), and stops the viewer again. With SHOTS=<directory>, pictures of the pages instead. Run it after pytest, not during: pytest makes the test
 # database anew. STIFLYT2_DIR is the checkout on the server (stiflytv2), AREA the area (bre).
 set -u
 : "${STIFLYT2_SSH:?name the server: STIFLYT2_SSH=<user>@<server>}"
@@ -69,6 +69,8 @@ REMOTE
 ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -L "$port:127.0.0.1:8101" "$STIFLYT2_SSH" &
 tunnel=$!
 sleep 2
+# Pictures of the pages instead of the walk (SHOTS=<directory>): to see how they look. Changes nothing.
+if [ -n "${SHOTS:-}" ]; then node "$here/shots.mjs" "http://localhost:$port/" "$SHOTS" "$area"; exit $?; fi
 STIFLYT2_EDIT=1 node "$here/smoke.mjs" "http://localhost:$port/"
 walked=$?
 # The field page, as on a phone: it sends an issue and a photo, so only here, on the test database.

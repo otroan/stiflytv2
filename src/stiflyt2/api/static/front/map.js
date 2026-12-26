@@ -1,6 +1,6 @@
 // The front page's map: the routes in use, the one open, the sign sites, and what a click on it means.
 const empty = { type: "FeatureCollection", features: [] };
-const GLACIER = "#1f6fc5";      // the blue a route is drawn in over a glacier
+const GLACIER = css("--ice");   // a route over a glacier: the same colour on every map (`--ice`; F11 of the review)
 const WATER = "#0d3b8c";        // the dark blue of a route over water: by boat, dashed where a glacier is dotted
 const NOT_ON_FOOT = ["literal", ["glacier", "water"]];      // drawn apart from the routes walked on a path
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done

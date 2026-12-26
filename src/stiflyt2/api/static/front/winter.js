@@ -116,7 +116,7 @@ function winterFold() {
         onmouseenter: () => pointRoute(r.id), onmouseleave: () => pointRoute(null) },
       keep ? tick(r) : "",
       el("span", { class: "code" }, r.code),
-      el("span", { class: "grow" }, r.name || "", el("div", { class: "sub" }, periodSaid(r),
+      el("span", { class: "grow" }, r.name || "", el("div", { class: "sub" }, r.state === "unknown" && !r.note ? "" : periodSaid(r),
         r.tracks.length ? ` ${tx`Staking track: ${r.tracks.map(t => t.name).join(", ")}.`}` : "")),
       el("span", { class: WINTER_STATES[r.state][1] }, WINTER_STATES[r.state][0])))));
 }

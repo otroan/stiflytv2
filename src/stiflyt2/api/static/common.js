@@ -208,8 +208,10 @@ const overlaps = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] 
 // In the winter the tiles say where each route stands on a day (`on`): a tile of a day is kept as that day's.
 function routeTilesUrl(of, mark, on) { return `${API}tiles/owned/{z}/{x}/{y}.mvt?season=${of}${mark ? `&v=${mark}` : ""}${on ? `&on=${on}` : ""}`; }
 // Where a winter route stands, by the `winter` of a line of the tiles: its colour on the map and its word.
-const WINTER_SHADES = [[4, "#1739b8", "Open"], [3, "#4f7be0", "Staked"], [2, "#93aee8", "Not open yet"], [1, "#8a949c", "Closed"],
-                       [0, "#b4bfcc", "No days said"]];
+// Each seen on the map's grey ground, on the winter's white edge: open the winter's own blue, staked a lighter blue, a
+// day said and not come violet, nothing said a slate grey, closed a light grey.
+const WINTER_SHADES = [[4, "#1739b8", "Open"], [3, "#3f86d6", "Staked"], [2, "#7a5cc4", "Not open yet"], [1, "#a3abb3", "Closed"],
+                       [0, "#58687d", "No days said"]];
 // What one may change, where it is limited to areas or to an association's routes (`stiflyt2.scope`): said at the
 // foot of the pages. A change that reaches anything else is refused, saying so.
 function mayChangeSaid(m) {

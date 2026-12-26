@@ -113,7 +113,8 @@ function renderAreas() {
   };
   panel.replaceChildren(
     el("h2", {}, season === "winter" ? tx("Areas, in the winter") : tx("Areas")),
-    areas.length ? el("div", { class: "sub" }, view === "signs" ? tx("Choose an area for its signs.") : tx`Where there are ${season === "winter" ? tx("winter routes") : "routes"} of yours in use. Choose an area for its routes and what they add up to.`)
+    areas.length ? el("div", { class: "sub" }, view === "signs" ? tx("Choose an area for its signs.") : season === "winter" ? tx("Where there are winter routes of yours in use. Choose an area for its routes and what they add up to.")
+        : tx("Where there are routes of yours in use. Choose an area for its routes and what they add up to."))
       : el("div", { class: "sub" }, season === "winter"
           ? tx("No winter route is yours yet. In the route editor, with the winter chosen (\u2744\uFE0E at the top), DNT's winter routes in Turrutebasen are made yours as the summer's are.")
           : tx("There are no routes of yours in use yet. They are made yours in the route editor.")),
@@ -204,8 +205,9 @@ function renderArea() {
         ungraded ? el("span", { class: "graded" }, grade(null), tx`${ungraded} not graded`) : "",
         byNumbers ? el("div", { class: "sub" }, (byNumbers === S.routes ? tx("All by length and climb alone: nobody has set them.") : byNumbers === 1 ? tx("1 by length and climb alone: nobody has set it.") : tx`${byNumbers} by length and climb alone: nobody has set them.`)) : ""),
       ...(passed.length ? fact(tx("Places"), passed.join(", ")) : []),
-      ...fact(tx("Signs"), T ? el("button", { class: "link", title: tx("The signs of the area"), onclick: () => visit({ view: "signs", route: null, site: null }) }, tx`${many(T.sites, "sign site", "sign sites")} with ${count(T.signs)}`)
-        : el("span", { class: "sub" }, foundProblem ? tx("could not be worked out") : tx("being worked out…")))) : "",
+      // The signs are worked out from the summer's routes: in the winter they are not said here (they would never come).
+      ...(season === "winter" ? [] : fact(tx("Signs"), T ? el("button", { class: "link", title: tx("The signs of the area"), onclick: () => visit({ view: "signs", route: null, site: null }) }, tx`${many(T.sites, "sign site", "sign sites")} with ${count(T.signs)}`)
+        : el("span", { class: "sub" }, foundProblem ? tx("could not be worked out") : tx("being worked out…"))))) : "",
     S.routes ? el("input", { id: "seek", type: "text", value: seek, placeholder: tx("Find a route: code or name"), "aria-label": tx("Find a route"),
       oninput: e => { seek = e.target.value; const at = e.target.selectionStart; renderArea(); const box = document.getElementById("seek"); box.focus(); box.setSelectionRange(at, at); } }) : "",
     el("ul", { style: "margin-top:6px" }, ...rows.map(r => el("li", { class: "hit", tabindex: 0, onclick: () => showRoute(r.code), onkeydown: enter(() => showRoute(r.code)),

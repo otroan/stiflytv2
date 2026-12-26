@@ -80,8 +80,6 @@ function renderPhotos() {
   panel.replaceChildren(back,
     el("h2", { class: "area" }, tx`Photos in ${area}`),
     el("div", { class: "sub", style: "margin-bottom:8px" }, tx`${many(every.length, "photo", "photos")} from the routes here. Only those who are signed in see them.`),
-    every.length ? ageChoice() : "",
-    all.length < every.length ? el("div", { class: "sub" }, tx`${every.length - all.length} older are not shown, here or on the map.`) : "",
     drop,
     R ? el("div", { class: R.failed.length ? "error" : "said", role: "status", style: "margin:8px 0" },
       [R.added && tx`${many(R.added, "photo", "photos")} added`, R.again && tx`${many(R.again, "was", "were")} here already`, R.unplaced && tx`${R.unplaced} with no position from the camera`,
@@ -90,7 +88,9 @@ function renderPhotos() {
     waiting.length ? el("h2", { class: "next" }, tx`${many(waiting.length, "photo waits", "photos wait")} to be placed`) : "",
     waiting.length ? el("div", { class: "sub" }, tx("Open one and choose \u201cPlace it on the map\u201d.")) : "",
     waiting.length ? photoRow(waiting) : "",
-    all.length ? el("h2", { class: "next" }, tx("All of them, the newest first")) : "",
+    every.length ? el("h2", { class: "next" }, tx("All of them, the newest first")) : "",
+    every.length ? ageChoice() : "",
+    all.length < every.length ? el("div", { class: "sub" }, tx`${every.length - all.length} older are not shown, here or on the map.`) : "",
     all.length ? photoRow(all.slice(0, photoMore)) : el("div", { class: "sub" }, photosAll ? tx("None yet.") : tx("Loading…")),
     all.length > photoMore ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => { photoMore += 240; render(); } }, tx`Show more (${all.length - photoMore} left)`)) : "");
 }
