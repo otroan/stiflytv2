@@ -1173,11 +1173,8 @@ the features; on 2026-12-20 the nightly refresh, what waits at Kartverket,
 disk and bucket, what each person may change, and the band with the person
 menu on every page. It only shows. Proposed, not built:
 
-- **Changing who is let in from the page**: listing a person, their role,
-  giving or taking a feature, limiting them to areas. Today only the command
-  line may, as the database's owner; the service may only read `access`. To
-  settle: whether the service is to be let write there (a function of the
-  owner's that checks the feature, rather than grants on the tables).
+- ~~**Changing who is let in from the page**~~: built 2026-12-26 (M8), through
+  functions of the owner's that check the feature ([reference](reference/admin.md#changing-who-is-let-in)).
 - **Assistants**: withdrawing another person's connected assistant from the
   page (the command line can).
 

@@ -288,7 +288,7 @@ def create_app() -> FastAPI:
     profile_api.register(app, pool, writes)
     practice_api.register(app)
     field_api.register(app, pool)
-    admin_api.register(app, pool)
+    admin_api.register(app, pool, writes)
     trailbase_api.register(app)
     winter_api.register(app, pool, writes)
     return app

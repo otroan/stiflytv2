@@ -1384,6 +1384,11 @@ if (await js(`(me.features || []).includes("admin")`) && !TOKEN) {
   check("the nightly refresh, Kartverket and the disk are asked for and said", await until(`/The nightly refresh/.test(document.getElementById("admin").textContent)
     && /Waiting at Kartverket/.test(document.getElementById("admin").textContent) && /free of/.test(document.getElementById("admin").textContent)
     && !/Loading…|Being worked out/.test(document.getElementById("admin").textContent)`, 120), (await text("#admin")).slice(0, 300));
+  // Who is let in is changed here too (M8): a person is added from a form, and each has a way to be changed.
+  await clickOn(`[...document.querySelectorAll("#admin tbody button")].find(b => b.textContent === "Change")`);
+  check("each person can be changed from the page: role, features, limit, off the list; and a person added", await until(`Boolean(document.querySelector("#admin .add-person summary"))
+    && Boolean(document.querySelector("#admin tr.editing .person-form select")) && document.querySelectorAll("#admin tr.editing .feature-pick select").length > 3
+    && /Take off the list/.test(document.querySelector("#admin tr.editing").textContent)`, 10), await text("#admin tr.editing"));
   await js(`document.querySelector("header.band a.home").click()`);
   check("and the stone leads back to the front page", await until(`location.pathname === "/" && typeof over !== "undefined"`, 20), await js("location.href"));
 }

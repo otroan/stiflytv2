@@ -929,5 +929,13 @@
 "All": "Alle",
 "Area": "Område",
 "Association": "Forening",
-"not stated": "ikke oppgitt"
+"not stated": "ikke oppgitt",
+"only one who signs in may change who is let in": "bare den som logger inn kan endre hvem som slippes inn",
+"not your own access: ask another with the feature admin": "ikke din egen tilgang: be en annen med admin",
+"only one with the feature admin may change who is let in": "bare den som har admin kan endre hvem som slippes inn",
+"{0} is not listed": "{0} er ikke på lista",
+"that name is another's already: changes are recorded by name, so two cannot share one": "det navnet har en annen allerede: endringer føres under navnet, så to kan ikke dele det",
+"no such role": "den rollen finnes ikke",
+"give the e-mail address the person signs in with, and their name": "oppgi e-postadressen personen logger inn med, og navnet",
+"no such feature: {0}": "den funksjonen finnes ikke: {0}"
 }

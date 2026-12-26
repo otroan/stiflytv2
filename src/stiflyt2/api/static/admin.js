@@ -1,10 +1,19 @@
 // Admin (/admin): who is let in, as what, and what has been changed; and what people and assistants have said is
-// missing. For one who has the feature `admin`. It only shows: people, roles and features are changed from the
-// command line (`stiflyt2 access`). The page is the same in both languages; the words are picked by its own language.
+// missing. For one who has the feature `admin`, who may also add people, change their role and features and limits,
+// and take them off the list (M8; each change through a function of the database's owner that checks the one asking).
+// What the roles are a bundle of, and how a feature stands as a whole, are changed from the command line. The page is the same in both languages; the words are picked by its own language.
 const IN_NB = document.documentElement.lang === "nb";
 const T = IN_NB ? {
   loading: "Henter…", refused: "Denne siden er for den som har funksjonen admin. Be den som driver Stiflyt om den.",
-  failed: "Fikk ikke svar fra serveren", changedHow: "Folk, roller og funksjoner endres fra kommandolinja på serveren:",
+  failed: "Fikk ikke svar fra serveren", changedHow: "Hva rollene gir og hvordan en funksjon står som helhet, endres fra kommandolinja på serveren:",
+  edit: "Endre", close: "Lukk", save: "Lagre", add: "Legg til en person", email: "E-post (den de logger inn med)", addIt: "Legg til",
+  asRole: "som etter rollen", isGiven: "gitt", isDenied: "tatt fra", featuresOf: "Funksjoner utover rollen",
+  limitAreas: "Kan endre bare i områdene (f.eks. bre, jot)", limitAssoc: "og bare rutene til foreningene (én per linje)",
+  limitSave: "Lagre begrensningen", noLimit: "Tom: ingen begrensning.", takeOff: "Ta av lista",
+  takeOffAsk: n => `Ta ${n} av lista? Nøklene deres slutter å virke. Det de har endret, står under navnet deres.`,
+  own: "Din egen tilgang endres av en annen med admin.", done: "Lagret.",
+  accessChanges: "Endringer i tilgang", by: "Av", whom: "Hvem", whatChanged: "Hva",
+  changeWhat: { person: "lagt inn eller endret", removed: "tatt av lista", feature: "funksjon", limit: "begrensning" },
   people: "Folk", name: "Navn", role: "Rolle", more: "Utover rollen", mayChange: "Kan endre", seen: "Sist her",
   changes: "Endringer", last: "Sist endret", helpers: "Assistenter og nøkler", all: "alt", never: "aldri",
   inAreas: "områdene", ofAssoc: "rutene til", n30: (n, all) => `${n} siste 30 dager, ${all} i alt`,
@@ -51,7 +60,15 @@ const T = IN_NB ? {
     "route.end_moved": "ende flyttet", "edge.split_at": "strekning delt" },
 } : {
   loading: "Loading…", refused: "This page is for one who has the feature admin. Ask whoever runs Stiflyt for it.",
-  failed: "No answer from the server", changedHow: "People, roles and features are changed from the command line on the server:",
+  failed: "No answer from the server", changedHow: "What the roles are a bundle of, and how a feature stands as a whole, are changed from the command line on the server:",
+  edit: "Change", close: "Close", save: "Save", add: "Add a person", email: "E-mail (the one they sign in with)", addIt: "Add",
+  asRole: "as the role says", isGiven: "given", isDenied: "taken from them", featuresOf: "Features beyond the role",
+  limitAreas: "May change only in the areas (e.g. bre, jot)", limitAssoc: "and only the routes of the associations (one a line)",
+  limitSave: "Save the limit", noLimit: "Empty: no limit.", takeOff: "Take off the list",
+  takeOffAsk: n => `Take ${n} off the list? Their tokens stop working. What they changed stays under their name.`,
+  own: "Your own access is changed by another with admin.", done: "Saved.",
+  accessChanges: "Changes to who is let in", by: "By", whom: "Whom", whatChanged: "What",
+  changeWhat: { person: "listed or changed", removed: "taken off the list", feature: "feature", limit: "limit" },
   people: "People", name: "Name", role: "Role", more: "Beyond the role", mayChange: "May change", seen: "Last here",
   changes: "Changes", last: "Last change", helpers: "Assistants and tokens", all: "all", never: "never",
   inAreas: "the areas", ofAssoc: "the routes of", n30: (n, all) => `${n} in the last 30 days, ${all} in all`,
@@ -96,9 +113,10 @@ const ask = path => fetch(`/api/v1/admin${path}`, { headers: { Accept: "applicat
   return r.json();
 });
 
+let me = null, editing = null, lastSaid = null;      // who one is; the person being changed; what the last change said
 function peopleTable(a) {
-  return h("table", {}, h("thead", {}, h("tr", {}, [T.name, T.role, T.more, T.mayChange, T.seen, T.changes, T.helpers].map(t => h("th", {}, t)))),
-    h("tbody", {}, a.people.map(p => h("tr", {},
+  return h("table", {}, h("thead", {}, h("tr", {}, [T.name, T.role, T.more, T.mayChange, T.seen, T.changes, T.helpers, ""].map(t => h("th", {}, t)))),
+    h("tbody", {}, a.people.flatMap(p => [h("tr", {},
       h("td", {}, h("strong", {}, p.name), h("div", { class: "quiet" }, p.email)),
       h("td", {}, p.role),
       h("td", {}, tags(p.given.map(f => `+${f}`)), tags(p.denied.map(f => `−${f}`), "off")),
@@ -109,7 +127,63 @@ function peopleTable(a) {
       h("td", {}, when(p.last_seen_at)),
       h("td", {}, T.n30(p.changes_30_days, p.changes), p.last_change_at ? h("div", { class: "quiet" }, `${T.last}: ${when(p.last_change_at)}`) : ""),
       h("td", {}, [...p.assistants.map(c => h("div", {}, `${c.name}`, h("span", { class: "quiet" }, ` ${T.since} ${day(c.since)}`))),
-                   ...p.tokens.map(t => h("div", {}, `${T.token} (${T.through[t.through] || t.through}): ${t.label}`, h("span", { class: "quiet" }, ` · ${when(t.last_used_at)}`)))])))));
+                   ...p.tokens.map(t => h("div", {}, `${T.token} (${T.through[t.through] || t.through}): ${t.label}`, h("span", { class: "quiet" }, ` · ${when(t.last_used_at)}`)))]),
+      h("td", {}, h("button", { class: "btn quiet", type: "button", onclick: () => { editing = editing === p.email ? null : p.email; lastSaid = null; draw(a); } },
+        editing === p.email ? T.close : T.edit))),
+      editing === p.email ? h("tr", { class: "editing" }, h("td", { colspan: "8" }, personForm(a, p))) : null].filter(Boolean))));
+}
+// Changing one person: name and role, the features beyond the role, the limit, off the list. One's own is for another.
+function personForm(a, p) {
+  if (me && me.email === p.email) return h("p", { class: "quiet" }, T.own);
+  const said = h("div", { class: "said", role: "status" }, lastSaid || "");
+  const name = h("input", { type: "text", value: p.name, maxlength: "120" });
+  const role = h("select", {}, a.roles.map(r => { const o = h("option", { value: r.name }, r.name); if (r.name === p.role) o.selected = true; return o; }));
+  const own = Object.fromEntries([...p.given.map(f => [f, true]), ...p.denied.map(f => [f, false])]);
+  const feature = f => {
+    const pick = h("select", { onchange: e => change(`/people/${encodeURIComponent(p.email)}/features/${encodeURIComponent(f.key)}`, "PUT",
+        { given: e.target.value === "" ? null : e.target.value === "yes" }) },
+      [["", T.asRole], ["yes", T.isGiven], ["no", T.isDenied]].map(([v, w]) => { const o = h("option", { value: v }, w);
+        if ((own[f.key] === undefined && v === "") || (own[f.key] === true && v === "yes") || (own[f.key] === false && v === "no")) o.selected = true; return o; }));
+    return h("label", { class: "feature-pick" }, h("span", {}, f.key), pick);
+  };
+  const areas = h("input", { type: "text", value: (p.may_areas || []).join(", "), placeholder: "bre, jot" });
+  const assoc = h("textarea", { rows: "2" }, (p.may_maintainers || []).join("\n"));
+  return h("div", { class: "person-form" },
+    h("div", { class: "row" }, h("label", {}, T.name, name), h("label", {}, T.role, role),
+      h("button", { class: "btn main", type: "button", onclick: () => change(`/people/${encodeURIComponent(p.email)}`, "PATCH", { name: name.value.trim(), role: role.value }) }, T.save)),
+    h("h3", {}, T.featuresOf), h("div", { class: "features" }, a.features.map(feature)),
+    h("div", { class: "row" }, h("label", {}, T.limitAreas, areas), h("label", {}, T.limitAssoc, assoc),
+      h("button", { class: "btn", type: "button", onclick: () => change(`/people/${encodeURIComponent(p.email)}/limit`, "PUT",
+        { areas: areas.value.split(/[,\s]+/).filter(Boolean), maintainers: assoc.value.split("\n").map(x => x.trim()).filter(Boolean) }) }, T.limitSave)),
+    h("div", { class: "quiet" }, T.noLimit),
+    h("div", { class: "row" }, h("button", { class: "btn quiet", type: "button", onclick: () => { if (confirm(T.takeOffAsk(p.name))) change(`/people/${encodeURIComponent(p.email)}`, "DELETE"); } }, T.takeOff)),
+    said);
+}
+async function change(path, method, body) {
+  try { await send(method, `admin${path}`, body); lastSaid = T.done; }
+  catch (err) { lastSaid = err.message; }
+  try { const a = await ask(""); if (!a.people.some(x => x.email === editing)) editing = null; draw(a); showAccessChanges(); } catch (err) { lastSaid = err.message; }
+}
+function addForm(a) {
+  const email = h("input", { type: "email", placeholder: "navn@example.org", size: "28" }), name = h("input", { type: "text", maxlength: "120" });
+  const role = h("select", {}, a.roles.map(r => h("option", { value: r.name }, r.name)));
+  const said = h("span", { class: "said", role: "status" });
+  return h("details", { class: "add-person" }, h("summary", {}, T.add),
+    h("div", { class: "row" }, h("label", {}, T.email, email), h("label", {}, T.name, name), h("label", {}, T.role, role),
+      h("button", { class: "btn main", type: "button", onclick: async () => {
+        try { await send("POST", "admin/people", { email: email.value.trim(), name: name.value.trim(), role: role.value }); draw(await ask("")); showAccessChanges(); }
+        catch (err) { said.textContent = err.message; } } }, T.addIt), said));
+}
+const accessBox = h("div", {});
+async function showAccessChanges() {
+  try {
+    const rows = await ask("/access-changes");
+    accessBox.replaceChildren(!rows.length ? h("p", { class: "quiet" }, T.none) : h("table", {},
+      h("thead", {}, h("tr", {}, [T.day, T.by, T.whom, T.whatChanged].map(t => h("th", {}, t)))),
+      h("tbody", {}, rows.map(r => h("tr", {}, h("td", {}, when(r.at)), h("td", {}, r.by_name), h("td", {}, r.name),
+        h("td", {}, `${T.changeWhat[r.what] || r.what}${r.what === "feature" ? `: ${r.said.feature} ${r.said.given === null ? T.asRole : r.said.given ? T.isGiven : T.isDenied}`
+          : r.what === "person" ? `: ${r.said.role}` : r.what === "limit" ? `: ${[...(r.said.areas || []), ...(r.said.maintainers || [])].join(", ") || "–"}` : ""}`))))));
+  } catch (err) { accessBox.replaceChildren(h("p", { class: "quiet" }, err.message)); }
 }
 
 function rolesTable(a) {
@@ -188,6 +262,9 @@ function storagePart(s) {
 
 let days = 14;
 const changesBox = h("div", {});
+// The people: who is let in, with a way to add one and to change each.
+const peopleBox = h("div", {});
+function draw(a) { peopleBox.replaceChildren(addForm(a), peopleTable(a)); }
 async function showChanges() {
   changesBox.replaceChildren(h("p", { class: "quiet" }, T.loading));
   try { changesBox.replaceChildren(changesTable(await ask(`/changes?days=${days}`))); }
@@ -196,21 +273,24 @@ async function showChanges() {
 
 document.querySelector(".lead").textContent = T.lead;
 (async () => {
-  get("auth/me").then(me => personMenu(me, document.getElementById("person"))).catch(() => {});
+  get("auth/me").then(who => { me = who; personMenu(who, document.getElementById("person")); }).catch(() => {});
   try {
     const [a, reported] = await Promise.all([ask(""), ask("/reported")]);
+    draw(a);
     const pick = h("select", { class: "days", onchange: e => { days = Number(e.target.value); showChanges(); } },
       [7, 14, 30, 90].map(n => { const o = h("option", { value: String(n) }, T.days(n)); if (n === days) o.selected = true; return o; }));
     out.replaceChildren(
       h("p", { class: "quiet" }, T.changedHow, " ", h("code", {}, "stiflyt2 access …")),
-      h("h2", {}, T.people), peopleTable(a),
+      h("h2", {}, T.people), peopleBox,
       h("h2", {}, T.nightly), part("/nightly", nightlyPart),
       h("h2", {}, T.kartverket), part("/kartverket", kartverketPart),
       h("h2", {}, T.storage), part("/storage", storagePart),
       h("h2", {}, T.changed, pick), changesBox,
       h("h2", {}, T.reported), h("p", { class: "quiet" }, T.reportedLead), reportedTable(reported),
+      h("h2", {}, T.accessChanges), accessBox,
       h("h2", {}, T.roles), rolesTable(a),
       h("h2", {}, T.features), featuresTable(a));
     showChanges();
+    showAccessChanges();
   } catch (err) { out.replaceChildren(h("p", { class: "quiet" }, err.message)); }
 })();

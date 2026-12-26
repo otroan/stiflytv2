@@ -39,8 +39,31 @@ the stone and the name lead back to the front page.
 - **Roles** and what each is a bundle of, and the **features** and how each
   stands (off, given, for everybody), with whom each is given to or taken from.
 
-It only shows. People, roles and features are changed from the command line
-on the server (`stiflyt2 access …`), as the database's owner.
+## Changing who is let in
+
+Since 2026-12-26 (M8) one with the feature changes who is let in from the page:
+**Add a person** (the address they sign in with, their name, their role), and
+for each person **Change**: their name and role, each feature given whatever
+the role says, taken from them, or as the role says, the areas and the
+associations' routes they may change (empty: everywhere), and **Take off the
+list** (their tokens stop working; what they changed stays under their name).
+**Changes to who is let in** lists who changed what, newest first.
+
+The service may not write in `access` itself. Each change goes through a
+function of the database's owner (import migration `0043`: `admin_person`,
+`admin_remove`, `admin_grant`, `admin_limit`), which asks first whether the one
+asking, by the address they signed in with, has the feature `admin` by the same
+rules the service follows, refuses a change to their own access (another with
+`admin` makes it, so nobody shuts themselves out), and keeps the change in
+`access.change_log`. Over the API: `POST /api/v1/admin/people`,
+`PATCH|DELETE /api/v1/admin/people/{e-mail}`,
+`PUT /api/v1/admin/people/{e-mail}/features/{feature}` (`{"given": true|false|null}`),
+`PUT /api/v1/admin/people/{e-mail}/limit` (`{"areas": [...], "maintainers": [...]}`),
+`GET /api/v1/admin/access-changes`.
+
+What the roles are a bundle of, and how a feature stands as a whole (off, given,
+for all), are still changed from the command line on the server
+(`stiflyt2 access …`), as the database's owner; so are tokens.
 
 As every new feature, it is given to nobody until it is said:
 

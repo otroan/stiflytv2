@@ -61,3 +61,18 @@ header.band .tstone { flex: none; filter: drop-shadow(0 1px 1px #0004); }
 header.band .where { font: 500 18px/1 var(--tight); opacity: .9; }
 header.band .person-box { margin-left: auto; }
 body.admin main { padding-top: 8px; }
+
+/* The admin page: changing who is let in (admin.js). */
+body.admin .person-form { padding: 8px 4px 12px; }
+body.admin .person-form .row, body.admin .add-person .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; margin: 6px 0; }
+body.admin .person-form label, body.admin .add-person label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+body.admin .person-form input, body.admin .person-form select, body.admin .person-form textarea,
+body.admin .add-person input, body.admin .add-person select { font: inherit; font-size: 15px; padding: 3px 6px; }
+body.admin .person-form textarea { min-width: 22rem; }
+body.admin .person-form .features { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+body.admin .feature-pick { display: flex; flex-direction: row !important; align-items: center; gap: 6px !important; }
+body.admin .feature-pick span { min-width: 6.5em; font-family: var(--tight); }
+body.admin tr.editing td { background: #f5f7f8; }
+body.admin .add-person { margin: 6px 0 10px; }
+body.admin .said { margin-top: 6px; font-size: 14px; }
+

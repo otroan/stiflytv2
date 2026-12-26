@@ -1,8 +1,11 @@
 """Who is let in, as what, and what has been changed: the page /admin, for whoever looks after the tool.
 
-The feature `admin` (ADR-005). It shows and changes nothing: who is listed, the roles and what each is a bundle of,
-and how a feature stands are changed from the command line (`stiflyt2 access`), as the database's owner. A token is
-named and counted, never shown.
+The feature `admin` (ADR-005). Since 2026-12-26 (M8) it changes who is let in as well: lists a person or changes
+their name and role, takes them off the list, gives or denies them a feature, limits them to areas and associations.
+The service may not write in `access` itself: each change goes through a function of the database's owner
+(import migration 0043) that asks first whether the one asking has the feature `admin`, refuses a change to their own
+access, and keeps the change in `access.change_log`. What the roles are a bundle of, and how a feature stands as a
+whole, are still changed from the command line (`stiflyt2 access`). A token is named and counted, never shown.
 """
 from __future__ import annotations
 
@@ -12,10 +15,13 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import psycopg
+
 from stiflyt2 import access, feedback, filestore, health, oauth, seasons
 from stiflyt2.config import settings
 from stiflyt2.domain import corrections
 from stiflyt2.features import feature
+from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 
 feature("admin", "see who is let in, as what, and what has been changed", "ask whoever runs Stiflyt")
@@ -156,3 +162,73 @@ def storage(conn) -> dict:
     except (filestore.Unreachable, OSError) as err:
         said["files"] = {"unreachable": str(err)}
     return said
+
+
+# --- changing who is let in (M8) --------------------------------------------------------------------------------------
+
+def _asking(asking: str | None) -> str:
+    if not asking:
+        raise access.Refused(tx("only one who signs in may change who is let in"))
+    return asking.strip().lower()
+
+
+def _call(conn, function: str, *args) -> None:
+    """One of the owner's functions (import migration 0043), with what it refuses said in words."""
+    try:
+        with conn.transaction():
+            conn.execute(f"SELECT access.{function}({', '.join(['%s'] * len(args))})", args)
+    except psycopg.errors.InsufficientPrivilege as err:
+        raise access.Refused(tx("not your own access: ask another with the feature admin") if "own access" in str(err)
+                             else tx("only one with the feature admin may change who is let in")) from err
+    except psycopg.errors.NoDataFound as err:
+        raise access.Refused(tx("{0} is not listed", args[1])) from err
+    except psycopg.errors.UniqueViolation as err:
+        raise access.Refused(tx("that name is another's already: changes are recorded by name, so two cannot share one")) from err
+    except psycopg.errors.ForeignKeyViolation as err:
+        raise access.Refused(tx("no such role")) from err
+    except psycopg.errors.CheckViolation as err:
+        raise access.Refused(tx("give the e-mail address the person signs in with, and their name")) from err
+
+
+def put_person(conn, asking: str | None, email: str, name: str, role: str) -> None:
+    """List a person, or change their name and role."""
+    email, name = (email or "").strip().lower(), " ".join((name or "").split())
+    if "@" not in email or not name:
+        raise access.Refused(tx("give the e-mail address the person signs in with, and their name"))
+    _call(conn, "admin_person", _asking(asking), email, name, role)
+
+
+def remove_person(conn, asking: str | None, email: str) -> None:
+    """Take a person off the list, and their tokens with them. What they changed stays under their name."""
+    _call(conn, "admin_remove", _asking(asking), (email or "").strip().lower())
+
+
+def set_feature(conn, asking: str | None, email: str, key: str, given: bool | None) -> None:
+    """Give a person a feature whatever their role says, deny it them, or (None) leave it to their role."""
+    if key not in features_known():
+        raise access.Refused(tx("no such feature: {0}", key))
+    _call(conn, "admin_grant", _asking(asking), (email or "").strip().lower(), key, given)
+
+
+def set_limit(conn, asking: str | None, email: str, areas: list[str] | None, maintainers: list[str] | None) -> None:
+    """Limit what a person may change to some areas, and to the routes of some associations; empty, no limit."""
+    areas = sorted({a.strip().lower() for a in areas or [] if a.strip()})
+    if any(len(a) != 3 or not a.isalpha() for a in areas):
+        raise access.Refused(tx("an area is three letters"))
+    maintainers = sorted({" ".join(m.split()) for m in maintainers or [] if m.strip()})
+    _call(conn, "admin_limit", _asking(asking), (email or "").strip().lower(), areas, maintainers)
+
+
+def features_known() -> set[str]:
+    from stiflyt2 import features
+    return set(features.load())
+
+
+def access_changes(conn, most: int = 60) -> list[dict]:
+    """The latest changes to who is let in made from the page, newest first: when, by whom, of whom, what."""
+    return _rows(conn, """SELECT c.at, c.by, coalesce(b.name, c.by) AS by_name, c.email, coalesce(p.name, c.email) AS name,
+                                 c.what, c.said
+                          FROM access.change_log c LEFT JOIN access.person p ON p.email = c.email
+                          LEFT JOIN access.person b ON b.email = c.by
+                          ORDER BY c.id DESC LIMIT %(n)s""", {"n": most})
+

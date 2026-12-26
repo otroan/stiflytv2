@@ -1,6 +1,7 @@
 """The admin page: who is let in, as what, and what has been changed. For one who has the feature `admin`; it shows
 and changes nothing, and never shows a token."""
 import psycopg
+import pytest
 from conftest import TEST_DB
 from fastapi.testclient import TestClient
 
@@ -63,3 +64,78 @@ def test_who_is_let_in_and_what_has_been_changed(loaded, monkeypatch):
             access.remove(owner, "kari@example.org")
             if owner.execute("SELECT 1 FROM access.person WHERE email = 'les@example.org'").fetchone():
                 access.remove(owner, "les@example.org")
+
+
+def test_who_is_let_in_is_changed_from_the_page_by_one_with_admin_and_never_their_own(loaded, monkeypatch):
+    """M8: the service changes `access` only through the owner's functions, which check the one asking."""
+    import psycopg as pg
+    from conftest import role_dsn
+    from test_auth import Google
+
+    from stiflyt2 import admin as admin_of
+    from stiflyt2.api import auth
+
+    ADMIN, KARI, PER = "boss@example.org", "kari@example.org", "per@example.org"
+    with pg.connect(dbname=TEST_DB, autocommit=True) as owner:
+        owner.execute("SET ROLE stiflyt2_owner")
+        try:
+            access.add(owner, ADMIN, "Bo Sjef", "editor", "test")
+            access.grant(owner, ADMIN, "admin", True, "test")
+            access.add(owner, PER, "Per Leser", "reader", "test")
+            with pg.connect(role_dsn("stiflyt2_api")) as api:
+                # The service may not write in access itself.
+                with pytest.raises(pg.errors.InsufficientPrivilege), api.transaction():
+                    api.execute("UPDATE access.person SET role = 'editor' WHERE email = %s", (PER,))
+                admin_of.put_person(api, ADMIN, KARI, "Kari Nordmann", "operations")
+                admin_of.set_feature(api, ADMIN, KARI, "issues", True)
+                admin_of.set_feature(api, ADMIN, KARI, "signs", False)
+                admin_of.set_limit(api, ADMIN, KARI, ["BRE", "jot"], ["DNT Oslo og omegn"])
+                admin_of.put_person(api, ADMIN, KARI, "Kari Nordmann", "editor")
+                api.commit()
+                kari = access.resolved(api, access.Person("Kari Nordmann", "editor", KARI))
+                assert "issues" in kari.features and "signs" not in kari.features
+                assert kari.may_areas == frozenset({"bre", "jot"}) and kari.may_maintainers == frozenset({"DNT Oslo og omegn"})
+                # Refused in words: one without admin; one's own; what is not there.
+                with pytest.raises(access.Refused, match="only one with the feature admin"):
+                    admin_of.set_feature(api, PER, KARI, "admin", True)
+                with pytest.raises(access.Refused, match="not your own access"):
+                    admin_of.set_feature(api, ADMIN, ADMIN, "admin", False)
+                with pytest.raises(access.Refused, match="no such feature"):
+                    admin_of.set_feature(api, ADMIN, KARI, "flying", True)
+                with pytest.raises(access.Refused, match="no such role"):
+                    admin_of.put_person(api, ADMIN, KARI, "Kari Nordmann", "pilot")
+                with pytest.raises(access.Refused, match="name is another's"):
+                    admin_of.put_person(api, ADMIN, KARI, "Per Leser", "editor")
+                with pytest.raises(access.Refused, match="only one who signs in"):
+                    admin_of.remove_person(api, None, KARI)
+                admin_of.set_feature(api, ADMIN, KARI, "signs", None)
+                admin_of.set_limit(api, ADMIN, KARI, [], [])
+                api.commit()
+                assert owner.execute("SELECT may_areas FROM access.person WHERE email = %s", (KARI,)).fetchone() == (None,)
+                told = admin_of.access_changes(api)
+                assert [c["what"] for c in told][:3] == ["limit", "feature", "person"] and told[0]["by_name"] == "Bo Sjef"
+
+            # Over HTTP, as the page asks it, signed in as one with admin.
+            monkeypatch.setattr(settings, "google_client_id", "client-id")
+            monkeypatch.setattr(settings, "google_client_secret", "client-secret")
+            monkeypatch.setattr(settings, "session_secret", "a secret for the tests only")
+            monkeypatch.setattr(settings, "public_url", "https://testserver")
+            monkeypatch.setattr(auth, "REMEMBER_S", 0)
+            monkeypatch.setattr(auth, "google", lambda: Google(email=ADMIN, email_verified=True, name="B"))
+            with TestClient(create_app(), base_url="https://testserver", follow_redirects=False) as client:
+                client.get(f"{V1}/auth/login")
+                client.get(f"{V1}/auth/callback")
+                made = client.post(f"{V1}/admin/people", json={"email": "ny@example.org", "name": "Ny Person", "role": "reader"})
+                assert made.status_code == 201, made.text
+                assert client.put(f"{V1}/admin/people/ny@example.org/features/issues", json={"given": True}).status_code == 200
+                assert client.patch(f"{V1}/admin/people/ny@example.org", json={"role": "operations"}).status_code == 200
+                own = client.put(f"{V1}/admin/people/{ADMIN}/features/admin", json={"given": False})
+                assert own.status_code == 403 and "own access" in own.json()["detail"]
+                listed = {p["email"]: p for p in client.get(f"{V1}/admin").json()["people"]}
+                assert listed["ny@example.org"]["role"] == "operations" and listed["ny@example.org"]["given"] == ["issues"]
+                assert client.delete(f"{V1}/admin/people/ny@example.org").status_code == 200
+                assert "ny@example.org" not in {p["email"] for p in client.get(f"{V1}/admin").json()["people"]}
+                assert client.get(f"{V1}/admin/access-changes").json()[0]["what"] == "removed"
+        finally:
+            owner.execute("DELETE FROM access.person WHERE email LIKE '%@example.org'")
+            owner.execute("DELETE FROM access.change_log")
