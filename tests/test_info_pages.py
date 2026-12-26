@@ -43,10 +43,15 @@ def test_about_without_a_build_stamp_says_so(client, monkeypatch, tmp_path):
     assert a["build"] is None and a["made_by"] is None
 
 
-@pytest.mark.parametrize("page", ["/om", "/hjelp"])
-def test_the_about_and_help_pages_are_there_in_both_languages(client, page):
+def test_the_help_page_is_there_in_both_languages(client):
     # As the guide: in the language the pages last left with the browser.
-    english = client.get(page)
-    norwegian = client.get(page, headers={"Cookie": "stiflyt2_lang=nb"})
+    english = client.get("/hjelp")
+    norwegian = client.get("/hjelp", headers={"Cookie": "stiflyt2_lang=nb"})
     assert english.status_code == norwegian.status_code == 200
     assert '<html lang="en">' in english.text and '<html lang="nb">' in norwegian.text
+
+
+def test_the_about_page_is_one_page_put_into_the_language_chosen_as_it_loads(client):
+    # F10: as the front page, its words are English, and the table of Norwegian puts them into Norwegian in the browser.
+    page = client.get("/om", headers={"Cookie": "stiflyt2_lang=nb"})
+    assert page.status_code == 200 and "lang/nb.js" in page.text and "common.js" in page.text and "About Stiflyt" in page.text

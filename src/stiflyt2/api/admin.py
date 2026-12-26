@@ -89,7 +89,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def page(request: Request) -> Response:
         """The page: who is let in, as what, and what has been changed. It asks the server for each part, which
         answers only one who has the feature."""
-        return pages.page(request, "admin.nb.html" if say.language() == "nb" else "admin.html")
+        return pages.page(request, "admin.html")         # one page: its words are put into the language chosen as it loads
 
     @app.get(V1)
     def people(_: May) -> dict:

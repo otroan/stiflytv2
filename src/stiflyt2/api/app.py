@@ -144,12 +144,12 @@ def create_app() -> FastAPI:
     @app.get("/om", include_in_schema=False)
     def about_page(request: Request) -> Response:
         """About Stiflyt: what is running, who made it, and the sources and their licences."""
-        return pages.page(request, ("about.nb.html" if say.language() == "nb" else "about.html"))
+        return pages.page(request, "about.html")         # one page: its words are put into the language chosen as it loads
 
     @app.get("/bok", include_in_schema=False)
     def book_page(request: Request) -> Response:
         """A page of a guidebook as it was scanned (the feature `books`): /bok?b=til-fots-i-norge-2005&s=124."""
-        return pages.page(request, ("book.nb.html" if say.language() == "nb" else "book.html"))
+        return pages.page(request, "book.html")          # one page: its words are put into the language chosen as it loads
 
     @app.get("/kom-i-gang", include_in_schema=False)
     def getting_started(request: Request) -> Response:

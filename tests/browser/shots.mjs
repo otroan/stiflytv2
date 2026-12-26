@@ -67,6 +67,7 @@ const PAGES = [
   ["admin", "/admin", `!/Henter/.test(document.getElementById("admin").textContent)`],
   ["kom-i-gang", "/kom-i-gang", "true"], ["hjelp", "/hjelp", "true"], ["om", "/om", `!/Henter/.test(document.body.textContent)`],
   ["veiledning", "/guide", "true"],
+  ["bok", "/bok?b=til-fots-i-norge-2005&s=124", `!/Henter|Laster/.test(document.getElementById("book").textContent)`],
 ];
 const only = (process.env.PAGES || "").split(",").filter(Boolean);
 for (const [label, width, height, scale, mobile] of [["pc", 1440, 900, 1, false], ["mobil", 390, 844, 2, true]]) {
