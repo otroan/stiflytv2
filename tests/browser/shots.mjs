@@ -19,6 +19,13 @@ mkdirSync(OUT, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "stiflyt2-shots-"));
 const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--lang=nb-NO", "--accept-lang=nb-NO", `--user-data-dir=${profile}`,
   `--remote-debugging-port=${PORT}`, "--window-size=1440,900", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+// The browser goes when the walk ends, also when it is stopped or fails half-way, and then its profile: not before,
+// as a browser writes to it while it goes.
+const gone = new Promise(r => chrome.once("exit", r));
+const quit = async code => { chrome.kill(); await Promise.race([gone, sleep(5000)]); rmSync(profile, { recursive: true, force: true }); process.exit(code); };
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => quit(1));
+for (const fault of ["uncaughtException", "unhandledRejection"]) process.on(fault, e => { console.error(e); quit(1); });
+process.on("exit", () => chrome.kill());
 let target;
 for (let i = 0; i < 40 && !target; i++) {
   await sleep(250);
@@ -86,4 +93,4 @@ for (const [label, width, height, scale, mobile] of [["pc", 1440, 900, 1, false]
 }
 if (thrown.length) console.log(`thrown: ${[...new Set(thrown)].slice(0, 5).join(" | ")}`);
 console.log(`features: ${await js(`(typeof me !== "undefined" && me && me.features || []).join(",")`)}`);
-ws.close(); chrome.kill(); await sleep(300); rmSync(profile, { recursive: true, force: true });
+ws.close(); await quit(0);

@@ -22,9 +22,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const profile = mkdtempSync(join(tmpdir(), "stiflyt2-smoke-"));
 // The walk reads the pages in English: the browser is one set to English, whatever the machine it runs on is set to.
 const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--lang=en-US", "--accept-lang=en-US", `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, "--window-size=1500,1050", "about:blank"], { stdio: "ignore" });
+// The browser goes when the walk ends, also when it is stopped or fails half-way, and then its profile: not before,
+// as a browser writes to it while it goes.
+const gone = new Promise(r => chrome.once("exit", r));
+const quit = async code => { chrome.kill(); await Promise.race([gone, sleep(5000)]); rmSync(profile, { recursive: true, force: true }); process.exit(code); };
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => quit(1));
+for (const fault of ["uncaughtException", "unhandledRejection"]) process.on(fault, e => { console.error(e); quit(1); });
+process.on("exit", () => chrome.kill());
 let target;
 for (let i = 0; i < 60 && !target; i++) { await sleep(500); try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === "page"); } catch {} }
-if (!target) { console.error("Chrome did not start"); process.exit(2); }
+if (!target) { console.error("Chrome did not start"); await quit(2); }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener("open", r));
 let seq = 0;
@@ -1406,5 +1413,4 @@ const unasked = refused.filter(r => !r.startsWith("403 /api/v1/signs/undo") && !
 check("the service answered every request of its own", unasked.length === 0, unasked.join(" | "));
 check("nothing was changed", stopped.length === 0, stopped.join(" | "));
 console.log(failed.length ? `\n${failed.length} failed` : "\nall passed");
-ws.close(); chrome.kill(); await sleep(300); rmSync(profile, { recursive: true, force: true });
-process.exit(failed.length ? 1 : 0);
+ws.close(); await quit(failed.length ? 1 : 0);

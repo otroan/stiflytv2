@@ -18,9 +18,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const profile = mkdtempSync(join(tmpdir(), "stiflyt2-field-"));
 const chrome = spawn(CHROME, ["--headless=new", "--no-first-run", "--lang=en-US", "--accept-lang=en-US", `--user-data-dir=${profile}`,
   `--remote-debugging-port=${PORT}`, "about:blank"], { stdio: "ignore" });
+// The browser goes when the walk ends, also when it is stopped or fails half-way, and then its profile: not before,
+// as a browser writes to it while it goes.
+const gone = new Promise(r => chrome.once("exit", r));
+const quit = async code => { chrome.kill(); await Promise.race([gone, sleep(5000)]); rmSync(profile, { recursive: true, force: true }); process.exit(code); };
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => quit(1));
+for (const fault of ["uncaughtException", "unhandledRejection"]) process.on(fault, e => { console.error(e); quit(1); });
+process.on("exit", () => chrome.kill());
 let version;
 for (let i = 0; i < 60 && !version; i++) { await sleep(500); try { version = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json(); } catch {} }
-if (!version) { console.error("Chrome did not start"); process.exit(2); }
+if (!version) { console.error("Chrome did not start"); await quit(2); }
 
 // One connection to the browser, with a session for each target: the page, and its service worker.
 const ws = new WebSocket(version.webSocketDebuggerUrl);
@@ -73,7 +80,7 @@ const spot = JSON.parse(await js(`(() => { const s = shown.find(s => s.routes.so
 check(`a route of ${AREA} is on the map`, Boolean(spot), JSON.stringify(spot));
 check("the service worker takes the page the first time", await until(`navigator.serviceWorker.controller !== null`, 60));
 check("and keeps the routes read before it came", await until(`(async () => Boolean(await caches.match(new URL("owned/routes.geojson?season=summer&area=${AREA}", API).href)))()`, 60));
-if (!spot) process.exit(1);
+if (!spot) await quit(1);
 await page("Emulation.setGeolocationOverride", { latitude: spot.lat, longitude: spot.lon, accuracy: 8 });
 
 // Opened again: the service worker has the page now, and the position is on the route.
@@ -224,5 +231,4 @@ await setOffline(false);
 check("no sheet said null or undefined", !nulls.length, nulls.join(" | "));
 check("the page threw nothing", thrown.length === 0, thrown.join(" | "));
 console.log(failed.length ? `\n${failed.length} failed` : "\nall passed");
-ws.close(); chrome.kill(); await sleep(300); rmSync(profile, { recursive: true, force: true });
-process.exit(failed.length ? 1 : 0);
+ws.close(); await quit(failed.length ? 1 : 0);
