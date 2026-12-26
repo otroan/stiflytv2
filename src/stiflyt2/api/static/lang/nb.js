@@ -1805,7 +1805,6 @@ const NB = {
 "To the front page: the areas, the routes and the signs": "Til forsiden: områdene, rutene og skiltene",
 "Your latest changes": "Dine siste endringer",
 "Your latest changes in the map: go back to before any of them in one go.": "Dine siste endringer i kartet: gå tilbake til før en av dem på én gang.",
-"‹ Front page": "‹ Forside",
 "The next number nobody has used in the area": "Det neste nummeret ingen har brukt i området",
 "Next free: {0}": "Neste ledige: {0}",
 "kept back: {0}": "holdt av: {0}",

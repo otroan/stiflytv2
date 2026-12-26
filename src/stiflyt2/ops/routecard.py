@@ -440,7 +440,7 @@ def render(card: dict, owners: dict | None = None, by: str | None = None) -> str
     f, parts = card["facts"], card["parts"]
     route = f["route"]
     title = f"{card['code']} {route.get('name') or ''}".strip()
-    body = [(f'<header class="band">{STONE}<div><div class="kind">{tx("Route card")}</div><h1><span class="code">{e(card["code"])}</span> '
+    body = [(f'<header class="band"><a class="home" href="/" title="{e(tx("The front page"))}">{STONE}</a><div><div class="kind">{tx("Route card")}</div><h1><span class="code">{e(card["code"])}</span> '
              f'{e(route.get("name") or "")}</h1></div></header>')]
     for n in card["notices"]:
         body.append(f'<div class="notice"><strong>{e(tx(ISSUE_WORDS.get(n["kind"], n["says"])))}</strong> '
@@ -634,6 +634,7 @@ body {{ margin: 0; background: #e8ecef; color: var(--ink); font: 14px/1.42 "Barl
 .tools button {{ font: 600 14px "Barlow Semi Condensed", sans-serif; padding: 6px 14px; border: 1px solid #b4bec6; border-radius: 4px; background: #fff; cursor: pointer; }}
 header.band {{ display: flex; align-items: center; gap: 12px; margin: 0 -20px 12px; padding: 12px 20px; background: var(--band); color: #fff; }}
 header.band svg {{ flex: none; filter: drop-shadow(0 1px 1px #0004); }}
+header.band a.home {{ display: flex; flex: none; }}
 header .kind {{ font: 600 12px "Barlow Semi Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }}
 h1 {{ margin: 0; font: 700 25px/1.1 "Barlow Semi Condensed", sans-serif; }}
 h1 .code {{ font-weight: 700; margin-right: 4px; }}
