@@ -129,7 +129,8 @@ organisations.
 
 ## The tools
 
-The tools call the same domain functions as the map (`src/stiflyt2/api/mcp.py`):
+The tools call the same domain functions as the map (`api/route_tools.py`, `api/sign_tools.py`, and each
+feature's in its own module; the protocol is `api/mcp.py`):
 
 - **Looking**: `find`, `route` (with its stretches and their ids), `area`,
   `areas`, `checks`, `proposed`, `turrutebasen`, `what_is_here`, `mapped_way`,

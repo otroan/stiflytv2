@@ -110,7 +110,7 @@ def test_a_few_metres_inside_one_arrival_point_are_reported_as_a_segment_to_remo
     a, = conn.execute("""SELECT r.a_node::text FROM core.edge e
                          JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s""",
                       (edge,)).fetchone()
-    routes._revise(conn, edge, AUTHOR, nodes=(a, a))
+    routes.stretches._revise(conn, edge, AUTHOR, nodes=(a, a))
     found = [c for c in corrections.corrections(conn, "bre") if c["lokalid"] == lokalid]
     assert [c["change"] for c in found] == ["delete"]
     assert "begins and ends at the same junction" in found[0]["text"]

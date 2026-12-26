@@ -212,11 +212,11 @@ def test_a_link_that_a_route_walks_is_not_retired_with_the_access_point(conn):
     primary = conn.execute("SELECT primary_node_id FROM core.place WHERE id = %s", (place_id,)).fetchone()[0]
     route = str(conn.execute("INSERT INTO core.route (code, code_provisional, reviewed) "
                              "VALUES ('link-test', false, false) RETURNING id").fetchone()[0])
-    walked = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(a.geom, b.geom) FROM core.node a, core.node b
+    walked = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(a.geom, b.geom) FROM core.node a, core.node b
                                                WHERE a.id = %(a)s AND b.id = %(b)s)""",
                               {"a": str(node), "b": str(primary)}, str(node), str(primary),
                               "connector", "drawn", None, None, season="summer")
-    routes._add_legs(conn, route, [walked])
+    routes.common._add_legs(conn, route, [walked])
     places.remove_access_point(conn, place_id, str(node), AUTHOR)
     assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (walked,)).fetchone() == ("active",)
 
@@ -295,7 +295,7 @@ def test_two_places_that_are_one_are_made_one_and_what_lies_round_a_place_is_lis
     route = routes.make(conn, one(conn, "SELECT id FROM source_index.route WHERE label = 'bre18'"), AUTHOR)
     end = routes.detail(conn, route)["ends"][0]
     x, y = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM core.node WHERE id = %s", (end["id"],)).fetchone()
-    beside = routes._node_at(conn, f"SRID=25833;POINT({x + 120:.2f} {y:.2f})")
+    beside = routes.common._node_at(conn, f"SRID=25833;POINT({x + 120:.2f} {y:.2f})")
     hut = places.at_node(conn, beside, AUTHOR, "Hytta ved veien")
 
     # Round the hut: the route ends 120 m off, at no arrival point of it.

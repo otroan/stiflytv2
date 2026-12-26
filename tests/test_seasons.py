@@ -76,7 +76,7 @@ def test_no_route_runs_over_a_stretch_of_the_other_season(conn):
     winter = routes.make(conn, candidate(conn, "bre8v", "winter_route"), AUTHOR)
     theirs = conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s LIMIT 1", (winter,)).fetchone()[0]
     with pytest.raises(places.Invalid, match="a summer route does not run over a winter route's stretch"):
-        routes._add_legs(conn, summer, [theirs])
+        routes.common._add_legs(conn, summer, [theirs])
     with pytest.raises(places.Invalid, match="different seasons"):
         routes.absorb(conn, summer, winter, AUTHOR)
     with pytest.raises(places.Invalid, match="its own season only"):

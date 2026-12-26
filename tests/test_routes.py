@@ -459,7 +459,7 @@ def test_a_stretch_is_redrawn_a_junction_moved_and_a_route_carried_on(conn):
         routes.add_stretch(conn, route["id"], longer["version"], AUTHOR, segment_id=onward)
     with pytest.raises(places.Invalid, match="does not touch"):
         routes.add_stretch(conn, route["id"], longer["version"], AUTHOR, segment_id=FAR)
-    routes.remove_leg(conn, route["id"], longer["version"], routes._segment_edges(
+    routes.remove_leg(conn, route["id"], longer["version"], routes.common._segment_edges(
         conn, AUTHOR, "t.id = %(id)s", onward, season="summer")[0], AUTHOR)
     assert str(routes.owner_of(conn, candidate(conn, "bre18"))) == str(route["id"])
 
@@ -485,12 +485,12 @@ def test_a_stretch_is_redrawn_a_junction_moved_and_a_route_carried_on(conn):
     # A spur makes a third end. Each end is told with its twig, the stretches in to the fork,
     # so that the end that does not belong can be taken out in one go.
     fork = next(n["id"] for n in after["nodes"] if n["id"] not in {e["id"] for e in after["ends"]})
-    spur = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(n.geom, ST_Translate(n.geom, 20, 20))
+    spur = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(n.geom, ST_Translate(n.geom, 20, 20))
                                              FROM core.node n WHERE n.id = %(n)s)""", {"n": fork},
-                            fork, routes._node_at(conn, conn.execute(
+                            fork, routes.common._node_at(conn, conn.execute(
                                 "SELECT ST_Translate(geom, 20, 20) FROM core.node WHERE id = %s",
                                 (fork,)).fetchone()[0]), "trail", "drawn", True, True, season="summer")
-    routes._add_legs(conn, route["id"], [spur])
+    routes.common._add_legs(conn, route["id"], [spur])
     forked = routes.detail(conn, route["id"])
     assert forked["shape"] == "branched" and len(forked["twigs"]) == 3
     assert forked["twigs"][0]["edges"] == [spur] and forked["twigs"][0]["metres"] == 28
@@ -499,10 +499,10 @@ def test_a_stretch_is_redrawn_a_junction_moved_and_a_route_carried_on(conn):
 
     # A short loop inside one arrival point does not make the route look branched.
     end = after["ends"][0]["id"]
-    loop = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[n.geom, ST_Translate(n.geom, 2, 0), n.geom])
+    loop = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[n.geom, ST_Translate(n.geom, 2, 0), n.geom])
                                              FROM core.node n WHERE n.id = %(n)s)""", {"n": end},
                             end, end, "trail", "adopted", True, True, season="summer")
-    routes._add_legs(conn, route["id"], [loop])
+    routes.common._add_legs(conn, route["id"], [loop])
     looped = routes.detail(conn, route["id"])
     assert looped["shape"] == "line" and len(looped["ends"]) == 2
 
@@ -658,7 +658,7 @@ def test_a_stretch_is_divided_where_a_route_is_to_stop_beside_it(conn):
     assert [p[1] for p in parts] == [1, 2] and abs(parts[0][2] + parts[1][2] - metres) <= 1
     assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (edge,)).fetchone() == ("retired",)
     # A candidate made yours later gets every part of a divided segment.
-    assert set(routes._segment_edges(conn, AUTHOR, "t.id = %(id)s", lokalid, season="summer")) == {p[0] for p in parts}
+    assert set(routes.common._segment_edges(conn, AUTHOR, "t.id = %(id)s", lokalid, season="summer")) == {p[0] for p in parts}
 
     # Divided and otherwise alike, the segment is still what Turrutebasen has: nothing to report but the new
     # route's number on it.
@@ -787,15 +787,15 @@ def test_two_stretches_that_leave_a_junction_together_are_cut_back_to_where_they
     was = lengths()
     before = {r: routes.detail(conn, r)["length"]["on_foot_m"] for r in (bre18, bre20)}
     with conn.transaction(force_rollback=True):
-        assert routes._to_where_they_part(conn, [node], AUTHOR) == 1
+        assert routes.lines._to_where_they_part(conn, [node], AUTHOR) == 1
     kind, season, from_a = conn.execute("""SELECT r.kind, e.season, r.a_node = %s FROM core.edge e
                                            JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s""",
                                         (node, mine)).fetchone()
     own = {"edge": mine, "f": 60 / mine_m, "along_m": 60.0, "kind": kind, "season": season, "from_a": from_a}
     # Moved along bre18's own stretch, bre20's goes on with the stretch of both that is cut back with it.
-    assert routes._move_along(conn, node, AUTHOR, own, dry_run=True) == {
+    assert routes.lines._move_along(conn, node, AUTHOR, own, dry_run=True) == {
         "outcome": "along", "metres": 60, "carried": True, "cut_back": 1}
-    routes._move_along(conn, node, AUTHOR, own, dry_run=False)
+    routes.lines._move_along(conn, node, AUTHOR, own, dry_run=False)
     now = lengths()
     assert now[mine] == pytest.approx(was[mine] - 60, abs=1) and now[both] == pytest.approx(was[both] - 60, abs=1)
     assert now[theirs] == pytest.approx(was[theirs] + 60, abs=1)
@@ -821,7 +821,7 @@ def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stret
         return routes.detail(conn, route)
 
     untouched = lines()
-    nodes, edges = routes._in_order(conn, route)
+    nodes, edges = routes.ends._in_order(conn, route)
     end, inner = nodes[-1], nodes[-2]
     spot = {n["id"]: (n["lon"], n["lat"]) for n in made["nodes"]}
 
@@ -834,7 +834,7 @@ def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stret
     # Dropped where it used to end, it is carried on along the stretch that still runs there.
     told = routes.move_end(conn, route, cut["version"], AUTHOR, inner, *spot[end])
     assert (told["added"], told["dropped"], told["new"]) == (1, 0, 0)
-    assert routes._in_order(conn, route)[1] in (edges, edges[::-1]) and lines() == untouched
+    assert routes.ends._in_order(conn, route)[1] in (edges, edges[::-1]) and lines() == untouched
     with pytest.raises(places.Invalid, match="already ends there"):
         routes.move_end(conn, route, now()["version"], AUTHOR, end, *spot[end])
     with pytest.raises(places.Invalid, match="not an end"):
@@ -844,11 +844,11 @@ def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stret
     # that way. The stretch it used stays where it is, for whoever else walks it.
     grabbed = edges[1]
     before, after = nodes[1], nodes[2]
-    side = routes._node_at(conn, conn.execute(
+    side = routes.common._node_at(conn, conn.execute(
         "SELECT ST_Translate(ST_LineInterpolatePoint(r.geom, 0.5), 150, 150) FROM core.edge e "
         "JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s", (grabbed,)).fetchone()[0])
     for a, b in ((before, side), (side, after)):
-        routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(x.geom, y.geom) FROM core.node x, core.node y
+        routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(x.geom, y.geom) FROM core.node x, core.node y
                                           WHERE x.id = %(a)s AND y.id = %(b)s)""", {"a": a, "b": b},
                          a, b, "trail", "drawn", True, True, season="summer")
     untouched = lines()
@@ -856,7 +856,7 @@ def test_an_end_is_moved_and_a_route_sent_another_way_without_touching_any_stret
                       "FROM core.node WHERE id = %s", (side,)).fetchone()
     told = routes.send_via(conn, route, now()["version"], AUTHOR, grabbed, *at)
     assert (told["added"], told["dropped"]) == (2, 1)
-    round_about = routes._in_order(conn, route)
+    round_about = routes.ends._in_order(conn, route)
     assert side in round_about[0] and grabbed not in round_about[1] and now()["shape"] == "line"
     assert lines() == untouched
     with pytest.raises(places.Invalid, match="already goes there"):
@@ -1198,7 +1198,7 @@ def test_an_end_is_carried_on_along_mapped_paths_where_no_stretch_leads(loaded, 
 
             # Let go on the arrival point of a hut that lies beside the end, with no stretch to it: the end
             # itself is the nearest junction, but the mark is what was meant.
-            hut = routes._node_at(conn, f"SRID=25833;POINT({tx + 300 + 12:.2f} {ty + 250 + 16:.2f})")
+            hut = routes.common._node_at(conn, f"SRID=25833;POINT({tx + 300 + 12:.2f} {ty + 250 + 16:.2f})")
             places.at_node(conn, hut, AUTHOR, "Hytta ved enden")
             hut_lon, hut_lat = conn.execute("SELECT ST_X(g), ST_Y(g) FROM (SELECT ST_Transform(geom, 4326) AS g "
                                             "FROM core.node WHERE id = %s) n", (hut,)).fetchone()
@@ -1582,7 +1582,7 @@ def test_an_end_dropped_on_the_routes_own_start_closes_it_as_a_round_trip(conn):
     start, end = before["ends"]
     places.at_node(conn, start["id"], AUTHOR, "Starten")
     # Another way back from its end to its start, which the route does not use.
-    back = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[b.geom,
+    back = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[b.geom,
             ST_Translate(ST_Centroid(ST_Collect(a.geom, b.geom)), 400, 400), a.geom])
         FROM core.node a, core.node b WHERE a.id = %(a)s AND b.id = %(b)s)""",
         {"a": start["id"], "b": end["id"]}, end["id"], start["id"], "trail", "drawn", None, None, season="summer")
@@ -1630,7 +1630,7 @@ def test_a_route_is_kept_without_being_published(conn):
     before = routes.detail(conn, route)
     start, end = before["ends"]
     # Carried round to its start along a stretch that Turrutebasen does not have.
-    routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[b.geom,
+    routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[b.geom,
             ST_Translate(ST_Centroid(ST_Collect(a.geom, b.geom)), 400, 400), a.geom])
         FROM core.node a, core.node b WHERE a.id = %(a)s AND b.id = %(b)s)""",
         {"a": start["id"], "b": end["id"]}, end["id"], start["id"], "trail", "drawn", None, None, season="summer")
@@ -1692,11 +1692,11 @@ def test_a_route_that_runs_double_between_two_junctions_is_not_one_line(conn):
         JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision r ON r.id = e.current_revision_id
         WHERE l.route_id = %s ORDER BY l.seq LIMIT 1""", (route,)).fetchone()
     # One more stretch between the two junctions of its first stretch, bowing out beside it.
-    beside = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[a.geom,
+    beside = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[a.geom,
             ST_Translate(ST_Centroid(ST_Collect(a.geom, b.geom)), 0, %(far)s), b.geom])
         FROM core.node a, core.node b WHERE a.id = %(a)s AND b.id = %(b)s)""",
         {"a": a, "b": b, "far": metres}, a, b, "trail", "adopted", True, True, season="summer")
-    routes._add_legs(conn, route, [beside])
+    routes.common._add_legs(conn, route, [beside])
 
     twice = routes.detail(conn, route)
     assert twice["shape"] == "doubled"         # not a fork, and not a line: one stretch more than a line has
@@ -1801,12 +1801,12 @@ def test_a_line_laid_on_the_mapped_paths_has_no_spur_out_and_back():
     """hul23: between two parts that ran beside a path, the way found went 75 m up a side path and back (gap 635).
     The spur is cut out; the ends stay; a hairpin whose two sides are apart is no spur."""
     there = [(0.0, 0.0), (100.0, 0.0), (100.0, 40.0), (100.2, 0.5), (200.0, 0.0)]
-    laid = routes._unspike(there)
+    laid = routes.beside._unspike(there)
     assert laid[0] == (0.0, 0.0) and laid[-1] == (200.0, 0.0)
-    assert max(y for _, y in laid) < 2 and routes._spike(laid) is None
+    assert max(y for _, y in laid) < 2 and routes.beside._spike(laid) is None
     hairpin = [(0.0, 0.0), (100.0, 0.0), (100.0, 20.0), (0.0, 20.0)]
-    assert routes._unspike(hairpin) == hairpin
-    assert routes._unspike([(0.0, 0.0), (5.0, 0.0)]) == [(0.0, 0.0), (5.0, 0.0)]
+    assert routes.beside._unspike(hairpin) == hairpin
+    assert routes.beside._unspike([(0.0, 0.0), (5.0, 0.0)]) == [(0.0, 0.0), (5.0, 0.0)]
 
 
 def test_a_junction_a_route_goes_out_of_and_back_into_is_joined_where_the_two_stretches_part(conn):
@@ -1840,7 +1840,7 @@ def test_a_junction_a_route_goes_out_of_and_back_into_is_joined_where_the_two_st
     # The other stretch is drawn to leave the junction along the 60 m in to there, and on as it went.
     routes.redraw(conn, two, AUTHOR, from_node(short, 0, 1, 10)[1:] + from_node(two, 0.2, 0.95, 50))
     before = routes.detail(conn, route)["length"]["on_foot_m"]
-    assert routes._to_where_they_part(conn, [node], AUTHOR) == 1
+    assert routes.lines._to_where_they_part(conn, [node], AUTHOR) == 1
     after = routes.detail(conn, route)
     assert after["shape"] == "line" and before - after["length"]["on_foot_m"] > 100
     assert short not in {e for (e,) in conn.execute("SELECT edge_id::text FROM core.route_leg WHERE route_id = %s", (route,))}
@@ -1877,14 +1877,14 @@ def test_a_route_carried_on_beside_a_stretch_of_another_route_is_put_on_that_str
     far = conn.execute(f"""INSERT INTO core.node (geom) SELECT ST_LineInterpolatePoint(r.geom, {cut})
                            FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %s
                            RETURNING id::text""", (edge,)).fetchone()[0]
-    new = routes._new_edge(conn, AUTHOR, f"""(SELECT {line} FROM core.edge e
+    new = routes.common._new_edge(conn, AUTHOR, f"""(SELECT {line} FROM core.edge e
                                               JOIN core.edge_revision r ON r.id = e.current_revision_id WHERE e.id = %(e)s)""",
                            {"e": edge}, node, far, "trail", "drawn", None, None, season="summer")
     conn.execute("INSERT INTO core.route_leg (route_id, seq, edge_id, reversed) VALUES (%s, 999, %s, false)", (other, new))
-    routes._reorder(conn, other)
+    routes.common._reorder(conn, other)
     conn.execute("UPDATE core.edge SET created_at = now() - interval '1 hour' WHERE id <> %s", (new,))
     before = routes.detail(conn, other)["length"]["on_foot_m"]
-    assert routes._onto_shared(conn, other, AUTHOR) == 1
+    assert routes.ends._onto_shared(conn, other, AUTHOR) == 1
     after = routes.detail(conn, other)
     assert after["shape"] == "line" and abs(after["length"]["on_foot_m"] - before) <= 2
     assert conn.execute("SELECT status FROM core.edge WHERE id = %s", (new,)).fetchone() == ("retired",)

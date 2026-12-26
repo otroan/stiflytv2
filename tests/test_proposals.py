@@ -31,12 +31,12 @@ def test_a_short_extra_end_is_proposed_taken_out_and_a_long_one_is_not(conn):
     def spur(metres):
         fork = next(n["id"] for n in routes.detail(conn, route)["nodes"]
                     if n["id"] not in {e["id"] for e in routes.detail(conn, route)["ends"]})
-        end = routes._node_at(conn, conn.execute(
+        end = routes.common._node_at(conn, conn.execute(
             "SELECT ST_Translate(geom, %s, 0) FROM core.node WHERE id = %s", (metres, fork)).fetchone()[0])
-        edge = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(a.geom, b.geom) FROM core.node a,
+        edge = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(a.geom, b.geom) FROM core.node a,
                                                    core.node b WHERE a.id = %(a)s AND b.id = %(b)s)""",
                                 {"a": fork, "b": end}, fork, end, "trail", "drawn", True, True, season="summer")
-        routes._add_legs(conn, route, [edge])
+        routes.common._add_legs(conn, route, [edge])
         return edge
 
     with conn.transaction(force_rollback=True):
@@ -105,10 +105,10 @@ def test_pieces_lying_close_are_proposed_joined_and_a_loop_taken_out(conn, monke
 
     # A few metres that begin and end at the same junction.
     end = joined["ends"][0]["id"]
-    loop = routes._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[n.geom, ST_Translate(n.geom, 2, 0), n.geom])
+    loop = routes.common._new_edge(conn, AUTHOR, """(SELECT ST_MakeLine(ARRAY[n.geom, ST_Translate(n.geom, 2, 0), n.geom])
                                              FROM core.node n WHERE n.id = %(n)s)""", {"n": end},
                             end, end, "trail", "adopted", True, True, season="summer")
-    routes._add_legs(conn, route, [loop])
+    routes.common._add_legs(conn, route, [loop])
     offered = [p for p in proposals.proposals(conn, "bre") if p["kind"] == "loop"]
     assert [p["action"] for p in offered] == [{"kind": "loop", "edge": loop}]
     assert "begin and end at the same junction out of bre18" in offered[0]["text"]

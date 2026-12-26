@@ -69,7 +69,7 @@ area's own, by code or by being added.
   one came, and is not somewhere the post points to already (decided 2026-11-17, from the post at Viva: Sprongdalshytta 2,5 km, and on to
   Arentzbu 19 km and Sota sæter 22 km; Slæom would be 26 and is left out).
   Such a sign says past which place it leads. `NEAR_KM` and `ONWARD_KM` in
-  `ops/signs.py`. In Breheimen that is 6 signs at 3 of 62 sites, in
+  `ops/signs/common.py`. In Breheimen that is 6 signs at 3 of 62 sites, in
   Jotunheimen 25 at 10 of 113; one that is not wanted is taken out.
 - A **name sign on top** ("A name sign on top" on a post): a sign with the
   name of the place and no arrow, for where nothing else says where one is.

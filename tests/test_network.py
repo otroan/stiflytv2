@@ -29,12 +29,12 @@ def drawn(conn, route_id, edge, start_m, end_m):
                                 ST_LineInterpolatePoint(r.geom, 0.51)) + pi() / 2 AS az
               FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
               WHERE e.id = %(edge)s) x""", {"edge": edge, "s": start_m, "e": end_m}).fetchone()
-    a, b = (routes._node_at(conn, conn.execute(
+    a, b = (routes.common._node_at(conn, conn.execute(
         f"SELECT {end}(ST_GeomFromEWKT(%s))", (wkt,)).fetchone()[0])
         for end in ("ST_StartPoint", "ST_EndPoint"))
-    new = routes._new_edge(conn, AUTHOR, "ST_GeomFromEWKT(%(wkt)s)", {"wkt": wkt}, a, b,
+    new = routes.common._new_edge(conn, AUTHOR, "ST_GeomFromEWKT(%(wkt)s)", {"wkt": wkt}, a, b,
                            "trail", "drawn", True, True, season="summer")
-    routes._add_legs(conn, route_id, [new])
+    routes.common._add_legs(conn, route_id, [new])
     return new
 
 
@@ -129,10 +129,10 @@ def test_ends_that_stop_short_touch_or_cross_are_found(conn):
                               FROM core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
                               JOIN core.node n ON n.id = r.a_node WHERE e.id = %s""",
                            (longest,)).fetchone()[0]
-        a, b = (routes._node_at(conn, conn.execute(
+        a, b = (routes.common._node_at(conn, conn.execute(
             f"SELECT {pt}(ST_GeomFromEWKT(%s))", (end,)).fetchone()[0])
             for pt in ("ST_StartPoint", "ST_EndPoint"))
-        routes._add_legs(conn, route, [routes._new_edge(
+        routes.common._add_legs(conn, route, [routes.common._new_edge(
             conn, AUTHOR, "ST_GeomFromEWKT(%(wkt)s)", {"wkt": end}, a, b, "trail", "drawn", True, True, season="summer")])
         found = network.validate(conn, [route])
         assert found["parts"] == 1 and not {"near", "touch", "crossing", "island"} & set(kinds(found))

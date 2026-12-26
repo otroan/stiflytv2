@@ -257,10 +257,10 @@ def test_a_route_in_pieces_is_walked_one_piece_after_the_other_and_climbs_nothin
             "nodes": {"south edge", "summit", "Spiterstulen"}, "west": (0, 0)}
     up = {"order": [("u1", False)], "ends": ["north edge", "Juvvasshytta"], "start": "north edge",
           "nodes": {"north edge", "Juvvasshytta"}, "west": (2, 2)}
-    walk = routes._walked_through([down, up], at)
+    walk = routes.common._walked_through([down, up], at)
     assert [p["start"] for p in walk] == ["Juvvasshytta", "south edge"]       # not: down to the hut, and up to the ice again
     assert walk[0]["order"] == [("u1", True)] and walk[0]["ends"] == ["Juvvasshytta", "north edge"] and walk[1] is down
-    assert routes._walked_through([down], at) == [down]
+    assert routes.common._walked_through([down], at) == [down]
 
     # A route with a stretch taken out of its middle is two pieces. Each is climbed for itself.
     route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)

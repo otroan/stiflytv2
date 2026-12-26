@@ -2,7 +2,7 @@
 
 Status: accepted 2026-11-14 by the route responsible. Builds on
 [ADR-002](ADR-002-places-access-points-connectors.md). The first step is built
-(domain migration `d0003`, `src/stiflyt2/domain/routes.py`, the route panel in
+(domain migration `d0003`, `src/stiflyt2/domain/routes/`, the route panel in
 the viewer).
 
 ## The problem

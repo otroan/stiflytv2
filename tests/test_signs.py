@@ -57,22 +57,22 @@ def test_two_routes_that_reach_a_place_by_different_ways_have_a_sign_each():
 
     # bre8 goes over the glacier and bre9 round it: they set out along one stretch, and are two signs.
     over, round_it = reached("bre8", "e a b", 22_227, {"kind": "glacier", "after_m": 7_574, "from": "x"}), reached("bre9", "e c d", 24_272)
-    apart = signs._shared({("hut", "bre8"): over, ("hut", "bre9"): round_it})
+    apart = signs.sites._shared({("hut", "bre8"): over, ("hut", "bre9"): round_it})
     assert [(s["routes"], s["apart"], s["metres"], bool(s["via"])) for s in apart] == [
         (["bre8"], "bre8", 22_227, True), (["bre9"], "bre9", 24_272, False)]
     # A third route that goes the way bre9 goes shares its sign; a sign alone along its stretch needs no telling apart.
-    with_it = signs._shared({1: over, 2: round_it, 3: reached("bre10", "e c d", 24_272)})
+    with_it = signs.sites._shared({1: over, 2: round_it, 3: reached("bre10", "e c d", 24_272)})
     assert [(s["routes"], s["apart"]) for s in with_it] == [(["bre8"], "bre8"), (["bre9", "bre10"], "bre9")]
-    assert [(s["routes"], s["apart"]) for s in signs._shared({1: round_it, 2: reached("bre10", "e c d", 24_272)})] == [
+    assert [(s["routes"], s["apart"]) for s in signs.sites._shared({1: round_it, 2: reached("bre10", "e c d", 24_272)})] == [
         (["bre9", "bre10"], "")]
     # Two ways that come to the same kilometres are one sign after all (bre21 and bre62 from Arentzbu to Hyrnavollen).
-    same = signs._shared({1: reached("bre21", "e a", 13_979), 2: reached("bre62", "e b", 14_150)})
+    same = signs.sites._shared({1: reached("bre21", "e a", 13_979), 2: reached("bre62", "e b", 14_150)})
     assert [(s["routes"], s["apart"]) for s in same] == [(["bre21", "bre62"], "")]
     # The two are found by keys of their own.
     assert signs.sign_key("n", "e", "place", "hut") == "n|e|place:hut" and signs.sign_key("n", "e", "place", "hut", "bre9") == "n|e|place:hut|bre9"
-    assert signs._key_parts("n|e|place:hut|bre9") == ("n", "e", "place", "hut", "bre9") and signs._key_parts("n|e|place:hut")[4] == ""
+    assert signs.worked._key_parts("n|e|place:hut|bre9") == ("n", "e", "place", "hut", "bre9") and signs.worked._key_parts("n|e|place:hut")[4] == ""
     with pytest.raises(NotFound):
-        signs._key_parts("n|e|place:hut|bre9|more")
+        signs.worked._key_parts("n|e|place:hut|bre9|more")
 
 
 def test_a_post_near_a_hut_points_on_to_where_the_huts_signs_point():
@@ -87,28 +87,28 @@ def test_a_post_near_a_hut_points_on_to_where_the_huts_signs_point():
                   ("sota", "bre14"): sign("bre14", "sota", "Sota sæter", 18_252, "s1", via={"kind": "glacier", "after_m": 9_000, "from": "x"}),
                   ("slaeom", "bre61"): sign("bre61", "slaeom", "Slæom", 21_836, "l1"),
                   ("end", "bre99"): {**sign("bre99", "end", None, 500, "u1"), "to_type": "node"}}
-    on = signs._onward(at_viva, "viva", [at_viva, at_the_hut], {"sprong": [1], "viva": [0]})
+    on = signs.sites._onward(at_viva, "viva", [at_viva, at_the_hut], {"sprong": [1], "viva": [0]})
     # On to Arentzbu and Sota sæter: the same way as to the hut, the whole distance, by both routes. Not back to
     # Viva, not to Slæom (26 km on the sign), and not to an end of a route that is no place.
     assert {k[0]: (v["name"], v["metres"], v["edge"], v["route"], v["then"], v["onward"]) for k, v in on.items()} == {
         "arentz": ("Arentzbu", 18_198, "e", "bre15", ["bre18"], "Sprongdalshytta"),
         "sota": ("Sota sæter", 20_919, "e", "bre15", ["bre14"], "Sprongdalshytta")}
     assert on[("sota", "onward")]["via"] == {"kind": "glacier", "after_m": 11_667, "from": "x"}        # the ice is that much further off
-    assert [(g["routes"], g["text"] if "text" in g else g["name"]) for g in signs._shared({**at_viva, **on})] == [
+    assert [(g["routes"], g["text"] if "text" in g else g["name"]) for g in signs.sites._shared({**at_viva, **on})] == [
         (["bre15"], "Sprongdalshytta"), (["bre15", "bre18"], "Arentzbu"), (["bre15", "bre14"], "Sota sæter")]
     # A hut 6 km off is the end of the day: nothing further. And nothing to where the post points already.
     far = {("sprong", "bre15"): sign("bre15", "sprong", "Sprongdalshytta", 6_000, "v1 v2")}
-    assert signs._onward(far, "viva", [far, at_the_hut], {"sprong": [1]}) == {}
+    assert signs.sites._onward(far, "viva", [far, at_the_hut], {"sprong": [1]}) == {}
     already = {**at_viva, ("arentz", "bre1"): sign("bre1", "arentz", "Arentzbu", 30_000, "z1")}
-    assert set(signs._onward(already, "viva", [already, at_the_hut], {"sprong": [1]})) == {("sota", "onward")}
+    assert set(signs.sites._onward(already, "viva", [already, at_the_hut], {"sprong": [1]})) == {("sota", "onward")}
     # The edge of a glacier is no place to walk on from, and nowhere to point on to.
     by_the_ice = {("edge", "bre8"): sign("bre8", "edge", "Fortundalsbreen brekant nord", 1_000, "g1", kind="glacier_edge")}
-    assert signs._onward(by_the_ice, None, [by_the_ice, at_the_hut], {"edge": [1]}) == {}
+    assert signs.sites._onward(by_the_ice, None, [by_the_ice, at_the_hut], {"edge": [1]}) == {}
     to_the_ice = {**at_the_hut, ("arentz", "bre18"): sign("bre18", "arentz", "Fortundalsbreen brekant sør", 15_531, "a1 a2", kind="glacier_edge")}
-    assert "arentz" not in {k[0] for k in signs._onward(at_viva, "viva", [at_viva, to_the_ice], {"sprong": [1]})}
+    assert "arentz" not in {k[0] for k in signs.sites._onward(at_viva, "viva", [at_viva, to_the_ice], {"sprong": [1]})}
     # Nor back along the way one came: a sign at the hut that leads over the stretch one has just walked.
     back = {**at_the_hut, ("arentz", "bre18"): sign("bre18", "arentz", "Arentzbu", 15_531, "v2 a1")}
-    assert "arentz" not in {k[0] for k in signs._onward(at_viva, "viva", [at_viva, back], {"sprong": [1]})}
+    assert "arentz" not in {k[0] for k in signs.sites._onward(at_viva, "viva", [at_viva, back], {"sprong": [1]})}
 
 
 def test_only_a_post_at_an_end_point_points_on_past_a_hut():
@@ -128,7 +128,7 @@ def test_only_a_post_at_an_end_point_points_on_past_a_hut():
 
     # A place where a route ends, and a hut: end points. A junction is none, though a route ends there; nor a
     # place routes pass; nor the edge of a glacier.
-    assert [signs._end_point(Net(), [n]) for n in ("viva", "hut", "fork", "tee", "passed", "ice")] == [
+    assert [signs.sites._end_point(Net(), [n]) for n in ("viva", "hut", "fork", "tee", "passed", "ice")] == [
         True, True, False, False, False, False]
 
 
@@ -273,8 +273,8 @@ def test_signs_are_worked_out_from_the_routes_and_what_a_person_decides_is_kept(
     assert all(s["near"] is None or (s["near"]["name"] and 0 <= s["near"]["metres"] <= signs.NEARBY_M)
                for s in found["sites"] if not s["name"])
     x, y = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM source_index.place WHERE name = 'Arentzbu' LIMIT 1").fetchone()
-    assert signs._nearby(conn, [(x + 30, y), (x + 5000, y + 90000)]) == [
-        {"name": "Arentzbu", "type": "turisthytte", "metres": 30}, None] and signs._nearby(conn, []) == []
+    assert signs.sites._nearby(conn, [(x + 30, y), (x + 5000, y + 90000)]) == [
+        {"name": "Arentzbu", "type": "turisthytte", "metres": 30}, None] and signs.sites._nearby(conn, []) == []
     assert first["no_signs"] is False and first["code"] is None and first["key"].startswith("place:")
     assert "status" not in first and found["totals"]["no_signs"] == 0          # a site has no state of its own
     assert first["back_text"].startswith(f"{names[0]}\nUTM 32V ") and len(first["posts"]) >= 1
@@ -421,7 +421,7 @@ def test_a_route_that_leads_on_over_the_border_has_signs_that_say_where_to_and_h
     def reached(route, name, metres):
         return {"node": "n", "edge": "e", "to_type": "place", "to_id": "bolagen", "name": name, "route": route,
                 "way": frozenset("e a"), "metres": metres, "via": None}
-    apart = signs._shared({1: reached("fem24a", "Vauldalen", 21_000), 2: reached("fem24b", "Fjällnäs", 21_000)})
+    apart = signs.sites._shared({1: reached("fem24a", "Vauldalen", 21_000), 2: reached("fem24b", "Fjällnäs", 21_000)})
     assert sorted((s["name"], s["routes"], s["apart"]) for s in apart) == [
         ("Fjällnäs", ["fem24b"], "fem24b"), ("Vauldalen", ["fem24a"], "fem24a")]
     # Leading nowhere on, the sign says where the route ends again.
@@ -550,7 +550,7 @@ def test_a_sign_site_may_stand_where_two_stretches_meet_and_there_is_no_post(con
     route = routes.detail(conn, routes.make(conn, candidate(conn, "bre18"), AUTHOR))
     for hut in ("place:799507", "place:27269"):
         places.adopt(conn, hut, AUTHOR)
-    net = signs._Network(conn)
+    net = signs.network._Network(conn)
     # A junction of the route where two of its stretches meet and nothing more: the routes give it no post.
     plain = next(n for n in sorted(net.at) if len(net.at[n]) == 2 and not net.has_post(n)
                  and all(w["metres"] > 2 * signs.OFF_JUNCTION_M for w in net.at[n].values()))
@@ -653,7 +653,7 @@ def test_signs_hang_as_the_sign_manual_has_them_and_a_site_has_a_sheet_to_print(
     # On every post: those that point right, then left, then straight on; the same way, the longest distance on top.
     for post in (p for s in found["sites"] for p in s["posts"]):
         hanging = [g for g in post["signs"] if not g["taken_out"]]
-        ranks = [signs._HANGS.get(g["direction"], 3) for g in hanging]
+        ranks = [signs.common._HANGS.get(g["direction"], 3) for g in hanging]
         assert ranks == sorted(ranks)
         for a, b in itertools.pairwise(hanging):
             if (a["direction"], a["bearing"]) == (b["direction"], b["bearing"]) and None not in (a["km"], b["km"]):

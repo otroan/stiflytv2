@@ -1,8 +1,8 @@
 """Marks what the service says in words for translation: "text" becomes tx("text"), and f"text {x}" becomes
 tx("text {0}", x) (see docs/reference/development.md, "The language of the pages"; `stiflyt2/say.py`).
 
-    .venv/bin/python tools/lang/mark.py report src/stiflyt2/domain/routes.py
-    .venv/bin/python tools/lang/mark.py apply  src/stiflyt2/domain/routes.py
+    .venv/bin/python tools/lang/mark.py report src/stiflyt2/domain/routes/facts.py
+    .venv/bin/python tools/lang/mark.py apply  src/stiflyt2/domain/routes/facts.py
 
 It reads a module by its syntax tree (Python 3.12 or later: an f-string's parts have their places from then on).
 What a refusal is raised with is marked (W). A text that is set where the module is read, not where somebody
