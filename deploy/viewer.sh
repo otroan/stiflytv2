@@ -52,7 +52,10 @@ run() { exec .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8100
 # Whether it answers: 200 alive, 503 alive but the database is not, anything else (or nothing in 10 s) not at all.
 answers() { curl -s -o /dev/null -m 10 -w '%{http_code}' http://127.0.0.1:8100/api/v1/alive; }
 
-beat() { grep -q '^STIFLYT2_HEARTBEAT_URL=..' .env 2>/dev/null && .venv/bin/stiflyt2 heartbeat viewer "$@" >/dev/null 2>&1; }
+# Where none is set up there is nothing to send, and that is no failure of the watch.
+beat() {
+    if grep -q '^STIFLYT2_HEARTBEAT_URL=..' .env 2>/dev/null; then .venv/bin/stiflyt2 heartbeat viewer "$@" >/dev/null 2>&1; fi
+}
 
 watch() {
     local said
