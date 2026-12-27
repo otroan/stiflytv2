@@ -1,5 +1,8 @@
 """Signs over HTTP: the sites, posts and signs of an area, what a person decides about them, and orders.
 
+The signs are of a season: the summer's unless the winter's are asked for. A key says its own season (the winter's
+begin with `v-`), so what is decided about a site, a post or a sign needs no season beside it.
+
 Looking is for everyone who is signed in. Changing is for operations and for the route responsible
 (`auth.operator`). Nothing here changes a route.
 """
@@ -12,8 +15,9 @@ from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
+from stiflyt2 import seasons
 from stiflyt2.api import auth, kept, ops_undo
-from stiflyt2.api.params import AreaQuery, IdPath
+from stiflyt2.api.params import AreaQuery, IdPath, Season
 from stiflyt2.ops import sheet, signs, undo
 
 V1 = "/api/v1/signs"
@@ -35,6 +39,7 @@ class Spot(BaseModel):
     lon: float = Field(ge=-180, le=180)
     lat: float = Field(ge=-90, le=90)
     name: Annotated[str, Field(max_length=120)] | None = None
+    season: seasons.Season = seasons.SUMMER
 
 
 class Post(BaseModel):
@@ -94,6 +99,7 @@ class Order(BaseModel):
     area: str = Field(pattern="^[A-Za-z]{3}$")
     keys: list[Annotated[str, Field(max_length=160)]] | None = Field(None, max_length=5000)
     note: Text | None = None
+    season: seasons.Season = seasons.SUMMER
 
 
 class MoveTo(BaseModel):
@@ -103,16 +109,17 @@ class MoveTo(BaseModel):
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     @app.get(f"{V1}/areas")
-    def areas() -> list[dict]:
+    def areas(season: Season = seasons.SUMMER) -> list[dict]:
         """The areas that have routes of ours in use, with how many."""
         with read.connection() as conn:
-            return signs.areas(conn)
+            return signs.areas(conn, season)
 
     @app.get(V1)
-    def sites(area: AreaQuery) -> dict:
+    def sites(area: AreaQuery, season: Season = seasons.SUMMER) -> dict:
         """The sign sites of an area: each with its posts, and what the signs on them say."""
         with read.connection() as conn:
-            return kept.answer(conn, "signs.listing", (area.lower(),), lambda: signs.listing(conn, area))
+            return kept.answer(conn, "signs.listing", (area.lower(), season),
+                               lambda: signs.listing(conn, area, season))
 
     @app.patch(f"{V1}/sites/{{key}}", status_code=204)
     def site(key: str, body: Site, author: Operator) -> Response:
@@ -125,7 +132,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
     def at_a_spot(body: Spot, author: Operator) -> dict:
         """Put a sign site at a spot on a route that is no junction."""
         with write.connection() as conn:
-            return {"key": signs.add_site(conn, author, body.area, body.lon, body.lat, body.name)}
+            return {"key": signs.add_site(conn, author, body.area, body.lon, body.lat, body.name, body.season)}
 
     @app.delete(f"{V1}/sites/{{key}}", status_code=204)
     def away(key: str, author: Operator) -> Response:
@@ -135,10 +142,10 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         return Response(status_code=204)
 
     @app.get(f"{V1}/turned")
-    def turned(area: AreaQuery) -> list[dict]:
+    def turned(area: AreaQuery, season: Season = seasons.SUMMER) -> list[dict]:
         """The signs on placed posts whose arrow has turned since the post was placed: the routes were mended."""
         with read.connection() as conn:
-            return signs.turned(conn, area)
+            return signs.turned(conn, area, season)
 
     @app.post(f"{V1}/posts/{{key}}/arrows")
     def arrows(key: str, body: Stands) -> dict:
@@ -185,11 +192,12 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
 
     @app.get(f"{V1}/sheet", response_class=HTMLResponse)
     def field_sheet(area: AreaQuery, site: Annotated[str | None, Query(max_length=60)] = None,
-                    order: Annotated[int | None, Query(ge=1)] = None) -> HTMLResponse:
+                    order: Annotated[int | None, Query(ge=1)] = None,
+                    season: Season = seasons.SUMMER) -> HTMLResponse:
         """The field sheets of an area, to print or save as PDF: one page per sign site, with a map, the posts
         and what hangs on each. Of one site, of the sites an order has signs at, or of every site."""
         with read.connection() as conn:
-            return HTMLResponse(sheet.page(conn, area, site, order), headers={"Cache-Control": "no-cache"})
+            return HTMLResponse(sheet.page(conn, area, site, order, season), headers={"Cache-Control": "no-cache"})
 
     @app.post(f"{V1}/up")
     def up(body: Up, author: Operator) -> dict:
@@ -198,11 +206,11 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return {"signs": signs.mark_up(conn, body.keys, author, body.up)}
 
     @app.get(f"{V1}/adrift")
-    def left_adrift() -> list[dict]:
+    def left_adrift(season: Season | None = None) -> list[dict]:
         """What was decided about a sign, a post or a sign site that is no longer there to decide about: each
-        with what it said, where it was, why it is adrift, and for a sign which signs it could be moved to."""
+        with what it said, where it was, why it is adrift, and for a sign which signs it could be moved to. Of both seasons where none is asked for."""
         with read.connection() as conn:
-            return signs.adrift(conn)
+            return signs.adrift(conn, season)
 
     @app.post(f"{V1}/adrift/{{some_id}}/forget")
     def forget(some_id: IdPath, author: Operator) -> dict:
@@ -237,15 +245,15 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.discard(conn, author)
 
     @app.get(f"{V1}/orders")
-    def earlier(area: AreaQuery) -> list[dict]:
+    def earlier(area: AreaQuery, season: Season | None = None) -> list[dict]:
         with read.connection() as conn:
-            return signs.orders(conn, area)
+            return signs.orders(conn, area, season)
 
     @app.post(f"{V1}/orders", status_code=201)
     def take_out(body: Order, author: Operator) -> dict:
         """Take out an order for the signs that are marked to be made, or for those named. What they say is kept."""
         with write.connection() as conn:
-            return signs.take_out_order(conn, body.area, author, body.keys, body.note)
+            return signs.take_out_order(conn, body.area, author, body.keys, body.note, body.season)
 
     @app.get(f"{V1}/orders/{{order_id}}.xlsx")
     def workbook(order_id: int) -> Response:

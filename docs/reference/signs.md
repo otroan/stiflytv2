@@ -6,7 +6,7 @@ Sign sites, posts and what each sign says, worked out from the routes; decisions
 
 Operations is what happens to the routes, as opposed to what the routes
 are, and never changes a route. The first part of it is signs: the "Signs"
-part of the front page (`src/stiflyt2/ops/signs.py`, `api/signs.py`,
+part of the front page (`src/stiflyt2/ops/signs/`, `api/signs.py`,
 `static/drift.html`).
 
 **Whose a site is:** an area's sign sites are those along its routes: the
@@ -16,6 +16,21 @@ route are listed, decided and ordered with the area it is added to, and get
 its codes; they are still listed where the route's code says too. A site
 says "shared with" another area only where a route meets it that is not the
 area's own, by code or by being added.
+
+**The winter's signs** (❄ at the top; built 2026-12-27) are worked out from
+the winter routes by the same rules, on posts of their own, as the winter's
+junctions are seldom where the summer's are. At a hut both seasons lead to,
+the winter's post is another than the summer's: where it stands, what its
+signs say and whether there are to be any is said of each season for itself
+(`season` in `ops.sign_site`, `ops.sign_post` and `ops.sign`; import migration
+`0044`). An order is of one season's signs, and the codes of the sites
+(BRE-SS-0001) are one row of numbers for both. One rule is the winter's own:
+the end of a route that is at no place has no post, as many are where the
+line of the ski trails stops and nowhere anybody arrives. What stands for a
+season is asked for with `?season=winter`; the key of a winter's site, post or
+sign begins with `v-`, so what is decided about one says its season by itself.
+The distance has the same 5 % added as the summer's, though that was measured
+on paths.
 
 **Worked out from the routes, each time:**
 

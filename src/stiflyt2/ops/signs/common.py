@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import math
 
+from stiflyt2 import seasons
+
 FACTOR = 1.05               # walked against the line, as v1 measured it
 DESTINATIONS = ("hut", "parking")
 ICE_EDGE = "glacier_edge"   # a place where a route steps onto the ice: somewhere a sign points to, and no end of a day
@@ -33,6 +35,21 @@ DIRECTIONS = ("venstre", "høyre")       # a sign's arrow is one of its two ends
 COLOURS = ("trehvit", "grønn")
 VIA = {"glacier": ("bre", "til brekanten"), "water": ("båt", "til båt")}
 _LEN = "r.length_m"        # kept with the revision (d0028)
+
+# What is about the winter's signs has a key that begins with this: a hut is one place in both seasons, and a post
+# there in the winter is another post than the summer's. No id begins with a v, nor a kind of site.
+WINTER_KEY = "v-"
+
+
+def in_season(key: str, season: str) -> str:
+    """A key (of a site, a post, a sign, or a junction) as it is said outside: the winter's marked as the winter's."""
+    return f"{WINTER_KEY}{key}" if season == seasons.WINTER else key
+
+
+def season_of(key: str) -> tuple[str, str]:
+    """The season a key is of, and the key without the mark of it."""
+    key = str(key)
+    return (seasons.WINTER, key[len(WINTER_KEY):]) if key.startswith(WINTER_KEY) else (seasons.SUMMER, key)
 
 
 def shown_km(metres: float | None, factor: float = FACTOR) -> float | None:

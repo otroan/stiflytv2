@@ -10,10 +10,10 @@ the other is refused.
 
 What is asked for is of one season: an area's routes, the map's lines, the
 checks and reports are those of the season asked for (the summer unless the
-winter is), and so are the corrections handed to Kartverket: the summer's
+winter is), and so are the signs and the corrections handed to Kartverket: the summer's
 against Turrutebasen's foot routes, the winter's against its ski trails. What
 is only of the summer stays so whatever is asked: the walk network the planner
-and the trips go by, and (for now) the signs.
+and the trips go by.
 
 This module is where a season is named and known; it reads nothing.
 """

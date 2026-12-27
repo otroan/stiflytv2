@@ -133,12 +133,12 @@ async function loadArea() {
   render();
 }
 async function load() {
-  if (!area || season === "winter") return;      // the signs are the summer's, for now
-  const asked = area;
+  if (!area) return;
+  const asked = area, of = season, other = () => asked !== area || of !== season;      // the signs of the season shown
   let got;
-  try { got = await get("signs", { area: asked }); }
-  catch (err) { if (asked === area) { foundProblem = err.message; render(); } return; }
-  if (asked !== area) return;
+  try { got = await get("signs", { area: asked, season }); }
+  catch (err) { if (!other()) { foundProblem = err.message; render(); } return; }
+  if (other()) return;
   found = got; foundProblem = null;
   if (open && !found.sites.some(s => s.key === open)) open = null;
   render();
@@ -147,11 +147,11 @@ async function load() {
 // What was decided about a sign that is no longer there, in any area, and what an undo would take back.
 // Asked for after the signs are shown: neither is needed to show them.
 async function lookForLoose() {
-  const asked = area;
+  const asked = area, of = season;
   try {
-    let [loose, mine, work] = await Promise.all([get("signs/adrift"), me.operates ? get("signs/undo") : { last: null },
+    let [loose, mine, work] = await Promise.all([get("signs/adrift", { season }), me.operates ? get("signs/undo") : { last: null },
       me.operates ? get("signs/work") : { changes: [], in_the_way: null }]);
-    if (asked !== area) return;
+    if (asked !== area || of !== season) return;
     // Decided with no sign site open, and nothing else waiting (signs put on the order from the list): that is
     // no item of work to come back to, and is saved as it is made. Undo still takes it back.
     if (pendingRead && work.changes.length && !pending.changes.length && !open) {
@@ -173,10 +173,10 @@ async function lookForLoose() {
 // for when one goes in among the signs or opens a sign site, as a route is fetched when it is opened. The side
 // is drawn anew only if something is different, and not under a form that is being filled in.
 async function freshen() {
-  const asked = area, was = JSON.stringify(found);
+  const asked = area, of = season, was = JSON.stringify(found);
   let got;
-  try { got = await get("signs", { area: asked }); } catch { return; }
-  if (asked !== area || editing || !found || JSON.stringify(found) !== was || JSON.stringify(got) === was) return;
+  try { got = await get("signs", { area: asked, season }); } catch { return; }
+  if (asked !== area || of !== season || editing || !found || JSON.stringify(found) !== was || JSON.stringify(got) === was) return;
   found = got;
   if (open && !found.sites.some(s => s.key === open)) open = null;
   if (view === "signs") render();
@@ -225,11 +225,10 @@ function renderParts() {
   document.getElementById("lenses").hidden = part !== "routes" || PARTS.routes.filter(v => partShown(PART_TABS[v])).length < 2;
   document.getElementById("plans").hidden = part !== "plan" || PARTS.plan.filter(v => partShown(PART_TABS[v])).length < 2;
 }
-// What is only of the summer (the signs, for now; the trips for work), asked for among the winter's routes.
-function summerOnly(signs) {
-  panel.replaceChildren(el("h2", {}, signs ? tx("Signs") : tx("A trip for work")), el("div", { class: "sub", style: "margin:6px 0 10px" },
-      signs ? tx("The signs are worked out from the summer's routes. Signs for the winter routes, which stand at other junctions, are not built yet.")
-            : tx("A trip for work is planned over the summer's routes.")),
+// What is only of the summer (the trips for work), asked for among the winter's routes.
+function summerOnly() {
+  panel.replaceChildren(el("h2", {}, tx("A trip for work")), el("div", { class: "sub", style: "margin:6px 0 10px" },
+      tx("A trip for work is planned over the summer's routes.")),
     el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => visit({ season: "summer" }) }, tx("Show the summer's"))));
 }
 function render() {
@@ -237,7 +236,7 @@ function render() {
   document.body.classList.toggle("winter", season === "winter");
   renderParts();
   if (view === "planner") renderPlanner();
-  else if (season === "winter" && (view === "signs" || view === "trips")) summerOnly(view === "signs");
+  else if (season === "winter" && view === "trips") summerOnly();
   else if (!area) renderAreas();
   else if (route) renderRoute();
   else if (view === "routes") renderArea();

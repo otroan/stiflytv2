@@ -238,11 +238,8 @@ In use since November 2026 by DNT Oslo og omegn. On 29 November 2026 it held
 337 summer routes in use in eight areas (3,421 km of ground), 47 winter routes
 in two areas, and 192 huts and other places.
 
-Built: everything above. Next: each winter's track from
-the people who stake the winter routes, when a winter route is open, and
-signs for the winter routes ([ADR-006](docs/architecture/ADR-006-seasons.md));
-what one may change, limited to one's own areas; and an overview in
-Norwegian. What is wanted and not built is in the [to-do list](docs/TODO.md).
+Built: everything above, and signs for the winter routes. Next: a map of the
+staked winter routes. What is wanted and not built is in the [to-do list](docs/TODO.md).
 
 ## Running it
 

@@ -67,7 +67,7 @@ function takeOut() {
   change(async () => {
     const note = prompt(tx`Take out the order for ${count(n)}? What each sign says now is kept with the order, and the list for the maker is downloaded.\n\nA note for the order, if you like:`, "");
     if (note === null) return;
-    const done = await send("POST", "signs/orders", { area, note });
+    const done = await send("POST", "signs/orders", { area, season, note });
     location.href = new URL(`signs/orders/${done.id}.xlsx`, API).href;
   });
 }
@@ -113,7 +113,7 @@ function renderList() {
   const marked = markedNow();
   const sites = listed();
   const orders = el("div", {});
-  get("signs/orders", { area }).then(list => { if (list.length) orders.replaceChildren(el("div", { class: "sub", style: "margin-top:10px" }, tx("Orders taken out. Each is kept as it was.")),
+  get("signs/orders", { area, season }).then(list => { if (list.length) orders.replaceChildren(el("div", { class: "sub", style: "margin-top:10px" }, tx("Orders taken out. Each is kept as it was.")),
     el("ul", {}, ...list.map(o => el("li", {}, el("a", { href: new URL(`signs/orders/${o.id}.xlsx`, API).href }, tx`Order ${o.id}`),
       el("span", { class: "sub" }, `, ${count(o.signs)}, ${new Date(o.at).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" })}, ${o.by}. `),
       el("a", { href: new URL(`signs/sheet?area=${area}&order=${o.id}`, API).href, target: "_blank", rel: "noopener", title: tx("Field sheets for the sites this order has signs at, to print") }, tx("Field sheets")))))); }).catch(() => {});
@@ -128,7 +128,8 @@ function renderList() {
       el("span", { class: "sub" }, tx(" A route has been changed under a post that was placed, and an arrow comes out the other way. ")),
       el("button", { class: "link", onclick: () => openSite(found.sites.find(turnedAt).key) }, tx("Look at it"))) : "",
     el("div", { class: "sub", style: "margin-top:8px" }, tx`${T.sites} sign sites with ${count(T.signs)}, worked out from the routes as they are now. `
-      + tx("A sign points to the next hut or parking place on its route, or to where the route ends.")),
+      + tx("A sign points to the next hut or parking place on its route, or to where the route ends.")
+      + (season === "winter" ? tx(" The winter's signs hang on posts of their own, also at a hut. The end of a route that is at no place has no post.") : "")),
     T.onward ? el("div", { class: "sub", style: "margin-top:4px" }, tx`${count(T.onward)} point on past a place under ${found.near_km} km off, to where its signs point, up to ${found.onward_km} km in all.`) : "",
     T.unnamed ? el("div", { style: "margin-top:6px" }, el("span", { class: "tag warn" }, tx`${T.unnamed} without a name`), el("span", { class: "sub" }, tx(" point to the end of a route that is at no place. Name the place under Routes."))) : "",
     el("div", { class: "filter" }, chip("all", tx`All ${T.sites}`),

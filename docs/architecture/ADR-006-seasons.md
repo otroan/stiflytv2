@@ -49,8 +49,8 @@ route.
    could be laid over).
 
 5. **What is only of the summer stays so, whatever is asked**: the UT.no
-   export, the walk network the planner and the work trips go by, and (until
-   winter signs are built) the signs. What is handed to Kartverket
+   export, and the walk network the planner and the work trips go by. (The signs
+   too, until the winter's were built on 2026-12-27.) What is handed to Kartverket
    (`corrections`) is of the season asked for, each against its own layer
    (built 2026-11-27): the summer's routes against the foot routes, the
    winter's against the ski trails (`CANDIDATES[season].layer`), never one
@@ -84,5 +84,6 @@ route.
   staking of; the line is laid on it in the route editor as before).
 - ~~When a winter route is open, by the area contact~~ (built 2026-12-22:
   staked, open from and until, per route and winter; [the winter](../reference/winter.md)).
-- Signs for the winter routes: on posts of their own, at the winter's own
-  junctions (usually not where the summer's signs stand).
+- ~~Signs for the winter routes: on posts of their own, at the winter's own
+  junctions (usually not where the summer's signs stand)~~ (built 2026-12-27:
+  what is decided about a site, a post or a sign is of a season; [signs](../reference/signs.md)).

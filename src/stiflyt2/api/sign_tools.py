@@ -7,18 +7,20 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from stiflyt2 import refusals
-from stiflyt2.api.mcp import UUID, Area, Args, Call, DryRun, Lat, Lon, Point, tool
+from stiflyt2 import refusals, seasons
+from stiflyt2.api.mcp import UUID, Area, Args, Call, DryRun, Lat, Lon, Point, Season, tool
 from stiflyt2.domain import identity
 from stiflyt2.ops import signs as sign_ops
 from stiflyt2.ops import undo as sign_undo
 
-SiteKey = Annotated[str, Field(max_length=60, description="The key of a sign site, from `signs`: place:…, node:… or point:…")]
+SiteKey = Annotated[str, Field(max_length=60, description="The key of a sign site, from `signs`: place:…, node:… or point:…, "
+                                                         "the winter's with v- before it")]
 
 
 def _site_after(conn, area: str, key: str | None = None, *, post: str | None = None, sign: str | None = None) -> dict:
     """A sign site as it is now: by its key, or the one that has a post or a sign."""
-    for site in sign_ops.listing(conn, area)["sites"]:
+    season, _ = sign_ops.season_of(key or post or sign or "")
+    for site in sign_ops.listing(conn, area, season)["sites"]:
         if (site["key"] == key or any(p["key"] == post for p in site["posts"])
                 or any(g["key"] == sign for p in site["posts"] for g in p["signs"])):
             return site
@@ -29,6 +31,7 @@ class Signs(Args):
     area: Area
     site: str | None = Field(None, max_length=120, description="A site's name, code (BRE-SS-0001) or key: gives that "
                                                                "site in full. Left out: every site in short")
+    season: Season = seasons.SUMMER
 
 
 @tool("The signs of an area")
@@ -38,8 +41,9 @@ def signs(c: Call, a: Signs) -> dict:
     has. With `site`: that site in full, with
     each post (its key, where it stands, whether that is assumed) and each sign (its key, text, kilometres,
     arrow, colour, routes, what it would say untouched, what is said by hand, and whether it says something else
-    than when it was last ordered)."""
-    found = sign_ops.listing(c.conn, a.area)
+    than when it was last ordered). The winter routes have signs on posts of their own (`season`): their keys begin
+    with v-, and the other sign tools know the season by the key."""
+    found = sign_ops.listing(c.conn, a.area, a.season)
     sites = found["sites"]
     if a.site:
         said = a.site.strip().lower()
@@ -149,6 +153,7 @@ class NewSite(Args):
     area: Area
     at: Point
     name: str | None = Field(None, max_length=120)
+    season: Season = seasons.SUMMER
     dry_run: DryRun = True
 
 
@@ -159,7 +164,7 @@ def new_sign_site(c: Call, a: NewSite) -> dict:
     already: an end of a route, a meeting of three ways or more, a hut or a parking place. Where two stretches
     meet and nothing more it may stand, and is put a few metres in on the stretch. Gives the site, with signs
     both ways along the route."""
-    return _site_after(c.conn, a.area, sign_ops.add_site(c.conn, c.author, a.area, a.at[0], a.at[1], a.name))
+    return _site_after(c.conn, a.area, sign_ops.add_site(c.conn, c.author, a.area, a.at[0], a.at[1], a.name, a.season))
 
 
 class Destination(Args):
@@ -200,6 +205,7 @@ class OrderSigns(Args):
     signs: list[Annotated[str, Field(max_length=160)]] | None = Field(None, max_length=2000, description=(
         "Keys of the signs to order. Left out: the signs that are marked to be made"))
     note: str | None = Field(None, max_length=400)
+    season: Season = seasons.SUMMER
     dry_run: DryRun = True
 
 
@@ -210,9 +216,9 @@ def order_signs(c: Call, a: OrderSigns) -> dict:
     stays, whatever happens to the routes; the signs are then no longer marked. Dry, it gives the rows the order would hold. For real, the order's
     number and where the list for whoever makes the signs is fetched. Only when the person has asked for it."""
     if a.dry_run:
-        rows = sign_ops.order_rows(c.conn, a.area, a.signs)
+        rows = sign_ops.order_rows(c.conn, a.area, a.signs, a.season)
         return {"would_order": len(rows), "rows": rows}
-    done = sign_ops.take_out_order(c.conn, a.area, c.author, a.signs, a.note)
+    done = sign_ops.take_out_order(c.conn, a.area, c.author, a.signs, a.note, a.season)
     return {**done, "list": f"/api/v1/signs/orders/{done['id']}.xlsx"}
 
 

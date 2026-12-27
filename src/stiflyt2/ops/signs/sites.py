@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 
+from stiflyt2 import seasons
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.ops.signs.common import (
     BEARING_OVER_M,
@@ -28,7 +29,7 @@ from stiflyt2.ops.signs.network import _Network
 from stiflyt2.sql import rows as _rows
 
 
-def _of_area(conn, area: str | None):
+def _of_area(conn, area: str | None, season: str = seasons.SUMMER):
     """Whether a route counts with an area, by its code: one whose code begins with the area's letters, or one
     added to it from another area (`ops/areas`). The signs along an added route are the area's to decide and to
     order, as its issues and reports are."""
@@ -36,7 +37,7 @@ def _of_area(conn, area: str | None):
         return lambda code: True
     letters = area.lower()
     added = {code for (code,) in conn.execute("SELECT code FROM core.route WHERE id = ANY(%s::uuid[])",
-                                              (areas_of.added_to(conn, area),))}
+                                              (areas_of.added_to(conn, area, season=season),))}
     return lambda code: code.lower().startswith(letters) or code in added
 
 

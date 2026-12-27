@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from psycopg.types.json import Jsonb
 
+from stiflyt2 import seasons
 from stiflyt2.ops import undo
-from stiflyt2.ops.signs.common import COLOURS, km_text
+from stiflyt2.ops.signs.common import COLOURS, km_text, season_of
 from stiflyt2.ops.signs.decided import (
     _bring_along,
     _event,
@@ -26,14 +27,14 @@ COLUMNS = (("antall", "Antall", 7), ("tekst", "Tekst på skiltet", 34), ("km", "
            ("sendes_til", "Sendes til (navn, adresse)", 30))
 
 
-def order_rows(conn, area: str, keys: list[str] | None = None) -> list[dict]:
+def order_rows(conn, area: str, keys: list[str] | None = None, season: str = seasons.SUMMER) -> list[dict]:
     """What an order for an area would hold: one row per sign that is marked to be made, or per sign asked for.
 
     Not the signs of a site where a person has said there are to be none,
     nor a sign or a post that is taken out.
     """
     rows = []
-    for site in listing(conn, area)["sites"]:
+    for site in listing(conn, area, season)["sites"]:
         if site["no_signs"]:
             continue
         send_to = "\n".join(filter(None, (site["send_to_name"], site["send_to_address"])))
@@ -55,11 +56,12 @@ def order_rows(conn, area: str, keys: list[str] | None = None) -> list[dict]:
     return rows
 
 
-def take_out_order(conn, area: str, author, keys: list[str] | None = None, note: str | None = None) -> dict:
-    """Take out an order for the signs that are marked to be made (or for those asked for). What each sign says
+def take_out_order(conn, area: str, author, keys: list[str] | None = None, note: str | None = None,
+                   season: str = seasons.SUMMER) -> dict:
+    """Take out an order for the signs of a season that are marked to be made (or for those asked for). What each sign says
     now is kept with it, and stays whatever happens to the routes. The signs are then no longer marked."""
     _bring_along(conn, author)
-    rows = order_rows(conn, area, keys)
+    rows = order_rows(conn, area, keys, season)
     if not rows:
         raise Invalid(tx("nothing to order: no sign is marked to be made. Choose the signs that are to be replaced "
                         "and add them to the order"))
@@ -71,37 +73,39 @@ def take_out_order(conn, area: str, author, keys: list[str] | None = None, note:
     for row in rows:            # a site gets its code, like BRE-SS-0001, the first time a sign of it is ordered
         if not row["site"]:
             if row["site_key"] not in codes:
-                at_type, at_id = _site_parts(row["site_key"])
-                kept = _site_row(conn, at_type, at_id, area, author)
+                _, at_type, at_id = _site_parts(row["site_key"])
+                kept = _site_row(conn, season, at_type, at_id, area, author)
                 codes[row["site_key"]] = kept["code"] or _next_code(conn, kept["area"])
                 conn.execute("UPDATE ops.sign_site SET code = %s WHERE id = %s", (codes[row["site_key"]], kept["id"]))
             row["site"] = codes[row["site_key"]]
-    order_id = conn.execute("""INSERT INTO ops.sign_order (by, area, note, rows) VALUES (%s, %s, %s, %s)
-                               RETURNING id""", (str(author), area.lower(), (note or "").strip() or None,
+    order_id = conn.execute("""INSERT INTO ops.sign_order (by, area, season, note, rows) VALUES (%s, %s, %s, %s, %s)
+                               RETURNING id""", (str(author), area.lower(), season, (note or "").strip() or None,
                                                  Jsonb(rows))).fetchone()[0]
     for row in rows:            # ordered: off the list of what is to be ordered
         if row["key"].endswith("|name"):
-            node, no = row["key"][:-len("|name")].split(":")
-            _same_post(conn, node, int(no))
-            conn.execute("UPDATE ops.sign_post SET name_to_order = false WHERE node_id = %s AND no = %s", (node, int(no)))
+            node, no = season_of(row["key"])[1][:-len("|name")].split(":")
+            _same_post(conn, season, node, int(no))
+            conn.execute("UPDATE ops.sign_post SET name_to_order = false WHERE season = %s AND node_id = %s AND no = %s",
+                         (season, node, int(no)))
         else:
             node, edge, to_type, to_id, apart = _key_parts(row["key"])
-            _same_sign(conn, node, edge, to_type, to_id, apart)
-            conn.execute("""UPDATE ops.sign SET to_order = false, why = NULL WHERE node_id = %s AND first_edge = %s
-                            AND to_type = %s AND to_id = %s AND route = %s""", (node, edge, to_type, to_id, apart))
+            _same_sign(conn, season, node, edge, to_type, to_id, apart)
+            conn.execute("""UPDATE ops.sign SET to_order = false, why = NULL WHERE season = %s AND node_id = %s
+                            AND first_edge = %s AND to_type = %s AND to_id = %s AND route = %s""", (season, node, edge, to_type, to_id, apart))
     _event(conn, author, "order", str(order_id), "order.taken_out", {"signs": len(rows), "area": area.lower()})
     undo.stands(conn)           # it has gone to whoever makes the signs
     undo.save(conn, author)     # and with it, what was decided up to now is saved
     return {"id": order_id, "signs": len(rows)}
 
 
-def orders(conn, area: str | None = None) -> list[dict]:
-    return _rows(conn, """SELECT id, at, by, area, note, jsonb_array_length(rows) AS signs FROM ops.sign_order
-                          WHERE %(a)s::text IS NULL OR area = lower(%(a)s) ORDER BY id DESC""", {"a": area})
+def orders(conn, area: str | None = None, season: str | None = None) -> list[dict]:
+    return _rows(conn, """SELECT id, at, by, area, season, note, jsonb_array_length(rows) AS signs FROM ops.sign_order
+                          WHERE (%(a)s::text IS NULL OR area = lower(%(a)s)) AND (%(s)s::text IS NULL OR season = %(s)s)
+                          ORDER BY id DESC""", {"a": area, "s": season})
 
 
 def order(conn, order_id: int) -> dict:
-    found = _rows(conn, "SELECT id, at, by, area, note, rows FROM ops.sign_order WHERE id = %(id)s", {"id": order_id})
+    found = _rows(conn, "SELECT id, at, by, area, season, note, rows FROM ops.sign_order WHERE id = %(id)s", {"id": order_id})
     if not found:
         raise NotFound(tx("no such order"))
     return found[0]

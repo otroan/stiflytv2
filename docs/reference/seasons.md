@@ -26,7 +26,7 @@ straight, so that the winter route ends where the summer's do. What lists routes
 season asked for, the summer unless the winter is (`?season=winter`, an
 assistant's `season`, `stiflyt2 report jot --season winter`), and so do the
 corrections for Kartverket, told against the ski trails in the winter (see
-"What to tell Kartverket"); what is handed to UT.no, the planner's and the
-trips' network, and the signs are the summer's. Still to come: the two seasons side by side in the pages, each
-winter's track from those who stake the routes, the opening period, and signs
-for the winter routes.
+"What to tell Kartverket"), and the signs, which are each season's own
+([signs](signs.md)); what is handed to UT.no and the planner's and the
+trips' network are the summer's. When a winter route is staked and open, and
+the tracks it was staked by: [the winter](winter.md).

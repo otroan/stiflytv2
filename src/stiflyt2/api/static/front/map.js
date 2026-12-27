@@ -225,7 +225,7 @@ map.on("click", e => {
   if (placing && placing.photo) { placedPhoto(e); return; }
   if (placing && placing.trackCut) { placedTrackCut(e); return; }
   if (placing && placing.reportPart !== undefined) { placedReportPart(e); return; }
-  if (placing === "site") { stopPlacing(); change(async () => { open = (await send("POST", "signs/sites", { area, lon: e.lngLat.lng, lat: e.lngLat.lat })).key; }); return; }
+  if (placing === "site") { stopPlacing(); change(async () => { open = (await send("POST", "signs/sites", { area, season, lon: e.lngLat.lng, lat: e.lngLat.lat })).key; }); return; }
   if (placing && placing.to) {
     const wanted = { post: placing.to, lon: e.lngLat.lng, lat: e.lngLat.lat };
     stopPlacing();

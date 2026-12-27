@@ -946,9 +946,10 @@ if (await js(`Boolean(me.may_look_as && me.may_look_as.length)`)) {
     editing = false;
   }
   await clickOn(`document.getElementById("tab-signs")`);
-  check("the signs are the summer's: among the winter's they say so", await until(`view === "signs" && /The signs are worked out from the summer's routes/.test(document.getElementById("panel").textContent)`, 10), await text("#panel"));
-  await clickOn(`[...document.querySelectorAll("#panel button")].find(b => b.textContent === "Show the summer's")`);
-  check("and back to the summer, the summer's signs", await until(`season === "summer" && !location.search.includes("season=") && view === "signs"`, 20), await js("location.search"));
+  check("the winter has signs of its own, on posts of their own", await until(`view === "signs" && (!area || (Boolean(found) && found.season === "winter"
+    && found.sites.every(s => s.key.startsWith("v-")) && /hang on posts of their own/.test(document.getElementById("panel").textContent)))`, 20), await text("#panel"));
+  await clickOn(`[...document.querySelectorAll("#season button")].find(b => b.dataset.season === "summer")`);
+  check("and back to the summer, the summer's signs", await until(`season === "summer" && !location.search.includes("season=") && view === "signs" && (!area || (Boolean(found) && found.season === "summer"))`, 20), await js("location.search"));
   await js("arriving.then(() => true)");
   await js(`visit({ view: "routes", area: "bre", route: null, site: null })`);
   check("and the summer's routes again", await until(`view === "routes" && area === "bre" && Boolean(over) && over.routes.length > 0`, 20), await js("location.search"));

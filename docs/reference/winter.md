@@ -39,6 +39,11 @@ a track in the winter says the winter routes it follows; one with the feature `w
 or all. A route not said to be staked that winter is then said to be staked the day the track was walked. Where the
 normal line has moved, the route responsible lays it on the track in the route editor ("Lay it on a GPX track").
 
+## The winter's signs
+
+Among the signs (**Signs**, with ❄ chosen) are the winter's: on posts of their own, worked out from the winter routes as
+the summer's are ([signs](signs.md)).
+
 ## Who
 
 Looking is for everybody let in. Saying is for one with the feature `winter`: the editor role has it, and the area
@@ -60,4 +65,4 @@ Kept in `ops.winter_period` and `ops.staking_track` (import migration `0042`).
 
 ## Not yet
 
-The winter's days in the morning e-mail; the winter signs; the staking map («kvistekart»).
+The winter's days in the morning e-mail; the staking map («kvistekart»).

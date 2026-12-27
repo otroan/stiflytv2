@@ -70,7 +70,7 @@ const NB = {
 ", snow and ice": ", snø og is",
 "Signs": "Skilt",
 "A trip for work": "En arbeidstur",
-"The signs are worked out from the summer's routes. Signs for the winter routes, which stand at other junctions, are not built yet.": "Skiltene regnes ut fra sommerrutene. Skilt for vinterrutene, som står i andre kryss, er ikke bygget ennå.",
+"The winter's signs hang on posts of their own, also at a hut. The end of a route that is at no place has no post.": "Vinterskiltene henger på egne stolper, også ved en hytte. Der en rute ender uten å være ved et sted, står det ingen stolpe.",
 "A trip for work is planned over the summer's routes.": "En arbeidstur planlegges over sommerrutene.",
 "Show the summer's": "Vis sommerens",
 "Could not get the signs: {0}": "Kunne ikke hente skiltene: {0}",

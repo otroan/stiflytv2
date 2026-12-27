@@ -24,6 +24,8 @@ from stiflyt2.ops.signs.common import (
     PLACE_M,
     SAME_M,
     arrow,
+    in_season,
+    season_of,
 )
 from stiflyt2.ops.signs.network import _Network
 from stiflyt2.ops.signs.sites import _leaving
@@ -35,11 +37,13 @@ from stiflyt2.sql import rows as _rows
 _event = events.write
 
 
-def _site_parts(key: str) -> tuple[str, str]:
-    at_type, _, at_id = key.partition(":")
+def _site_parts(key: str) -> tuple[str, str, str]:
+    """The season, the kind and the id of what a site is at."""
+    season, bare = season_of(key)
+    at_type, _, at_id = bare.partition(":")
     if at_type not in ("place", "node", "point") or not at_id:
         raise NotFound(tx("no such sign site"))
-    return at_type, at_id
+    return season, at_type, at_id
 
 
 def _is_spot(conn, some_id: str) -> bool:
@@ -74,7 +78,7 @@ def _bring_along(conn, author) -> None:
     if _brought.get(conn) == now:
         return
     _brought[conn] = now
-    for kind, row_id, to in _said(conn)["moved"]:
+    for kind, row_id, to in [moved for season in seasons.SEASONS for moved in _said(conn, season)["moved"]]:
         try:
             with conn.transaction():
                 if kind == "sign":
@@ -89,42 +93,42 @@ def _bring_along(conn, author) -> None:
         _event(conn, author, kind, str(row_id), f"{kind}.followed", {"to": [str(part) for part in to]})
 
 
-def _same_sign(conn, node: str, edge: str, to_type: str, to_id: str, apart: str) -> None:
+def _same_sign(conn, season: str, node: str, edge: str, to_type: str, to_id: str, apart: str) -> None:
     """Where a sign is the only one from its junction along its stretch to where it points, what was kept
     for it while a route told it apart from another is kept for it still (see `_the_one`)."""
     if apart or edge == NO_STRETCH:
         return
-    kept = conn.execute("""SELECT id, route FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s
-                           AND to_id = %s""", (node, edge, to_type, to_id)).fetchall()
+    kept = conn.execute("""SELECT id, route FROM ops.sign WHERE season = %s AND node_id = %s AND first_edge = %s
+                           AND to_type = %s AND to_id = %s""", (season, node, edge, to_type, to_id)).fetchall()
     if len(kept) == 1 and kept[0][1] != "":
         conn.execute("UPDATE ops.sign SET route = '' WHERE id = %s", (kept[0][0],))
 
 
-def _same_post(conn, node: str, no: int) -> None:
+def _same_post(conn, season: str, node: str, no: int) -> None:
     """One post for the junctions of a place that lie close together: what is kept under another of them is
     put under the one the post stands at now."""
     conn.execute("""
         UPDATE ops.sign_post p SET node_id = %(n)s WHERE p.id = (
             SELECT o.id FROM ops.sign_post o JOIN core.node was ON was.id = o.node_id
             JOIN core.node here ON here.id = %(n)s
-            WHERE o.no = %(no)s AND was.id <> here.id AND was.place_id = here.place_id
+            WHERE o.season = %(s)s AND o.no = %(no)s AND was.id <> here.id AND was.place_id = here.place_id
               AND ST_DWithin(was.geom, here.geom, %(same)s)
             ORDER BY o.updated_at DESC LIMIT 1)
-          AND NOT EXISTS (SELECT 1 FROM ops.sign_post x WHERE x.node_id = %(n)s AND x.no = %(no)s)""",
-        {"n": node, "no": no, "same": SAME_M})
+          AND NOT EXISTS (SELECT 1 FROM ops.sign_post x WHERE x.season = %(s)s AND x.node_id = %(n)s AND x.no = %(no)s)""",
+        {"s": season, "n": node, "no": no, "same": SAME_M})
 
 
-def _site_row(conn, at_type: str, at_id: str, area: str | None, author) -> dict:
+def _site_row(conn, season: str, at_type: str, at_id: str, area: str | None, author) -> dict:
     """What is kept about a site, made when there is nothing yet."""
-    was = _rows(conn, "SELECT * FROM ops.sign_site WHERE at_type = %(t)s AND at_id = %(i)s FOR UPDATE",
-                {"t": at_type, "i": at_id})
+    was = _rows(conn, "SELECT * FROM ops.sign_site WHERE season = %(s)s AND at_type = %(t)s AND at_id = %(i)s FOR UPDATE",
+                {"s": season, "t": at_type, "i": at_id})
     if not was:
         if not area:
             raise Invalid(tx("say which area the site is in"))
-        conn.execute("INSERT INTO ops.sign_site (at_type, at_id, area, updated_by) VALUES (%s, %s, %s, %s)",
-                     (at_type, at_id, area.lower(), str(author)))
-        was = _rows(conn, "SELECT * FROM ops.sign_site WHERE at_type = %(t)s AND at_id = %(i)s",
-                    {"t": at_type, "i": at_id})
+        conn.execute("INSERT INTO ops.sign_site (season, at_type, at_id, area, updated_by) VALUES (%s, %s, %s, %s, %s)",
+                     (season, at_type, at_id, area.lower(), str(author)))
+        was = _rows(conn, "SELECT * FROM ops.sign_site WHERE season = %(s)s AND at_type = %(t)s AND at_id = %(i)s",
+                    {"s": season, "t": at_type, "i": at_id})
     return was[0]
 
 
@@ -136,9 +140,9 @@ def set_site(conn, key: str, author, *, area: str | None = None, no_signs: bool 
     A site has no other state: it is its signs that hang, are ordered and are put up.
     """
     _bring_along(conn, author)
-    at_type, at_id = _site_parts(key)
+    season, at_type, at_id = _site_parts(key)
     at_id = _current(conn, at_type, at_id)
-    was = _site_row(conn, at_type, at_id, area, author)
+    was = _site_row(conn, season, at_type, at_id, area, author)
     changed = {}
     if no_signs is not None and no_signs != (was["status"] == NO_SIGNS):
         changed["status"] = [was["status"], NO_SIGNS if no_signs else "proposed"]
@@ -156,7 +160,7 @@ def set_site(conn, key: str, author, *, area: str | None = None, no_signs: bool 
                         updated_at = now(), updated_by = %(by)s WHERE id = %(id)s""",
                  {**{k: was[k] for k in ("status", "name", "back_text", "send_to_name", "send_to_address")},
                   **{k: v[1] for k, v in changed.items()}, "by": str(author), "id": was["id"]})
-    _event(conn, author, "site", f"{at_type}:{at_id}", "site.changed",
+    _event(conn, author, "site", in_season(f"{at_type}:{at_id}", season), "site.changed",
            {("no_signs" if k == "status" else k): ([v[0] == NO_SIGNS, v[1] == NO_SIGNS] if k == "status" else v)
             for k, v in changed.items()})
 
@@ -168,10 +172,11 @@ def _next_code(conn, area: str) -> str:
     return f"{prefix}{last + 1:04d}"
 
 
-def add_site(conn, author, area: str, lon: float, lat: float, name: str | None = None) -> str:
+def add_site(conn, author, area: str, lon: float, lat: float, name: str | None = None,
+             season: str = seasons.SUMMER) -> str:
     """Put a sign site at a spot on a route that is no junction with a post. It has its code from the start.
 
-    On a summer route: the signs are the summer's, for now. Where two
+    On a route of the season asked for. Where two
     stretches meet and nothing more (no end of a route, no third way, no hut
     or parking place) there is no post, so a site may stand there: it is put
     just inside the stretch, where its two ways can be told apart.
@@ -184,12 +189,12 @@ def add_site(conn, author, area: str, lon: float, lat: float, name: str | None =
              LATERAL (SELECT ST_LineLocatePoint(r.geom, p.g) AS f) l
         WHERE e.status = 'active' AND r.kind <> 'water' AND ST_DWithin(r.geom, p.g, %(near)s)
           AND EXISTS (SELECT 1 FROM core.route_leg g JOIN core.route t ON t.id = g.route_id AND t.status = 'active'
-                      AND t.season = %(summer)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL
+                      AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL
                       WHERE g.edge_id = e.id)
-        ORDER BY ST_Distance(r.geom, p.g) LIMIT 1""", {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "summer": seasons.SUMMER})
+        ORDER BY ST_Distance(r.geom, p.g) LIMIT 1""", {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "season": season})
     if not found:
         raise Invalid(tx("a sign site stands on a route: that spot is more than {0} m from every route in use", ON_ROUTE_M))
-    on, net = found[0], _Network(conn)
+    on, net = found[0], _Network(conn, season)
     length, along = on["length"], on["from_a"]
     # Moved in from an end that is near: no further than to the middle of a short stretch.
     along = min(max(along, min(OFF_END_M, length / 2)), length - min(OFF_END_M, length / 2))
@@ -203,16 +208,16 @@ def add_site(conn, author, area: str, lon: float, lat: float, name: str | None =
     spot = str(conn.execute("""INSERT INTO ops.sign_point (edge_id, geom, created_by) VALUES (%s, %s::geometry, %s)
                                RETURNING id""", (on["edge"], at, str(author))).fetchone()[0])
     code = _next_code(conn, area)
-    conn.execute("""INSERT INTO ops.sign_site (at_type, at_id, area, code, name, updated_by)
-                    VALUES ('point', %s, %s, %s, %s, %s)""",
-                 (spot, area.lower(), code, (name or "").strip() or None, str(author)))
-    _event(conn, author, "site", f"point:{spot}", "site.put", {"lon": lon, "lat": lat, "code": code, "edge": on["edge"]})
-    return f"point:{spot}"
+    conn.execute("""INSERT INTO ops.sign_site (season, at_type, at_id, area, code, name, updated_by)
+                    VALUES (%s, 'point', %s, %s, %s, %s, %s)""",
+                 (season, spot, area.lower(), code, (name or "").strip() or None, str(author)))
+    _event(conn, author, "site", in_season(f"point:{spot}", season), "site.put", {"lon": lon, "lat": lat, "code": code, "edge": on["edge"]})
+    return in_season(f"point:{spot}", season)
 
 
 def remove_site(conn, key: str, author) -> None:
     """Take away a sign site that a person put at a spot. A site the graph gives is not taken away: it is rejected."""
-    at_type, at_id = _site_parts(key)
+    _, at_type, at_id = _site_parts(key)
     if at_type != "point":
         raise Invalid(tx("a sign site at a junction or a place is there because the routes are: say 'no signs here' "
                         "instead"))
@@ -222,14 +227,16 @@ def remove_site(conn, key: str, author) -> None:
     _event(conn, author, "site", key, "site.taken_away", {})
 
 
-def _post_parts(conn, key: str) -> tuple[str, int]:
-    node, _, no = key.partition(":")
+def _post_parts(conn, key: str) -> tuple[str, str, int]:
+    """The season of a post, its junction as it is now, and its number there."""
+    season, bare = season_of(key)
+    node, _, no = bare.partition(":")
     if not no.isdigit() or int(no) < 1:
         raise NotFound(tx("no such post"))
-    return _current(conn, "node", node), int(no)
+    return season, _current(conn, "node", node), int(no)
 
 
-def _arrows_from(conn, node: str, at: tuple) -> dict[str, str]:
+def _arrows_from(conn, season: str, node: str, at: tuple) -> dict[str, str]:
     """Which way a sign points along each stretch that leaves a post's junction (and the other junctions of its
     place, whose signs hang on the same post), read from a post at `at`: by junction and stretch."""
     nodes = {n["node"]: (n["x"], n["y"]) for n in _rows(conn, """
@@ -239,35 +246,35 @@ def _arrows_from(conn, node: str, at: tuple) -> dict[str, str]:
     pairs = {(row[0], row[1]) for row in conn.execute("""
         SELECT n.id::text, e.id::text FROM core.node n JOIN core.edge_revision r ON n.id IN (r.a_node, r.b_node)
         JOIN core.edge e ON e.current_revision_id = r.id AND e.status = 'active' AND e.season = %s
-        WHERE n.id = ANY(%s::uuid[]) AND r.a_node <> r.b_node""", (seasons.SUMMER, list(nodes))).fetchall()}
+        WHERE n.id = ANY(%s::uuid[]) AND r.a_node <> r.b_node""", (season, list(nodes))).fetchall()}
     return {f"{n}|{e}": arrow(nodes[n], at, way) for (n, e), way in _leaving(conn, pairs).items()}
 
 
 def arrows_at(conn, key: str, lon: float, lat: float) -> dict:
     """Which way the signs of a post would point if it stood here, by the way each leaves (`way` of a sign in the
     listing): for a page to show while the post is dragged. Changes nothing."""
-    node, _ = _post_parts(conn, key)
+    season, node, _ = _post_parts(conn, key)
     at = conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833) AS p) q",
                       (lon, lat)).fetchone()
-    return {"ways": _arrows_from(conn, node, at)}
+    return {"ways": _arrows_from(conn, season, node, at)}
 
 
-def _remember_arrows(conn, node: str, no: int) -> None:
+def _remember_arrows(conn, season: str, node: str, no: int) -> None:
     """Keep, with a post that a person has placed, which way its signs point now."""
-    conn.execute("UPDATE ops.sign_post SET arrows = %s WHERE node_id = %s AND no = %s AND geom IS NOT NULL",
-                 (Jsonb(_arrows_from(conn, node, conn.execute(
-                     "SELECT ST_X(geom), ST_Y(geom) FROM ops.sign_post WHERE node_id = %s AND no = %s", (node, no)).fetchone())),
-                  node, no))
+    conn.execute("UPDATE ops.sign_post SET arrows = %s WHERE season = %s AND node_id = %s AND no = %s AND geom IS NOT NULL",
+                 (Jsonb(_arrows_from(conn, season, node, conn.execute(
+                     "SELECT ST_X(geom), ST_Y(geom) FROM ops.sign_post WHERE season = %s AND node_id = %s AND no = %s",
+                     (season, node, no)).fetchone())), season, node, no))
 
 
 def remember_arrows(conn) -> int:
     """For every placed post that has none remembered: remember which way its signs point now. For the posts that
     were placed before this was kept. No change of anybody's."""
-    posts = conn.execute("""SELECT p.node_id::text, p.no FROM ops.sign_post p JOIN core.node n ON n.id = p.node_id
+    posts = conn.execute("""SELECT p.season, p.node_id::text, p.no FROM ops.sign_post p JOIN core.node n ON n.id = p.node_id
                             WHERE p.geom IS NOT NULL AND p.arrows IS NULL AND n.status = 'active'""").fetchall()
     conn.execute("SELECT set_config('stiflyt2.undoing', 'on', true)")
-    for node, no in posts:
-        _remember_arrows(conn, node, no)
+    for season, node, no in posts:
+        _remember_arrows(conn, season, node, no)
     conn.execute("SELECT set_config('stiflyt2.undoing', 'off', true)")
     return len(posts)
 
@@ -281,13 +288,14 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
     A post that is placed remembers which way its signs point; `arrows_right` says that they are right as they
     are now, after the routes were mended and one of them turned."""
     _bring_along(conn, author)
-    node, no = _post_parts(conn, key)
-    _same_post(conn, node, no)
+    season, node, no = _post_parts(conn, key)
+    key, which = in_season(f"{node}:{no}", season), (season, node, no)
+    _same_post(conn, season, node, no)
     if no > 1 and not further and not conn.execute(
-            "SELECT 1 FROM ops.sign_post WHERE node_id = %s AND no = %s", (node, no)).fetchone():
+            "SELECT 1 FROM ops.sign_post WHERE season = %s AND node_id = %s AND no = %s", which).fetchone():
         raise NotFound(tx("no such post"))
-    conn.execute("""INSERT INTO ops.sign_post (node_id, no, updated_by) VALUES (%s, %s, %s)
-                    ON CONFLICT (node_id, no) DO NOTHING""", (node, no, str(author)))
+    conn.execute("""INSERT INTO ops.sign_post (season, node_id, no, updated_by) VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (season, node_id, no) DO NOTHING""", (*which, str(author)))
     if lon is not None and lat is not None:
         far = conn.execute("""
             SELECT ST_Distance(n.geom, ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833))
@@ -299,41 +307,43 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
             raise Invalid(tx("a post stands by its junction: that is {0} m from it. For a post at another junction, use "
                             "the post there", round(far[0])))
         conn.execute("""UPDATE ops.sign_post SET geom = ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833),
-                            updated_at = now(), updated_by = %s WHERE node_id = %s AND no = %s""",
-                     (lon, lat, str(author), node, no))
-        _remember_arrows(conn, node, no)
-        _event(conn, author, "post", f"{node}:{no}", "post.moved", {"lon": lon, "lat": lat})
+                            updated_at = now(), updated_by = %s WHERE season = %s AND node_id = %s AND no = %s""",
+                     (lon, lat, str(author), *which))
+        _remember_arrows(conn, *which)
+        _event(conn, author, "post", key, "post.moved", {"lon": lon, "lat": lat})
     elif assumed:
         conn.execute("""UPDATE ops.sign_post SET geom = NULL, arrows = NULL, updated_at = now(), updated_by = %s
-                        WHERE node_id = %s AND no = %s""", (str(author), node, no))
-        _event(conn, author, "post", f"{node}:{no}", "post.put_back", {})
+                        WHERE season = %s AND node_id = %s AND no = %s""", (str(author), *which))
+        _event(conn, author, "post", key, "post.put_back", {})
     elif arrows_right:
-        _remember_arrows(conn, node, no)
-        conn.execute("UPDATE ops.sign_post SET updated_at = now(), updated_by = %s WHERE node_id = %s AND no = %s",
-                     (str(author), node, no))
-        _event(conn, author, "post", f"{node}:{no}", "post.arrows_right", {})
+        _remember_arrows(conn, *which)
+        conn.execute("UPDATE ops.sign_post SET updated_at = now(), updated_by = %s WHERE season = %s AND node_id = %s AND no = %s",
+                     (str(author), *which))
+        _event(conn, author, "post", key, "post.arrows_right", {})
     if taken_out is not None:
         conn.execute("""UPDATE ops.sign_post SET taken_out = %s, updated_at = now(), updated_by = %s
-                        WHERE node_id = %s AND no = %s""", (taken_out, str(author), node, no))
-        _event(conn, author, "post", f"{node}:{no}", "post.taken_out" if taken_out else "post.back_in", {})
+                        WHERE season = %s AND node_id = %s AND no = %s""", (taken_out, str(author), *which))
+        _event(conn, author, "post", key, "post.taken_out" if taken_out else "post.back_in", {})
     if name_sign is not None or name_text is not None:
         conn.execute("""UPDATE ops.sign_post SET name_sign = coalesce(%s, name_sign),
                             name_text = CASE WHEN %s::text IS NULL THEN name_text ELSE nullif(trim(%s), '') END,
-                            updated_at = now(), updated_by = %s WHERE node_id = %s AND no = %s""",
-                     (name_sign, name_text, name_text, str(author), node, no))
-        _event(conn, author, "post", f"{node}:{no}", "post.name_sign",
+                            updated_at = now(), updated_by = %s WHERE season = %s AND node_id = %s AND no = %s""",
+                     (name_sign, name_text, name_text, str(author), *which))
+        _event(conn, author, "post", key, "post.name_sign",
                {k: v for k, v in (("on", name_sign), ("says", name_text)) if v is not None})
     if name_to_order is not None:
         conn.execute("""UPDATE ops.sign_post SET name_to_order = %s, updated_at = now(), updated_by = %s
-                        WHERE node_id = %s AND no = %s""", (name_to_order, str(author), node, no))
-        _event(conn, author, "post", f"{node}:{no}", "post.name_sign", {"to_order": name_to_order})
+                        WHERE season = %s AND node_id = %s AND no = %s""", (name_to_order, str(author), *which))
+        _event(conn, author, "post", key, "post.name_sign", {"to_order": name_to_order})
 
 
 def add_post(conn, node: str, author, lon: float, lat: float) -> str:
     """A further post at a junction, where there is more than one. Signs are moved onto it one by one."""
+    season, node = season_of(node)
     node = _current(conn, "node", node)
-    no = conn.execute("SELECT coalesce(max(no), 1) + 1 FROM ops.sign_post WHERE node_id = %s", (node,)).fetchone()[0]
-    key = f"{node}:{no}"
+    no = conn.execute("SELECT coalesce(max(no), 1) + 1 FROM ops.sign_post WHERE season = %s AND node_id = %s",
+                      (season, node)).fetchone()[0]
+    key = in_season(f"{node}:{no}", season)
     set_post(conn, key, author, lon=lon, lat=lat, further=True)
     return key
 
@@ -352,7 +362,7 @@ def mark_up(conn, keys: list[str], author, up: bool = True) -> int:
     """Say that signs that were ordered are up (or not after all). A sign that was never ordered is left as it
     is: it hangs already. Answers with how many were said."""
     _bring_along(conn, author)
-    ordered = _said(conn)["ordered"]
+    ordered = {k: v for season in {season_of(key)[0] for key in keys} for k, v in _said(conn, season)["ordered"].items()}
     said = 0
     for key in keys:
         before = ordered.get(key) or (None if key.endswith("|name") or key.count("|") > 2 else _the_one(ordered, key, 1))
@@ -360,16 +370,16 @@ def mark_up(conn, keys: list[str], author, up: bool = True) -> int:
             continue
         order = before["order"] if up else None
         if key.endswith("|name"):
-            node, no = _post_parts(conn, key[:-len("|name")])
-            _same_post(conn, node, no)
+            season, node, no = _post_parts(conn, key[:-len("|name")])
+            _same_post(conn, season, node, no)
             conn.execute("UPDATE ops.sign_post SET name_up_order = %s, updated_at = now(), updated_by = %s "
-                         "WHERE node_id = %s AND no = %s", (order, str(author), node, no))
+                         "WHERE season = %s AND node_id = %s AND no = %s", (order, str(author), season, node, no))
         else:
-            node, edge, to_type, to_id, apart = _key_parts(key)
-            _same_sign(conn, node, edge, to_type, to_id, apart)
+            season, (node, edge, to_type, to_id, apart) = season_of(key)[0], _key_parts(key)
+            _same_sign(conn, season, node, edge, to_type, to_id, apart)
             conn.execute("""UPDATE ops.sign SET up_order = %s, updated_at = now(), updated_by = %s
-                            WHERE node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s AND route = %s""",
-                         (order, str(author), node, edge, to_type, to_id, apart))
+                            WHERE season = %s AND node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s
+                              AND route = %s""", (order, str(author), season, node, edge, to_type, to_id, apart))
         _event(conn, author, "sign", key, "sign.up" if up else "sign.not_up", {"order": before["order"]})
         said += 1
     return said
@@ -380,10 +390,10 @@ def set_sign(conn, key: str, author, **said) -> None:
     hangs on, or that it is taken out; or that it is to be made (`to_order`, with `why`). An empty value goes
     back to what is worked out."""
     _bring_along(conn, author)
-    node, edge, to_type, to_id, apart = _key_parts(key)
+    season, (node, edge, to_type, to_id, apart) = season_of(key)[0], _key_parts(key)
     node, to_id = _current(conn, "node", node), _current(conn, to_type, to_id)
     edge = edge if edge == NO_STRETCH else _current(conn, "edge", edge)
-    _same_sign(conn, node, edge, to_type, to_id, apart)
+    _same_sign(conn, season, node, edge, to_type, to_id, apart)
     unknown = set(said) - {"direction", "colour", "text", "distance_m", "post_no", "taken_out", "to_order", "why"}
     if unknown:
         raise Invalid(tx("a sign has no {0}", ', '.join(sorted(unknown))))
@@ -392,18 +402,19 @@ def set_sign(conn, key: str, author, **said) -> None:
     if said.get("colour") not in (None, "", *COLOURS):
         raise Invalid(tx("a sign is: {0}", ', '.join(COLOURS)))
     if said.get("post_no") and not conn.execute(
-            "SELECT 1 FROM ops.sign_post WHERE node_id = %s AND no = %s AND NOT taken_out", (node, said["post_no"])
+            "SELECT 1 FROM ops.sign_post WHERE season = %s AND node_id = %s AND no = %s AND NOT taken_out",
+            (season, node, said["post_no"])
             ).fetchone() and said["post_no"] != 1:
         raise Conflict(tx("there is no such post at that junction"))
     if edge == NO_STRETCH and not conn.execute(
-            """SELECT 1 FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s AND added""",
-            (node, edge, to_type, to_id)).fetchone():
+            """SELECT 1 FROM ops.sign WHERE season = %s AND node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s
+               AND added""", (season, node, edge, to_type, to_id)).fetchone():
         raise NotFound(tx("no such sign"))
     if edge == NO_STRETCH and to_type == "point" and said.get("text") == "":
         raise Invalid(tx("a sign to a spot on a route says what the spot is called: give it a text, or take it out"))
-    conn.execute("""INSERT INTO ops.sign (node_id, first_edge, to_type, to_id, route, updated_by)
-                    VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
-                 (node, edge, to_type, to_id, apart, str(author)))
+    conn.execute("""INSERT INTO ops.sign (season, node_id, first_edge, to_type, to_id, route, updated_by)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
+                 (season, node, edge, to_type, to_id, apart, str(author)))
     changed = {}
     for field, value in said.items():
         if value is None:
@@ -412,11 +423,11 @@ def set_sign(conn, key: str, author, **said) -> None:
         if field in ("distance_m", "post_no") and not value:
             value = None                                        # 0: back to what is worked out
         conn.execute(f"""UPDATE ops.sign SET {field} = %s, updated_at = now(), updated_by = %s
-                         WHERE node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s AND route = %s""",
-                     (value, str(author), node, edge, to_type, to_id, apart))
+                         WHERE season = %s AND node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s AND route = %s""",
+                     (value, str(author), season, node, edge, to_type, to_id, apart))
         changed[field] = value
     if changed:
-        _event(conn, author, "sign", sign_key(node, edge, to_type, to_id, apart), "sign.changed", changed)
+        _event(conn, author, "sign", sign_key(node, edge, to_type, to_id, apart, season), "sign.changed", changed)
 
 
 def add_destination(conn, author, post: str, *, place: str | None = None, lon: float | None = None,
@@ -429,7 +440,7 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
     missing (`needs`), having done nothing.
     """
     _bring_along(conn, author)
-    node, no = _post_parts(conn, post)
+    season, node, no = _post_parts(conn, post)
     if place is None:
         if lon is None or lat is None:
             raise Invalid(tx("say where the sign is to point: a place, or a position"))
@@ -446,17 +457,17 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
             raise Invalid(tx("that is the place the post stands at"))
     else:
         text = (name or "").strip()
-        # A spot on a summer route: the signs are the summer's, for now.
+        # A spot on a route of the post's own season.
         found = _rows(conn, """
             SELECT e.id::text AS edge, ST_AsEWKT(ST_LineInterpolatePoint(r.geom, ST_LineLocatePoint(r.geom, p.g))) AS at
             FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326), 25833) AS g) p,
                  core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
             WHERE e.status = 'active' AND ST_DWithin(r.geom, p.g, %(near)s)
               AND EXISTS (SELECT 1 FROM core.route_leg g JOIN core.route t ON t.id = g.route_id AND t.status = 'active'
-                          AND t.season = %(summer)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL
+                          AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL
                           WHERE g.edge_id = e.id)
             ORDER BY ST_Distance(r.geom, p.g) LIMIT 1""",
-            {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "summer": seasons.SUMMER})
+            {"lon": lon, "lat": lat, "near": ON_ROUTE_M, "season": season})
         if not found:
             raise Invalid(tx("a sign points to a place of yours or to a spot on a route: that is more than {0} m from "
                             "every place and more than {1} m from every route in use", PLACE_M, ON_ROUTE_M))
@@ -465,21 +476,21 @@ def add_destination(conn, author, post: str, *, place: str | None = None, lon: f
         to_type, to_id = "point", str(conn.execute(
             "INSERT INTO ops.sign_point (edge_id, geom, created_by) VALUES (%s, %s::geometry, %s) RETURNING id",
             (found[0]["edge"], found[0]["at"], str(author))).fetchone()[0])
-    was = conn.execute("""SELECT taken_out FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s
-                          AND to_id = %s AND route = ''""", (node, NO_STRETCH, to_type, to_id)).fetchone()
+    was = conn.execute("""SELECT taken_out FROM ops.sign WHERE season = %s AND node_id = %s AND first_edge = %s
+                          AND to_type = %s AND to_id = %s AND route = ''""", (season, node, NO_STRETCH, to_type, to_id)).fetchone()
     if was and not was[0]:
         raise Conflict(tx("that destination has been added to the post already"))
     if to_type == "place":      # what the routes give the post already is not added to it
-        hangs = [g for site in listing(conn)["sites"] for p in site["posts"] if p["node"] == node
+        hangs = [g for site in listing(conn, season=season)["sites"] for p in site["posts"] if p["node"] == in_season(node, season)
                  for g in p["signs"] if g["to"]["id"] == to_id and not g["added"]]
         if hangs:
             raise Conflict(tx("a sign to {0} hangs on that post already, by {1}", hangs[0]['to']['name'], ', '.join(hangs[0]['routes'])))
     conn.execute("""
-        INSERT INTO ops.sign (node_id, first_edge, to_type, to_id, added, post_no, text, updated_by)
-        VALUES (%s, %s, %s, %s, true, %s, %s, %s)
+        INSERT INTO ops.sign (season, node_id, first_edge, to_type, to_id, added, post_no, text, updated_by)
+        VALUES (%s, %s, %s, %s, %s, true, %s, %s, %s)
         ON CONFLICT ON CONSTRAINT sign_found_by DO UPDATE
             SET taken_out = false, updated_at = now(), updated_by = EXCLUDED.updated_by""",
-        (node, NO_STRETCH, to_type, to_id, no if no > 1 else None, text or None, str(author)))
-    key = sign_key(node, NO_STRETCH, to_type, to_id)
+        (season, node, NO_STRETCH, to_type, to_id, no if no > 1 else None, text or None, str(author)))
+    key = sign_key(node, NO_STRETCH, to_type, to_id, season=season)
     _event(conn, author, "sign", key, "sign.added", {"to": f"{to_type}:{to_id}", **({"says": text} if text else {})})
     return {"key": key}

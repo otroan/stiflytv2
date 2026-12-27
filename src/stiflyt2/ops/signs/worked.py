@@ -21,6 +21,8 @@ from stiflyt2.ops.signs.common import (
     ONWARD_KM,
     VIA,
     arrow,
+    in_season,
+    season_of,
     shown_km,
     stands,
 )
@@ -39,13 +41,15 @@ from stiflyt2.say import tx
 from stiflyt2.sql import rows as _rows
 
 
-def sign_key(node: str, edge: str, to_type: str, to_id: str, apart: str = "") -> str:
+def sign_key(node: str, edge: str, to_type: str, to_id: str, apart: str = "", season: str = seasons.SUMMER) -> str:
     """What a sign is found by: its junction, the stretch it points along, where it points to, and, where
-    two signs share all three, a route of its own."""
-    return f"{node}|{edge}|{to_type}:{to_id}" + (f"|{apart}" if apart else "")
+    two signs share all three, a route of its own. A sign of the winter's says so first."""
+    return in_season(f"{node}|{edge}|{to_type}:{to_id}" + (f"|{apart}" if apart else ""), season)
 
 
 def _key_parts(key: str) -> tuple[str, str, str, str, str]:
+    """The five parts of a sign's key, without its season (`season_of`)."""
+    key = season_of(key)[1]
     try:
         node, edge, to, *apart = key.split("|")
         to_type, to_id = to.split(":")
@@ -56,8 +60,8 @@ def _key_parts(key: str) -> tuple[str, str, str, str, str]:
         raise NotFound(tx("no such sign")) from None
 
 
-def _said(conn, net: _Network | None = None) -> dict:
-    """What people have decided, and what the latest order said of each sign, by what each is about now.
+def _said(conn, season: str, net: _Network | None = None) -> dict:
+    """What people have decided about a season's signs, and what the latest order said of each, by what each is about now.
 
     A decision is kept under the ids of the junction, stretch and place as
     they were when it was made. Here each is brought to what stands for those
@@ -67,18 +71,21 @@ def _said(conn, net: _Network | None = None) -> dict:
     and what lands where a later decision stands already, is `adrift`.
     `moved` are the rows whose ids are no longer the ones they are kept under.
     """
-    site_rows = _rows(conn, "SELECT * FROM ops.sign_site ORDER BY updated_at DESC")
+    site_rows = _rows(conn, "SELECT * FROM ops.sign_site WHERE season = %(s)s ORDER BY updated_at DESC", {"s": season})
     post_rows = _rows(conn, """
         SELECT id, node_id, no, taken_out, name_sign, name_text, name_to_order, name_up_order, updated_at,
                ST_X(geom) AS x, ST_Y(geom) AS y, arrows
-        FROM ops.sign_post ORDER BY updated_at DESC""")
-    sign_rows = _rows(conn, "SELECT * FROM ops.sign ORDER BY updated_at DESC")
+        FROM ops.sign_post WHERE season = %(s)s ORDER BY updated_at DESC""", {"s": season})
+    sign_rows = _rows(conn, "SELECT * FROM ops.sign WHERE season = %(s)s ORDER BY updated_at DESC", {"s": season})
     orders = _rows(conn, "SELECT id, at, by, rows FROM ops.sign_order ORDER BY id")
     spots = {i for (i,) in conn.execute("SELECT id::text FROM ops.sign_point WHERE NOT removed")}
 
     def parts(key: str) -> tuple | None:        # of a key an order kept: a name sign's post, or a sign
-        if key.endswith("|name"):
-            node, _, no = key[:-len("|name")].partition(":")
+        of, bare = season_of(key)
+        if of != season:
+            return None
+        if bare.endswith("|name"):
+            node, _, no = bare[:-len("|name")].partition(":")
             return ("name", node, no)
         try:
             return ("sign", *_key_parts(key))
@@ -155,10 +162,10 @@ def _said(conn, net: _Network | None = None) -> dict:
         now = sign_now(*stored)
         if isinstance(now, str):
             adrift.append({"kind": "sign", "row": row, "why": now})
-        elif sign_key(*now) in signs:
+        elif sign_key(*now, season) in signs:
             adrift.append({"kind": "sign", "row": row, "why": tx("something else has been decided since about the sign this has become")})
         else:
-            signs[sign_key(*now)] = {**row, "node_id": now[0], "first_edge": now[1], "to_type": now[2], "to_id": now[3], "route": now[4]}
+            signs[sign_key(*now, season)] = {**row, "node_id": now[0], "first_edge": now[1], "to_type": now[2], "to_id": now[3], "route": now[4]}
             if now != stored:
                 moved.append(("sign", row["id"], now))
     sites: dict[tuple, dict] = {}
@@ -188,10 +195,10 @@ def _said(conn, net: _Network | None = None) -> dict:
     for order, row, was in ordered_parts:
         if was and was[0] == "name":
             node = junction(was[1])
-            key = f"{node}:{was[2]}|name" if node else None
+            key = in_season(f"{node}:{was[2]}|name", season) if node else None
         else:
             now = sign_now(*was[1:]) if was else None
-            key = sign_key(*now) if isinstance(now, tuple) else None
+            key = sign_key(*now, season) if isinstance(now, tuple) else None
         if key:
             ordered[key] = {**row, "key": key, "order": order["id"], "at": order["at"], "by": order["by"]}
     return {"sites": sites, "posts": posts, "signs": signs, "ordered": ordered, "adrift": adrift, "moved": moved}
@@ -211,36 +218,33 @@ def _the_one(kept: dict, key: str, same_way: int) -> dict | None:
     return others[0] if len(others) == 1 else None
 
 
-def areas(conn) -> list[dict]:
-    """The areas that have routes of ours in use: the three letters their codes start with, counting with an
-    area the routes added to it from another.
-
-    Of the summer's routes only: the signs are the summer's, for now.
-    """
+def areas(conn, season: str = seasons.SUMMER) -> list[dict]:
+    """The areas that have routes of ours of a season in use: the three letters their codes start with, counting
+    with an area the routes added to it from another."""
     by_code = {r["area"]: r["routes"] for r in _rows(conn, """
         SELECT lower(left(code, 3)) AS area, count(*)::int AS routes FROM core.route
-        WHERE status = 'active' AND season = %(summer)s AND discontinued_since IS NULL AND unpublished_why IS NULL
+        WHERE status = 'active' AND season = %(season)s AND discontinued_since IS NULL AND unpublished_why IS NULL
           AND code ~* '^[a-z]{3}'
-        GROUP BY 1""", {"summer": seasons.SUMMER})}
-    for area, more in areas_of.added(conn).items():         # with the routes added to it from another area
+        GROUP BY 1""", {"season": season})}
+    for area, more in areas_of.added(conn, season=season).items():         # with the routes added to it from another area
         by_code[area] = by_code.get(area, 0) + len(more)
     return [{"area": a, "name": area_names.name(a), "routes": n} for a, n in sorted(by_code.items(), key=lambda x: (-x[1], x[0]))]
 
 
-def listing(conn, area: str | None = None) -> dict:
-    """The sign sites of an area (or of everything): each with its posts and what the signs on them say.
+def listing(conn, area: str | None = None, season: str = seasons.SUMMER) -> dict:
+    """The sign sites of an area (or of everything) in a season: each with its posts and what the signs on them say.
 
     What a person has decided is laid over what the graph gives; each sign
     also says what it would say untouched, and whether it has changed since
     it was last ordered.
     """
-    return _worked_out(conn, area)[0]
+    return _worked_out(conn, area, season)[0]
 
 
-def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
+def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
     """The listing, what is kept as `_said` has it, and the ids of the kept rows that found what they are about."""
-    net = _Network(conn)
-    sites, said, mine = _sites(conn, net, area), _said(conn, net), _of_area(conn, area)
+    net = _Network(conn, season)
+    sites, said, mine = _sites(conn, net, area), _said(conn, season, net), _of_area(conn, area, season)
     found: set = set()
     posts_at: dict[str, dict[int, dict]] = {}       # what is kept about posts, by junction
     for (node, no), row in said["posts"].items():
@@ -281,16 +285,16 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
                 at = (row["x"], row["y"]) if row.get("x") is not None else stands(post["at"], ways)
                 if no > 1 and row.get("x") is None:
                     at = (at[0] + 2.0 * (no - 1), at[1])
-                by_no[no] = {"key": f"{post['node']}:{no}", "node": post["node"], "no": no, "at": at,
+                by_no[no] = {"key": in_season(f"{post['node']}:{no}", season), "node": in_season(post["node"], season), "no": no, "at": at,
                              "assumed": row.get("x") is None, "taken_out": bool(row.get("taken_out")), "signs": [],
                              "_arrows": row.get("arrows") if row.get("x") is not None else None,
                              # A sign with the place's name and no arrow, where a person has said the post has one.
-                             "name_sign": {"key": f"{post['node']}:{no}|name", "text": row.get("name_text") or name,
+                             "name_sign": {"key": in_season(f"{post['node']}:{no}|name", season), "text": row.get("name_text") or name,
                                            "to_order": bool(row.get("name_to_order")), "ordered": None,
                                            "_up": row.get("name_up_order")}
                              if row.get("name_sign") else None}
             for sign in post["signs"]:
-                key = sign_key(sign["node"], sign.get("key_edge", sign["edge"]), sign["to_type"], sign["to_id"], sign["apart"])
+                key = sign_key(sign["node"], sign.get("key_edge", sign["edge"]), sign["to_type"], sign["to_id"], sign["apart"], season)
                 alone = same_way[sign_key(sign["node"], sign.get("key_edge", sign["edge"]), sign["to_type"], sign["to_id"])]
                 own = _the_one(said["signs"], key, alone) or {}
                 found.add(own.get("id"))
@@ -373,7 +377,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
         centre = where[-1]
         foreign = sorted({c[:3].lower() for c in site["routes"] if not mine(c)})
         out.append({
-            "key": f"{site['at_type']}:{site['at_id']}", "name": name, "named": bool(name), "kind": site["kind"],
+            "key": in_season(f"{site['at_type']}:{site['at_id']}", season), "name": name, "named": bool(name), "kind": site["kind"],
             "free": site["free"], "near": lies_by.get((site["at_type"], site["at_id"])),
             "no_signs": kept.get("status") == NO_SIGNS, "code": kept.get("code"),
             "routes": sorted(site["routes"], key=lambda c: (len(c), c)), "other_areas": foreign if area else [],
@@ -384,7 +388,7 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
             "posts": posts})
     out.sort(key=lambda s: (s["name"] is None, s["name"] or "", s["key"]))
     signs = [s for site in out for p in site["posts"] if not p["taken_out"] for s in p["signs"] if not s["taken_out"]]
-    return ({"area": area, "factor": FACTOR, "near_km": NEAR_KM, "onward_km": ONWARD_KM, "sites": out,
+    return ({"area": area, "season": season, "factor": FACTOR, "near_km": NEAR_KM, "onward_km": ONWARD_KM, "sites": out,
             "totals": {"sites": len(out), "no_signs": sum(s["no_signs"] for s in out),
                        "posts": sum(not p["taken_out"] for s in out for p in s["posts"]), "signs": len(signs),
                        "onward": sum(bool(s["onward"]) for s in signs),
@@ -401,10 +405,10 @@ def _worked_out(conn, area: str | None) -> tuple[dict, dict, set]:
             said, found - {None})
 
 
-def turned(conn, area: str | None = None) -> list[dict]:
+def turned(conn, area: str | None = None, season: str = seasons.SUMMER) -> list[dict]:
     """The signs on placed posts whose arrow has come out the other way since the post was placed: the routes
     were mended underneath them. For a person to look at: move the post, or say that the arrows are right."""
     return [{"site": site["key"], "name": site["name"], "post": post["key"], "sign": sign["key"], "text": sign["text"],
              "was": sign["turned"], "now": sign["direction"], "lon": post["lon"], "lat": post["lat"]}
-            for site in listing(conn, area)["sites"] for post in site["posts"] if not post["taken_out"]
+            for site in listing(conn, area, season)["sites"] for post in site["posts"] if not post["taken_out"]
             for sign in post["signs"] if sign.get("turned") and not sign["taken_out"]]

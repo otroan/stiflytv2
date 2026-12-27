@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import uuid
 
-from stiflyt2.ops.signs.common import NO_SIGNS, km_text, shown_km
+from stiflyt2 import seasons
+from stiflyt2.ops.signs.common import NO_SIGNS, km_text, season_of, shown_km
 from stiflyt2.ops.signs.decided import _bring_along, _event
 from stiflyt2.ops.signs.sites import _nearby
 from stiflyt2.ops.signs.worked import _key_parts, _worked_out, listing
@@ -38,7 +39,7 @@ def _decided(kind: str, row: dict) -> list[str]:
     return [word for word in said if word]
 
 
-def adrift(conn) -> list[dict]:
+def adrift(conn, season: str | None = None) -> list[dict]:
     """What has been decided about a sign, a post or a sign site that is no longer there to decide about.
 
     A decision is kept and followed while the routes are mended (`_said`).
@@ -48,9 +49,13 @@ def adrift(conn) -> list[dict]:
     Nothing is done about it by itself. Each says what it said, where it
     was, why it is adrift, and, for a sign, which signs at the same junction
     it could be moved to (`moves`): those nothing is decided about yet,
-    the ones to the same place first.
+    the ones to the same place first. Of one season's signs, or of both.
     """
-    worked_out, said, found = _worked_out(conn, None)
+    return [entry for of in ([season] if season else seasons.SEASONS) for entry in _adrift_in(conn, of)]
+
+
+def _adrift_in(conn, season: str) -> list[dict]:
+    worked_out, said, found = _worked_out(conn, None, season)
     loose = [*said["adrift"]]
     for kind in ("sign", "post", "site"):
         loose += [{"kind": kind, "row": row,
@@ -81,13 +86,13 @@ def adrift(conn) -> list[dict]:
         for post in site["posts"]:
             for sign in post["signs"]:
                 if not sign["by_hand"] and not sign["to_order"] and not sign["taken_out"] and not sign["ordered"] and not sign["added"]:
-                    free.setdefault(sign["key"].split("|")[0], []).append(
+                    free.setdefault(season_of(sign["key"])[1].split("|")[0], []).append(
                         {"key": sign["key"], "text": sign["text"], "km": sign["km"], "to": sign["to"]["id"], "site": site["key"]})
     out = []
     for item in loose:
         kind, row = item["kind"], item["row"]
         at = where.get(str(row.get("node_id") or row.get("at_id"))) or {}
-        entry = {"id": str(row["id"]), "kind": kind, "why": item["why"], "said": _decided(kind, row),
+        entry = {"id": str(row["id"]), "kind": kind, "season": season, "why": item["why"], "said": _decided(kind, row),
                  "at": at.get("name"), "lon": at.get("lon"), "lat": at.get("lat"),
                  "last_said": row["updated_at"], "by": row.get("updated_by"), "to": None, "moves": []}
         if kind == "sign":
@@ -130,11 +135,11 @@ def move(conn, some_id: str, key: str, author) -> dict:
     if entry["kind"] != "sign":
         raise Invalid(tx("only what was decided about a sign can be moved to another sign"))
     node, edge, to_type, to_id, apart = _key_parts(key)
-    listed = {sign["key"]: sign for site in listing(conn)["sites"] for post in site["posts"] for sign in post["signs"]}
+    listed = {sign["key"]: sign for site in listing(conn, season=entry["season"])["sites"] for post in site["posts"] for sign in post["signs"]}
     if key not in listed:
         raise NotFound(tx("no such sign"))
-    if conn.execute("""SELECT 1 FROM ops.sign WHERE node_id = %s AND first_edge = %s AND to_type = %s AND to_id = %s
-                       AND route = %s""", (node, edge, to_type, to_id, apart)).fetchone():
+    if conn.execute("""SELECT 1 FROM ops.sign WHERE season = %s AND node_id = %s AND first_edge = %s AND to_type = %s
+                       AND to_id = %s AND route = %s""", (entry["season"], node, edge, to_type, to_id, apart)).fetchone():
         raise Conflict(tx("something is decided about that sign already: change it there, and forget this"))
     conn.execute("""UPDATE ops.sign SET node_id = %s, first_edge = %s, to_type = %s, to_id = %s, route = %s,
                         added = false, updated_at = now(), updated_by = %s WHERE id = %s""",

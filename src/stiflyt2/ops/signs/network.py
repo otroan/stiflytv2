@@ -15,18 +15,18 @@ from stiflyt2.sql import rows as _rows
 
 
 class _Network:
-    """Every route in use, as walked: its stretches from junction to junction, and what lies at the junctions.
+    """Every route of a season in use, as walked: its stretches from junction to junction, and what lies at the
+    junctions. A winter route never runs over a summer stretch, so the two seasons' signs have nothing to do with
+    each other, but for the places both lead to."""
 
-    The summer's routes only: the signs are the summer's, for now.
-    """
-
-    def __init__(self, conn) -> None:
+    def __init__(self, conn, season: str = seasons.SUMMER) -> None:
+        self.season = season
         legs = _rows(conn, f"""
             SELECT t.code, e.id::text AS edge, r.kind, r.a_node::text AS a, r.b_node::text AS b, {_LEN} AS metres
             FROM core.route t JOIN core.route_leg l ON l.route_id = t.id
             JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision r ON r.id = e.current_revision_id
-            WHERE t.status = 'active' AND t.season = %(summer)s AND t.discontinued_since IS NULL
-              AND t.unpublished_why IS NULL AND r.a_node <> r.b_node""", {"summer": seasons.SUMMER})
+            WHERE t.status = 'active' AND t.season = %(season)s AND t.discontinued_since IS NULL
+              AND t.unpublished_why IS NULL AND r.a_node <> r.b_node""", {"season": season})
         self.of_route: dict[str, dict[str, list[dict]]] = {}      # route -> junction -> the stretches of it there
         self.at: dict[str, dict[str, dict]] = {}                  # junction -> stretch -> the stretch
         self.routes_at: dict[str, set[str]] = {}
@@ -53,7 +53,7 @@ class _Network:
         # Where a route leads on to past the place at one of its ends (over the border), and how far on.
         self.onward = {code: (place, to, metres) for code, place, to, metres in conn.execute(
             """SELECT code, onward_from::text, onward_to, onward_m FROM core.route
-               WHERE status = 'active' AND season = %s AND onward_from IS NOT NULL""", (seasons.SUMMER,))}
+               WHERE status = 'active' AND season = %s AND onward_from IS NOT NULL""", (season,))}
         for spot in self.spots:
             self.node[spot["id"]] = {"id": spot["id"], "x": spot["x"], "y": spot["y"], "place": None, "name": None,
                                      "kind": None}
@@ -66,7 +66,11 @@ class _Network:
         return any(len(self.of_route[route].get(node, ())) == 1 for route in self.routes_at.get(node, ()))
 
     def has_post(self, node: str) -> bool:
-        return (self.is_end(node) or len(self.at[node]) >= 3 or self.node[node]["kind"] in DESTINATIONS)
+        if len(self.at[node]) >= 3 or self.node[node]["kind"] in DESTINATIONS:
+            return True
+        # In the winter an end that is at no place has no post: many are where the line of the ski trails stops, and
+        # nowhere anybody arrives (decided 2026-12-27). A person can put a site there.
+        return self.is_end(node) and (self.season == seasons.SUMMER or bool(self.place(node)))
 
     def reach(self, route: str, start: str, first: dict) -> list[dict]:
         """Where a sign at `start` points along `first` on this route: the next hut or parking, or the route's end."""

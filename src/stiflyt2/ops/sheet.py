@@ -23,6 +23,7 @@ TILES = "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/
 TILE = 256
 MAP_W, MAP_H = 660, 430     # the map on the page, in CSS pixels
 ZOOM, ZOOM_OUT = 16, 13     # as near as it is drawn, and as far out as it goes to get every post in
+SUMMER_LINE, WINTER_LINE = "#7a1e2c", "#1739b8"       # the routes on the map, as on the pages
 AROUND_M = 900              # routes this near the site are drawn
 ARROW = {"venstre": "←", "høyre": "→"}
 
@@ -70,7 +71,7 @@ def _map(site: dict, lines: list[list]) -> str:
 
 
 def _routes_near(conn, site: dict) -> list[list]:
-    """The lines of the summer's routes around a site, as longitude and latitude: the signs are the summer's, for now."""
+    """The lines of the routes around a site, of the season the site is of, as longitude and latitude."""
     lines = []
     for (geometry,) in conn.execute("""
             SELECT ST_AsGeoJSON(ST_Transform(ST_Intersection(r.geom, ST_Buffer(c.at, %(around)s)), 4326), 6)::json
@@ -78,9 +79,9 @@ def _routes_near(conn, site: dict) -> list[list]:
                  core.edge e JOIN core.edge_revision r ON r.id = e.current_revision_id
             WHERE e.status = 'active' AND ST_DWithin(r.geom, c.at, %(around)s)
               AND EXISTS (SELECT 1 FROM core.route_leg g JOIN core.route t ON t.id = g.route_id AND t.status = 'active'
-                          AND t.season = %(summer)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL
+                          AND t.season = %(season)s AND t.discontinued_since IS NULL AND t.unpublished_why IS NULL
                           WHERE g.edge_id = e.id)""",
-            {"lon": site["lon"], "lat": site["lat"], "around": AROUND_M, "summer": seasons.SUMMER}):
+            {"lon": site["lon"], "lat": site["lat"], "around": AROUND_M, "season": signs.season_of(site["key"])[0]}):
         if geometry["type"] == "LineString":
             lines.append(geometry["coordinates"])
         elif geometry["type"] == "MultiLineString":
@@ -135,19 +136,22 @@ def _site(conn, site: dict) -> str:
             '<h2>Merknader</h2><div class="notes"></div></section>')
 
 
-def page(conn, area: str, site: str | None = None, order: int | None = None) -> str:
+def page(conn, area: str, site: str | None = None, order: int | None = None,
+         season: str = seasons.SUMMER) -> str:
     """The field sheets of an area as one page to print: of one site, of the sites an order has signs at, or of
-    every site that is not said to have no signs."""
-    found = signs.listing(conn, area)
+    every site that is not said to have no signs. A site's key says its season, and an order is of one."""
+    taken_out = signs.order(conn, order) if order is not None and not site else None
+    season = signs.season_of(site)[0] if site else taken_out["season"] if taken_out else season
+    found = signs.listing(conn, area, season)
     sites = [s for s in found["sites"] if not s["no_signs"]]
-    what = f"Skiltsteder i {area}"
+    what = f"Skiltsteder i {area}" + (", vinter" if season == seasons.WINTER else "")
     if site:
         sites = [s for s in found["sites"] if s["key"] == site]
         if not sites:
             raise NotFound("no such sign site in that area")
         what = sites[0]["name"] or what
-    elif order is not None:
-        ordered = {row["key"] for row in signs.order(conn, order)["rows"]}
+    elif taken_out:
+        ordered = {row["key"] for row in taken_out["rows"]}
         sites = [s for s in sites if any(g["key"] in ordered for p in s["posts"] for g in [*p["signs"], *([p["name_sign"]] if p["name_sign"] else [])])]
         what = f"Bestilling {order}"
     body = "".join(_site(conn, s) for s in sites) or "<p>Ingen skiltsteder.</p>"
@@ -168,7 +172,7 @@ def page(conn, area: str, site: str | None = None, order: int | None = None) -> 
   .map img {{ position: absolute; width: {TILE}px; height: {TILE}px; }}
   .map svg {{ position: absolute; inset: 0; }}
   .casing {{ fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; opacity: .8; }}
-  .route {{ fill: none; stroke: #7a1e2c; stroke-width: 2.5; stroke-linejoin: round; }}
+  .route {{ fill: none; stroke: {WINTER_LINE if season == seasons.WINTER else SUMMER_LINE}; stroke-width: 2.5; stroke-linejoin: round; }}
   .post {{ fill: #fff; stroke: #16242e; stroke-width: 2; }}
   .no {{ font: 700 12px Arial, sans-serif; text-anchor: middle; }}
   .plate {{ fill: #fff; opacity: .85; }} .bar {{ stroke: #16242e; stroke-width: 2; }}

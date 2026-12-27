@@ -97,7 +97,7 @@ async function turnedSince() {
   const area = (areaSelect.value || gpxOf).toLowerCase();
   if (!/^[a-z]{3}$/.test(area) || !myFeatures.includes("signs")) return [];
   let now;
-  try { now = await get("signs/turned", { area }); } catch { return []; }
+  try { now = await get("signs/turned", { area, season: seasonAsked() }); } catch { return []; }
   const key = t => `${t.post}|${t.sign}|${t.now}`;
   const fresh = turnedIn === area && turnedSeen ? now.filter(t => !turnedSeen.has(key(t))) : [];
   turnedSeen = new Set(now.map(key)); turnedIn = area;
@@ -108,7 +108,7 @@ function sayTurned(fresh) {
   const box = el("div", { class: "said", role: "status", "data-turned": String(fresh.length) },
     el("strong", {}, fresh.length === 1 ? tx("An arrow has turned on a sign post that is placed: ") : tx`${fresh.length} arrows have turned on sign posts that are placed: `),
     fresh.map(t => tx`${t.text || tx("a sign")} at ${t.name || tx("a sign site")} (was ${t.was}, is ${t.now})`).join("; "), ". ",
-    el("a", { href: `/?area=${fresh[0].area}&view=signs&site=${encodeURIComponent(fresh[0].site)}` }, tx("Look at it among the signs")));
+    el("a", { href: `/?area=${fresh[0].area}&view=signs${seasonAsked() === "winter" ? "&season=winter" : ""}&site=${encodeURIComponent(fresh[0].site)}` }, tx("Look at it among the signs")));
   const after = selected.querySelector(".said, .error");
   if (after) after.after(box); else selected.prepend(box);
 }

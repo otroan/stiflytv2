@@ -95,7 +95,7 @@ def gather(conn, route: str, parts: list[str], notices: bool = True) -> dict:
     if "photos" in parts:
         card["photos"] = photos.listing(conn, route=route)[:12]
     if "signs" in parts:
-        card["signs"] = _signs(conn, route, code, card["area"], walked)
+        card["signs"] = _signs(conn, route, code, card["area"], season, walked)
     if "authorities" in parts:
         card["authorities"] = authorities.along(conn, route)
     return card
@@ -148,10 +148,10 @@ def _heritage(conn, route: str, walked: on_route.Route) -> list[dict]:
     return sorted(sites.values(), key=lambda s: s["at_m"])
 
 
-def _signs(conn, route: str, code: str, area: str, walked: on_route.Route) -> list[dict]:
+def _signs(conn, route: str, code: str, area: str, season: str, walked: on_route.Route) -> list[dict]:
     """The sign sites the route passes, in order, with the signs that point along it."""
     out = []
-    for site in signs.listing(conn, area)["sites"]:
+    for site in signs.listing(conn, area, season)["sites"]:
         if code not in site["routes"] or site["no_signs"]:
             continue
         try:
