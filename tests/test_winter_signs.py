@@ -99,6 +99,16 @@ def test_what_is_decided_at_a_hut_in_the_winter_is_not_said_of_the_summers_signs
     assert len(now) == adrift + 1 and {a["season"] for a in now} == {"summer"}      # the post said of above: the summer has none there
 
 
+def test_the_short_stretch_routes_share_at_a_hut_is_no_way_back_in_the_winter():
+    net = object.__new__(signs.network._Network)
+    net.metres = {"stub": 88, "long": 900, "out": 4_000, "on": 9_000}
+    came, on, back = frozenset({"out", "stub"}), frozenset({"stub", "on"}), frozenset({"stub", "long", "on"})
+    net.season = "winter"
+    assert not net.turns_back(came, on) and net.turns_back(came | {"long"}, back)
+    net.season = "summer"
+    assert net.turns_back(came, on) and not net.turns_back(frozenset({"out"}), on)
+
+
 def test_a_destination_and_a_site_at_a_spot_are_of_the_posts_own_season(both):
     c = both["conn"]
     fork = next(s for s in signs.listing(c, "bre", "winter")["sites"] if s["key"].startswith("v-node:"))

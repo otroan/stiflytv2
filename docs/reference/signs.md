@@ -29,7 +29,9 @@ the end of a route that is at no place has no post, as many are where the
 line of the ski trails stops and nowhere anybody arrives. What stands for a
 season is asked for with `?season=winter`; the key of a winter's site, post or
 sign begins with `v-`, so what is decided about one says its season by itself.
-The distance has the same 5 % added as the summer's, though that was measured
+Going on past a near hut, the short stretch that all the winter routes share
+at the hut (their ends are carried on to it) is walked in and out again: up to
+200 m of it is not "back the way one came" (`STUB_M`). The distance has the same 5 % added as the summer's, though that was measured
 on paths.
 
 **Worked out from the routes, each time:**

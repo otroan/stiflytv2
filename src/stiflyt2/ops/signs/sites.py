@@ -81,7 +81,7 @@ def _sites(conn, net: _Network, area: str | None) -> list[dict]:
         site = sites.setdefault(key, {"at_type": key[0], "at_id": key[1], "place_name": main["name"],
                                       "kind": main["kind"], "routes": set(), "posts": [], "free": False})
         site["routes"].update(routes)
-        on = _onward(signs, main["place"], gives, at_place) if _end_point(net, nodes) else {}
+        on = _onward(signs, main["place"], gives, at_place, net.turns_back) if _end_point(net, nodes) else {}
         site["posts"].append({"node": main["id"], "nodes": nodes, "at": (main["x"], main["y"]),
                               "signs": _shared({**signs, **on})})
     for spot in net.spots:      # a site a person has put on a route: signs both ways along its stretch
@@ -111,7 +111,8 @@ def _end_point(net: _Network, nodes: list[str]) -> bool:
             and any(net.is_end(n) for n in nodes))
 
 
-def _onward(mine: dict, home: str | None, gives: list[dict], at_place: dict[str, list[int]]) -> dict:
+def _onward(mine: dict, home: str | None, gives: list[dict], at_place: dict[str, list[int]],
+            turns_back=lambda came, on: bool(came & on)) -> dict:
     """The signs a post at an end point has because a hut is near: to where the signs at that hut point.
 
     Only at an end point, a place where a route ends: at a junction on the
@@ -133,7 +134,7 @@ def _onward(mine: dict, home: str | None, gives: list[dict], at_place: dict[str,
                 total = near["metres"] + on["metres"]
                 if (on["to_type"] != "place" or on.get("kind") == ICE_EDGE or on["to_id"] in have
                         or on["to_id"] in (home, near["to_id"])
-                        or near["way"] & on["way"] or total * FACTOR >= ONWARD_KM * 1000):
+                        or turns_back(near["way"], on["way"]) or total * FACTOR >= ONWARD_KM * 1000):
                     continue
                 seen = onward.get((on["to_id"], "onward"))
                 if seen is None or total < seen["metres"]:

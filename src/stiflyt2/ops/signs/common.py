@@ -21,6 +21,8 @@ NEARBY_GROUPS = ["terreng", "ferskvann", "markslag", "sjø"]     # what lies in 
 NEARBY_TYPES = ["seterStøl", "turisthytte", "hotell", "fjellgard", "bru", "klopp", "vad"]      # and what a walker steers by
 NEAR_KM = 5                 # a hut nearer than this, as its sign says it, is one people walk on from
 ONWARD_KM = 25              # and the post points on to where that hut's signs point, up to this far in all
+STUB_M = 200                # in the winter all routes may leave a hut by one short stretch (their ends are carried on to
+                            # it): walked in and out again, up to this far, it is not going back the way one came
 NO_STRETCH = "00000000-0000-0000-0000-000000000000"     # a sign added by hand has no stretch of its own
 POST_OUT_M = 4.0            # how far from the junction a post is assumed to stand
 BEARING_OVER_M = 20         # which way a stretch leaves is taken over this far. (Over 50 m, tried 2026-12-03 so that

@@ -9,7 +9,7 @@ import math
 from stiflyt2 import seasons
 from stiflyt2.domain import identity
 from stiflyt2.domain.routes import abroad as routes_abroad
-from stiflyt2.ops.signs.common import _LEN, BEARING_OVER_M, DESTINATIONS, VIA, bearing
+from stiflyt2.ops.signs.common import _LEN, BEARING_OVER_M, DESTINATIONS, STUB_M, VIA, bearing
 from stiflyt2.refusals import NotFound
 from stiflyt2.sql import rows as _rows
 
@@ -31,6 +31,7 @@ class _Network:
         self.at: dict[str, dict[str, dict]] = {}                  # junction -> stretch -> the stretch
         self.routes_at: dict[str, set[str]] = {}
         self.routes_on: dict[str, set[str]] = {}                  # stretch -> the routes that walk it
+        self.metres = {leg["edge"]: leg["metres"] for leg in legs}
         for leg in legs:
             self.routes_on.setdefault(leg["edge"], set()).add(leg["code"])
             for here, there in ((leg["a"], leg["b"]), (leg["b"], leg["a"])):
@@ -71,6 +72,14 @@ class _Network:
         # In the winter an end that is at no place has no post: many are where the line of the ski trails stops, and
         # nowhere anybody arrives (decided 2026-12-27). A person can put a site there.
         return self.is_end(node) and (self.season == seasons.SUMMER or bool(self.place(node)))
+
+    def turns_back(self, came: frozenset, on: frozenset) -> bool:
+        """Whether going on over some stretches is going back over those one came by: any of them, or in the winter
+        more of them than the short stretch the routes share at a hut."""
+        both = came & on
+        if self.season == seasons.SUMMER or not both:
+            return bool(both)
+        return sum(self.metres[edge] for edge in both) > STUB_M
 
     def reach(self, route: str, start: str, first: dict) -> list[dict]:
         """Where a sign at `start` points along `first` on this route: the next hut or parking, or the route's end."""
