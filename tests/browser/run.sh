@@ -36,8 +36,17 @@ export STIFLYT2_API_DSN="dbname=stiflyt2_test user=stiflyt2_api $conn" STIFLYT2_
 import psycopg
 with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
     c.execute('SET ROLE stiflyt2_owner')
-    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field', 'authorities', 'admin'):
+    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field', 'authorities', 'admin', 'unnumbered'):
         c.execute(\"INSERT INTO access.feature (key, state, by) VALUES (%s, 'all', 'the walk-through') ON CONFLICT (key) DO UPDATE SET state = 'all'\", (key,))
+    # A trail of DNT's with no route number, beside the area's routes: one of their segments, moved 300 m.
+    c.execute('RESET ROLE')
+    c.execute(\"SET ROLE stiflyt2_import\")
+    c.execute(\"DELETE FROM source_index.unnumbered_segment WHERE segment_id = 'walk-lone'\")
+    c.execute(\"DELETE FROM source_index.trail_segment WHERE id = 'walk-lone'\")
+    c.execute(\"\"\"INSERT INTO source_index.trail_segment (id, version_id, geom, length_m, marked, updated, route_ids, codes, maintainers, attrs)
+        SELECT 'walk-lone', version_id, ST_Translate(geom, 0, 300), length_m, true, updated, '{}', '{f_19920701}', '{\\\"DNT | DNT Drammen og Omegn\\\"}', attrs
+        FROM source_index.trail_segment WHERE codes = '{bre18}' ORDER BY length_m DESC LIMIT 1\"\"\")
+    c.execute(\"INSERT INTO source_index.unnumbered_segment VALUES ('walk-lone', %s)\", ('$AREA',))
 "
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
 for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8101/api/v1/status && break; sleep 0.5; done

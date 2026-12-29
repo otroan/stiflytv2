@@ -45,7 +45,7 @@ MODULES = ("stiflyt2.ops.trips", "stiflyt2.presence", "stiflyt2.ops.issues", "st
            "stiflyt2.ops.landowners", "stiflyt2.ops.planner", "stiflyt2.ops.tracks", "stiflyt2.practice", "stiflyt2.oauth",
            "stiflyt2.domain.numbers", "stiflyt2.field", "stiflyt2.ops.books", "stiflyt2.ops.authorities",
            "stiflyt2.admin", "stiflyt2.trailbase", "stiflyt2.digest",
-           "stiflyt2.ops.winter")
+           "stiflyt2.ops.winter", "stiflyt2.ops.unnumbered")
 
 
 def load() -> dict[str, Feature]:

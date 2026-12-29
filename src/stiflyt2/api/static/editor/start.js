@@ -15,7 +15,9 @@ Promise.all([get("areas", { season }), get("maintainers")]).then(([areas, who]) 
 refreshEditing();
 const meAsked = get("auth/me");
 meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = g.button.hidden = !myFeatures.includes(g.feature);
-  personMenu(me, document.getElementById("person")); loadGpx(); }).catch(() => {});
+  personMenu(me, document.getElementById("person")); loadGpx(); loadPhotos();
+  // A route is made of a trail without a number by the clicks any new route is; by one who may change the lines.
+  Object.defineProperty(lost, "route", { get: () => LINES ? () => startRouting() : null }); }).catch(() => {});
 meAsked.then(me => {
   practiceMark(me, document.querySelector("footer"));
   roleSwitch(me, document.querySelector("footer"));

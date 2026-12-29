@@ -1,13 +1,6 @@
-// How old the photos and tracks shown may be (decided 2026-12-23: nothing is deleted; older ones can be left out of
-// what is shown): every one, or those of the last years. One's own choice, kept in the browser.
+// How old the photos and tracks shown may be (`fresh`, maplayers.js), to choose.
 const AGES = [[0, tx("All")], [5, tx("The last 5 years")], [3, tx("The last 3 years")], [1, tx("The last year")]];
-let newerThan = Number(localStorage.getItem("stiflyt2.newer")) || 0;
-function fresh(iso) {
-  if (!newerThan || !iso) return true;
-  const since = new Date(); since.setFullYear(since.getFullYear() - newerThan);
-  return new Date(iso) >= since;
-}
-const freshPhoto = p => fresh(p.taken_at || p.made_at), freshTrack = t => fresh(t.started_at || t.made_at);
+const freshTrack = t => fresh(t.started_at || t.made_at);
 function ageChoice() {
   return el("div", { class: "filter age-choice", role: "group", "aria-label": tx("How old the ones shown may be") },
     ...AGES.map(([n, word]) => el("button", { "aria-pressed": String(newerThan === n), onclick: () => {
@@ -124,7 +117,7 @@ function arriveAt(to, fitting) {
   render();
   // The map goes to the area at once (its bounds are asked for by themselves); what is shown in it comes as it comes.
   const fitted = fitting && view !== "planner" ? fit() : null;
-  return Promise.all([fitted, area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks()]) : null]).then(() => {});
+  return Promise.all([fitted, area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks(), loadLost()]) : loadLost()]).then(() => {});
 }
 async function loadArea() {
   const asked = area;
@@ -260,6 +253,7 @@ function render() {
   drawPhotos();
   drawTracks();
   drawHeritage();
+  showUnnumbered();
   drawReports();
   drawLandowners();
   drawAuthorities();

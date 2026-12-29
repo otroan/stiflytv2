@@ -48,6 +48,7 @@ from stiflyt2.api import signs as signs_api
 from stiflyt2.api import tracks as tracks_api
 from stiflyt2.api import trailbase as trailbase_api
 from stiflyt2.api import trips as trips_api
+from stiflyt2.api import unnumbered as unnumbered_api
 from stiflyt2.api import winter as winter_api
 from stiflyt2.api.params import AreaOrAll, AreaQuery, Season
 from stiflyt2.config import settings
@@ -297,6 +298,7 @@ def create_app() -> FastAPI:
     admin_api.register(app, pool, writes)
     trailbase_api.register(app)
     winter_api.register(app, pool, writes)
+    unnumbered_api.register(app, pool, writes)
     return app
 
 

@@ -50,6 +50,7 @@ names:
 | `editor/start.js` | what happens when it opens: last, so that what the server answers finds every part there |
 | `common.js` | for both: elements from data, asking the server, moving the map, the language |
 | `lang/nb.js` | the texts of the pages in Norwegian, by the English they are of |
+| `maplayers.js` | for both: the photos' layer, and DNT's trails without a route number |
 | `basemap.js`, `profile.js`, `profile.css` | for both: the base maps, and a route's height profile |
 
 A further part of operations gets a file of its own under `front/`.

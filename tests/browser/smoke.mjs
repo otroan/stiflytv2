@@ -625,6 +625,21 @@ if (await js(`Boolean(found && found.sites.some(s => s.lon !== null && s.lon !==
   }
 }
 
+// DNT's trails without a route number (the feature `unnumbered`): on the map and in a list at the foot of the area.
+if (EDIT && await js(`hasUnnumbered()`)) {
+  await js(`visit({ view: "routes", route: null, site: null, entry: null, report: null })`);
+  check("the area lists DNT's trails without a route number, and draws them", await until(`Boolean(lost.found) && lost.found.trails.length > 0
+    && /DNT trails without a route number \\(\\d+\\)/.test((document.querySelector("#unnumbered-list summary") || {}).textContent || "") && map.getLayoutProperty("unnumbered", "visibility") === "visible"`, 20),
+    await js(`JSON.stringify([lost.area, lost.problem, lost.found && lost.found.trails.length])`));
+  await js(`document.querySelector("#unnumbered-list details").open = true`);
+  await js(`document.querySelector("#unnumbered-list li.hit").click()`);
+  check("a click on one marks it on the map and offers to say it is local; a route is made in the editor", await until(`lost.chosen === lost.found.trails[0].id && /Local, not ours/.test(document.querySelector("#unnumbered-list li.current").textContent)
+    && !/Make a route here/.test(document.getElementById("unnumbered-list").textContent) && document.querySelector("#unnumbered-list details").open`, 5));
+  await clickOn(`document.querySelector("button.unnumbered-switch")`);
+  check("their button hides them", await until(`map.getLayoutProperty("unnumbered", "visibility") === "none" && localStorage.getItem("stiflyt2.unnumbered") === "off"`, 5));
+  await clickOn(`document.querySelector("button.unnumbered-switch")`);
+  await until(`map.getLayoutProperty("unnumbered", "visibility") === "visible"`, 5);
+}
 // Tracks (the feature `tracks`): a GPX file added in the page along a route, cleaned of a jump, opened, a part of it cut out
 // on the map and put back, and taken away.
 if (await js(`hasTracks()`)) {
@@ -1013,6 +1028,15 @@ if (own) {
   await click(await onMap(own));
   check("a stretch's popup says how long it is" + (await js("Boolean(EDITOR)") ? ", and offers to divide it there" : ""), await until(`/Stretch of .*\\d (m|km)/.test((document.querySelector(".maplibregl-popup") || {}).textContent || "") && (!EDITOR || [...document.querySelectorAll(".maplibregl-popup button")].some(b => b.textContent === "Divide it here"))`, 10), await text(".maplibregl-popup"));
   await js("closePopups()");
+}
+// The photos are a layer here as on the front page, with the same button; and the trails without a route number.
+if (await js(`myFeatures.includes("photos")`)) {
+  check("the photos are on the editor's map, with a button of their own", await until(`Array.isArray(photosAll) && !document.querySelector("button.photo-switch").closest(".maplibregl-ctrl").hidden && map.getLayoutProperty("photos", "visibility") === "visible"`, 15),
+    await js(`JSON.stringify([photosFor, photosAll && photosAll.length])`));
+  await clickOn(`document.querySelector("button.photo-switch")`);
+  check("which hides them, and the choice is the front page's", await until(`PHOTO_LAYERS.every(id => map.getLayoutProperty(id, "visibility") === "none") && localStorage.getItem("stiflyt2.photos") === "off"`, 5));
+  await clickOn(`document.querySelector("button.photo-switch")`);
+  check("and shows them again", await until(`map.getLayoutProperty("photos", "visibility") === "visible" && localStorage.getItem("stiflyt2.photos") === "on"`, 5));
 }
 // A GPX track along a stretch of the open route (the feature `tracks`), added for the trial: in fixing, the stretch
 // offers to be laid on it, lists it, and pointing at it draws the line it would give. Nothing is laid.

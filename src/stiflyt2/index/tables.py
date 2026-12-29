@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from stiflyt2.domain.area_names import NAMES
 from stiflyt2.seasons import WINTER_CODE
 
 BUILD = "source_index_build"
@@ -255,6 +256,36 @@ TURRUTEBASEN = Group(
 )
 
 # Paths and tractor roads to snap to.
+# What Turrutebasen has as DNT's (the maintainer begins with "DNT") under no route number of any area: f_19920701, given
+# where whoever reported the line gave none, or an area's letters alone (osl). It is of no area by its code, so it is
+# in no list; here it is given the area it says, or else that of the nearest numbered route, not further off than this.
+UNNUMBERED_M = 15000
+_AREAS = "'{" + ",".join(sorted(NAMES)) + "}'::text[]"
+UNNUMBERED = Group(
+    source="unnumbered",
+    version=1,
+    depends=("turrutebasen",),
+    tables=("unnumbered_segment",),
+    statements=(
+        f"""CREATE TEMP TABLE numbered ON COMMIT DROP AS
+            SELECT DISTINCT left(c, 3) AS area, t.geom
+            FROM source_index.trail_segment t, unnest(t.codes) c
+            WHERE c ~ '^[a-z]{{3}}[1-9]' AND left(c, 3) = ANY({_AREAS})""",
+        "CREATE INDEX ON numbered USING gist (geom)",
+        "ANALYZE numbered",
+        f"""CREATE TABLE {BUILD}.unnumbered_segment AS
+            SELECT t.id AS segment_id, coalesce(own.area, near.area) AS area
+            FROM source_index.trail_segment t
+            LEFT JOIN LATERAL (SELECT min(c) AS area FROM unnest(t.codes) c WHERE c = ANY({_AREAS})) own ON true
+            LEFT JOIN LATERAL (SELECT n.area FROM numbered n WHERE ST_DWithin(n.geom, t.geom, {UNNUMBERED_M})
+                               ORDER BY n.geom <-> t.geom, n.area LIMIT 1) near ON own.area IS NULL
+            WHERE EXISTS (SELECT 1 FROM unnest(t.maintainers) m WHERE m ~* '^dnt')
+              AND NOT EXISTS (SELECT 1 FROM unnest(t.codes) c WHERE c ~ '^[a-z]{{3}}[1-9]')""",
+        f"ALTER TABLE {BUILD}.unnumbered_segment ADD PRIMARY KEY (segment_id)",
+        f"CREATE INDEX ON {BUILD}.unnumbered_segment (area)",
+    ),
+)
+
 FKB_WFS = Group(
     source="fkb_wfs",
     version=2,
@@ -665,5 +696,5 @@ ANCHORS = Group(
     ),
 )
 
-GROUPS = (TURRUTEBASEN, FKB_WFS, VEGNETT, OSM, STEDSNAVN, KULTURMINNER, TEIG, MUNICIPALITIES, VERN, VILLREIN,
+GROUPS = (TURRUTEBASEN, UNNUMBERED, FKB_WFS, VEGNETT, OSM, STEDSNAVN, KULTURMINNER, TEIG, MUNICIPALITIES, VERN, VILLREIN,
           REINDRIFT, ANCHORS)

@@ -50,6 +50,8 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
   try {
     const area = areaSelect.value;
     loadGpx(!quiet);
+    loadPhotos(!quiet);
+    loadUnnumbered(area.toLowerCase(), myFeatures.includes("unnumbered") && season === "summer");
     const [anchors, report] = again && areaGot && areaGot.area === area ? areaGot.got : await Promise.all([get("anchors", { area }), get(`areas/${area}/report`, { season })]);
     areaGot = { area, got: [anchors, report] };
     areaSpots = { area: area.toLowerCase(), found: anchors };
@@ -314,7 +316,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
           el("span", { class: "code" }, n.code), el("span", { class: "grow", style: "white-space:normal" }, n.twice ? tx`${told(n)}: two routes of ours have it` : told(n)), letGo(n))))));
     }, err => { register.replaceChildren(el("div", { class: "error" }, tx`Could not read the route numbers: ${err.message}`)); });
     const apart = anchors.filter(a => a.spots > 1).length;
-    areaRoutes.replaceChildren(routesBox, proposed, odd, againstMapped, findings,
+    areaRoutes.replaceChildren(routesBox, season === "summer" && myFeatures.includes("unnumbered") ? el("li", {}, unnumberedBox()) : "", proposed, odd, againstMapped, findings,
       el("li", {}, el("details", {}, el("summary", {}, tx`Places (${report.places.places})`),
         el("div", { class: "sub" }, tx`${report.places.reviewed} reviewed.` + (spots.length ? tx` At ${spots.length} of them routes arrive at several spots: check which belong.` : "")),
         el("ul", {}, ...spots.map(row)),

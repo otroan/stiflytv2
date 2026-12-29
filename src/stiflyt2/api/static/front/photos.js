@@ -8,7 +8,6 @@ let photoBusy = null;                        // photos being added: { done, of }
 let photoMore = 120;                         // how many of the area's photos the part shows
 const hasPhotos = () => (me.features || []).includes("photos");
 const mayAddPhotos = () => hasPhotos() && (me.features || []).some(f => f === "routes" || f === "signs");
-const photoUrl = (p, size) => new URL(`photos/${p.id}/${size}`, API).href;
 const photoBox = document.getElementById("photo");
 // The photos on the map can be switched off and on, by a button among the map's own; the choice is remembered.
 let photosShown = localStorage.getItem("stiflyt2.photos") !== "off";
@@ -16,9 +15,7 @@ const photoSwitch = el("button", { type: "button", class: "photo-switch", onclic
   photosShown = !photosShown;
   localStorage.setItem("stiflyt2.photos", photosShown ? "on" : "off");
   drawPhotos();
-} }, svg("svg", { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true", style: "display:block;margin:auto" },
-  svg("path", { d: "M2.5 6.2c0-.9.7-1.6 1.6-1.6h1.8l1.2-1.8h3.8l1.2 1.8h1.8c.9 0 1.6.7 1.6 1.6v6.6c0 .9-.7 1.6-1.6 1.6H4.1c-.9 0-1.6-.7-1.6-1.6z", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" }),
-  svg("circle", { cx: 9, cy: 9.4, r: 2.6, fill: "none", stroke: "currentColor", "stroke-width": 1.5 })));
+} }, photoMark());
 const photoControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, photoSwitch); return this.box; }, onRemove() { this.box.remove(); } };
 map.addControl(photoControl, "top-right");
 
@@ -99,7 +96,6 @@ function photoRow(list) {
   return el("div", { class: "photo-row" }, ...list.map((p, i) => el("button", { class: "photo-thumb", type: "button", title: p.caption || tx("Show the photo"), onclick: () => showPhoto(list, i) },
     el("img", { src: photoUrl(p, "thumb"), alt: p.caption || tx("A photo"), loading: "lazy", width: 72, height: 72 }))));
 }
-const whenTaken = p => p.taken_at ? new Date(p.taken_at).toLocaleString(DATES, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
 
 function showPhoto(list, i) {
   photoList = list; photoAt = i;
@@ -163,17 +159,6 @@ document.addEventListener("keydown", e => {
 });
 photoBox.addEventListener("click", e => { if (e.target === photoBox) photoBox.close(); });
 
-// A circle of photos: a click comes nearer, until they part; photos taken at one spot are shown in the box together.
-async function openGroup(group) {
-  const source = map.getSource("photos"), id = group.properties.cluster_id;
-  try {
-    const zoom = await source.getClusterExpansionZoom(id);
-    if (zoom <= 17 && zoom > map.getZoom()) { map.easeTo({ center: group.geometry.coordinates, zoom, animate: !calm }); return; }
-    const leaves = await source.getClusterLeaves(id, 200, 0);
-    const list = leaves.map(f => (photosAll || []).find(p => p.id === f.properties.id)).filter(Boolean);
-    if (list.length) showPhoto(list, 0);
-  } catch { /* the map is as it was */ }
-}
 // Where a photo was taken: the next click on the map.
 function placePhoto(id) {
   placing = { photo: id };
@@ -198,8 +183,7 @@ function drawPhotos() {
     photoSwitch.setAttribute("aria-pressed", String(photosShown));
     photoSwitch.title = photosShown ? tx("Hide the photos on the map") : tx("Show the photos on the map");
     photoSwitch.setAttribute("aria-label", photoSwitch.title);
-    for (const id of ["photos", "photo-groups", "photo-counts"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-    map.getSource("photos").setData({ type: "FeatureCollection", features: (on ? photosAll : []).filter(p => p.lon !== null && freshPhoto(p)).map(p => ({ type: "Feature",
-      properties: { id: p.id }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) });
+    for (const id of PHOTO_LAYERS) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    map.getSource("photos").setData(photoPoints(on ? photosAll : []));
   });
 }

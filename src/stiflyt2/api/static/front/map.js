@@ -3,7 +3,6 @@ const empty = { type: "FeatureCollection", features: [] };
 const GLACIER = css("--ice");   // a route over a glacier: the same colour on every map (`--ice`; F11 of the review)
 const NOT_ON_FOOT = ["literal", ["glacier", "water"]];      // drawn apart from the routes walked on a path
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
-const PHOTO_BLUE = "#3949ab";   // where a photo was taken
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
 const GONE_GREY = ROUTE_COLOURS.gone;     // a discontinued route, open: grey and dotted, plainly not one to walk
 const OPEN_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7];        // the open route
@@ -27,7 +26,7 @@ const map = new maplibregl.Map({
       routes: { type: "vector", tiles: [routeTilesUrl(seasonAsked(), "")], maxzoom: 14 }, sites: { type: "geojson", data: empty }, rays: { type: "geojson", data: empty },
       places: { type: "geojson", data: empty }, entries: { type: "geojson", data: empty }, "entry-lines": { type: "geojson", data: empty }, "entry-pick": { type: "geojson", data: empty }, since: { type: "geojson", data: empty }, owned: { type: "geojson", data: empty },
       // The property map, from zoom 13: drawn among the owners, where a click asks who owns the ground.
-      parcels: { type: "vector", minzoom: 13, maxzoom: 15, tiles: [`${API}tiles/parcels/{z}/{x}/{y}.mvt`] }, photos: { type: "geojson", data: empty, cluster: true, clusterRadius: 42, clusterMaxZoom: 17 },
+      parcels: { type: "vector", minzoom: 13, maxzoom: 15, tiles: [`${API}tiles/parcels/{z}/{x}/{y}.mvt`] }, photos: photoSource(),
     },
     layers: [
       ...baseLayers(),
@@ -94,14 +93,7 @@ const map = new maplibregl.Map({
                  "circle-color": ["case", ["!", ["get", "open"]], ISSUE_DONE, ["get", "notice"], NOTICE_RED, ISSUE_AMBER],
                  "circle-stroke-color": ["case", ["get", "chosen"], css("--ink"), "#fff"], "circle-stroke-width": ["case", ["get", "chosen"], 3, 1.5] } },
       // Where a photo was taken (the feature `photos`); photos near each other are one circle with their number.
-      { id: "photo-groups", type: "circle", source: "photos", filter: ["has", "point_count"], layout: { visibility: "none" },
-        paint: { "circle-radius": ["step", ["get", "point_count"], 11, 10, 14, 50, 18], "circle-color": PHOTO_BLUE, "circle-opacity": 0.9,
-                 "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
-      { id: "photo-counts", type: "symbol", source: "photos", filter: ["has", "point_count"], layout: { visibility: "none",
-          "text-field": ["get", "point_count_abbreviated"], "text-font": ["Open Sans Semibold"], "text-size": 12, "text-allow-overlap": true },
-        paint: { "text-color": "#fff" } },
-      { id: "photos", type: "circle", source: "photos", filter: ["!", ["has", "point_count"]], layout: { visibility: "none" },
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 4, 16, 6.5], "circle-color": PHOTO_BLUE, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } },
+      ...photoLayers(),
       { id: "entry-pick-at", type: "circle", source: "entry-pick", filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-radius": 7, "circle-color": "#fff", "circle-stroke-color": ISSUE_AMBER, "circle-stroke-width": 3 } },
     ],
@@ -258,6 +250,7 @@ map.on("click", e => {
   // A heritage site, where the click is on no route and means nothing else (among the owners it asks who owns the
   // ground there): what it is, and the way to what Riksantikvaren says of it.
   if (view !== "landowners" && view !== "authorities" && !(routesOpen() && routesAt(e.point).length)) { const h = heritageAt(box); if (h) { showHeritage(h, e.lngLat); return; } }
+  if (view === "routes" && !routesAt(e.point).length) { const t = trailAt(box); if (t) { showTrail(t, e.lngLat); return; } }      // DNT's, with no route number
   if (!routesOpen()) return;
   // Among the routes, the reports and the issues a click on one opens it there; where several run together, it asks which.
   const at = routesAt(e.point);
@@ -333,8 +326,9 @@ function showTip(e) {
             + (at.length > 1 ? tx`, shared by ${at.length} routes` : "")) : "");
       };
     } else if (!at.length) {
-      const beside = under(["tracks"]), old = !beside && under(["heritage-fill"]);
+      const beside = under(["tracks"]), lone = !beside && trailAt(box), old = !beside && !lone && under(["heritage-fill"]);
       if (beside) { key = `t${beside.properties.id}`; body = trackTip(beside); }
+      else if (lone) { key = `u${lone.trail.id}`; body = () => el("div", {}, el("strong", {}, trailCalled(lone.trail)), el("div", { class: "sub" }, tx`DNT trail without a route number, ${km(lone.trail.length_m / 1000)}`)); }
       else if (old) { key = `h${old.properties.id}`; body = () => heritageSaid(old.properties, false); }
     }
   }
@@ -365,7 +359,8 @@ map.on("mousemove", e => {
   const issues = [...(map.getLayoutProperty("entries", "visibility") === "visible" ? ["entries", "entry-lines"] : []),
                   ...(map.getLayoutProperty("photos", "visibility") === "visible" ? ["photos", "photo-groups"] : []),
                   ...(view === "tracks" && map.getLayer("tracks") && !placing ? ["tracks"] : []),
-                  ...(heritageShown && map.getLayer("heritage-fill") && view !== "landowners" && view !== "planner" ? ["heritage-fill"] : [])];
+                  ...(heritageShown && map.getLayer("heritage-fill") && view !== "landowners" && view !== "planner" ? ["heritage-fill"] : []),
+                  ...(map.getLayer("unnumbered") && map.getLayoutProperty("unnumbered", "visibility") === "visible" ? ["unnumbered"] : [])];
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"

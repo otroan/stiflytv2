@@ -222,6 +222,7 @@ function renderArea() {
     manualFold(),
     goneFold(),
     sketchFold(),
+    hasUnnumbered() && season === "summer" ? unnumberedBox() : "",
     addedRoutes());
 }
 // Back from a route: to the issue or the report it was opened from, else to the list of the part one is in.

@@ -37,7 +37,7 @@ class OutOfScope(Exception):
 
 
 # The rows of operations that say an area, a route, a junction or a stretch.
-_OPS_AREA = ("entry", "report", "photo", "track", "sign_site", "area_route")
+_OPS_AREA = ("entry", "report", "photo", "track", "sign_site", "area_route", "local_trail")
 _OPS_ROUTE = ("entry", "report_part", "area_route", "winter_period", "staking_track")
 _OPS_NODE = ("sign", "sign_post")
 _OPS_EDGE = ("sign_point",)

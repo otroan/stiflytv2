@@ -28,6 +28,11 @@ they end apart, with a line from each end to the anchor. Choosing an area
 lists its huts and parking places, most scattered first, and marks the routes
 that are not one clean line.
 
+The photos, the GPX tracks, the heritage sites and
+[DNT's trails without a route number](unnumbered.md) are on the map as on the
+front page, each with the same button and the same choice. A click on a photo
+shows it large; it is added, placed and changed on the front page.
+
 It runs on the server on `127.0.0.1:8100` only, started by hand with
 `deploy/viewer.sh start` (also `stop`, `restart`, `status`). It does not
 start by itself after a reboot. From your own machine:

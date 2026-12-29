@@ -141,6 +141,7 @@ map.on("click", e => {
   if (draft) { draft.points.push([e.lngLat.lng, e.lngLat.lat]); showDraft(); return; }
   if (pick) { const done = pick; endPick(); done(e.lngLat, e.point); return; }
   const box = [[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]];
+  if (photoClicked(box)) return;
   // A marker wins over the ring around it and the line through it: the line can be clicked anywhere else.
   const finding = map.queryRenderedFeatures(box, { layers: ["findings"] })[0];
   const mine = map.queryRenderedFeatures(box, { layers: ["owned-places", "owned-access"] })[0];
@@ -159,7 +160,8 @@ map.on("click", e => {
     chooseRoute(sharing, e.lngLat);
     return;
   }
-  const seen = new Set(), body = el("div", { class: "pop" });
+  const seen = new Set(), body = el("div", { class: "pop" }), lone = trailAt(box);
+  if (lone) body.append(trailSaid(lone, closePopups));
   for (const f of map.queryRenderedFeatures(box, { layers: CLICKABLE })) {
     const key = `${f.layer.source}/${f.properties.kind || ""}/${f.properties.id}`;
     if (seen.has(key) || seen.size >= 8) continue;
@@ -198,9 +200,9 @@ map.on("click", e => {
       body.append(el("h3", {}, tx("Property parcel")), el("div", {}, p.matrikkel || p.id), el("div", { class: "sub" }, tx`Municipality ${p.municipality_no}`));
     }
   }
-  if (seen.size) new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(e.lngLat).setDOMContent(body).addTo(map);
+  if (seen.size || lone) new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(e.lngLat).setDOMContent(body).addTo(map);
 });
-for (const id of [...CLICKABLE, "owned-places", "owned-access", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier", "yours-discontinued"]) {
+for (const id of [...CLICKABLE, "photos", "photo-groups", "unnumbered", "owned-places", "owned-access", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier", "yours-discontinued"]) {
   map.on("mouseenter", id, () => { if (!pick) map.getCanvas().style.cursor = "pointer"; });
   map.on("mouseleave", id, () => { if (!pick) map.getCanvas().style.cursor = ""; });
 }

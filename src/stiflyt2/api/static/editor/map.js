@@ -39,6 +39,7 @@ const map = new maplibregl.Map({
       held: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       corners: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       gpx: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      photos: photoSource(), unnumbered: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       gpxpreview: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
@@ -106,6 +107,8 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 12,
                   "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
         paint: { "text-color": "#12222c", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } },
+      // DNT's trails without a route number, and the photos: the front page's layers (maplayers.js).
+      ...unnumberedLayers().map(l => ({ ...l, layout: { ...l.layout, visibility: "visible" } })),
       // GPX tracks walked here (the feature `tracks`): under your routes, to compare them with and to lay a stretch on.
       { id: "gpx-tracks", type: "line", source: "gpx", layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": C.gpx, "line-width": width(1.4, 2.8), "line-opacity": 0.8 } },
@@ -154,6 +157,7 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 13,
                   "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
         paint: { "text-color": C.sign, "text-halo-color": "#ffffff", "text-halo-width": 2 } },
+      ...photoLayers().map(l => ({ ...l, layout: { ...l.layout, visibility: "visible" } })),
       // Arrival points of places, lit up while an end of a route is dragged: let go on one and the route ends there.
       { id: "glue", type: "circle", source: "owned", filter: ["in", ["get", "type"], ["literal", ["place", "access"]]],
         layout: { visibility: "none" },
@@ -201,6 +205,10 @@ const GROUPS = [
   // For one who has the feature; the choice is the front page's too, and is remembered.
   { name: tx("GPX track walked here"), ids: ["gpx-tracks"], swatch: "", color: C.gpx, from: 0, feature: "tracks", remember: "stiflyt2.tracks",
     off: localStorage.getItem("stiflyt2.tracks") === "off" },
+  { name: tx("Photo taken here"), ids: PHOTO_LAYERS, swatch: "dot", color: PHOTO_BLUE, from: 0, feature: "photos", remember: "stiflyt2.photos",
+    off: localStorage.getItem("stiflyt2.photos") === "off" },
+  { name: tx("DNT trail without a route number"), ids: UNNUMBERED_LAYERS, swatch: "dash", color: UNNUMBERED_TEAL, from: 0, feature: "unnumbered", remember: "stiflyt2.unnumbered",
+    off: localStorage.getItem("stiflyt2.unnumbered") === "off" },
   { name: tx("Place of yours, reviewed"), ids: ["owned-connectors", "owned-access", "owned-places", "owned-names"], swatch: "ring", color: C.sign, from: 0 },
   { name: tx("Place of yours, not reviewed yet"), ids: [], swatch: "ring", color: "#ffffff", stroke: C.sign, from: 0 },
   { name: tx("Place of yours, routes arrive at several spots"), ids: [], swatch: "ring", color: C.apart, stroke: C.sign, from: 0 },
@@ -237,11 +245,13 @@ for (const g of GROUPS) {
   g.row = el("label", { class: "layer", hidden: g.feature ? "" : false }, box, sw, g.name, el("span", { class: "zoomnote" }, g.from ? tx`zoom ${g.from}+` : ""));
   layersBox.append(g.row);
 }
-// The tracks and the heritage sites have a button among the map's own as well, as on the front page: the same
+// The photos, the tracks, the heritage sites and the trails without a number have a button among the map's own as well, as on the front page: the same
 // choice as their row among the layers, which follows it.
 for (const [key, cls, mark, hide, show] of [
+    ["stiflyt2.photos", "photo-switch", photoMark, tx("Hide the photos on the map"), tx("Show the photos on the map")],
     ["stiflyt2.tracks", "track-switch", trackMark, tx("Hide the GPX tracks on the map"), tx("Show the GPX tracks on the map")],
-    ["stiflyt2.heritage", "heritage-switch", heritageMark, tx("Hide the heritage sites on the map"), tx("Show the heritage sites on the map (drawn from zoom 12)")]]) {
+    ["stiflyt2.heritage", "heritage-switch", heritageMark, tx("Hide the heritage sites on the map"), tx("Show the heritage sites on the map (drawn from zoom 12)")],
+    ["stiflyt2.unnumbered", "unnumbered-switch", unnumberedMark, tx("Hide DNT's trails without a route number"), tx("Show DNT's trails without a route number")]]) {
   const g = GROUPS.find(g => g.remember === key);
   const button = el("button", { type: "button", class: cls, onclick: () => g.box.click() }, mark());
   const said = () => { button.setAttribute("aria-pressed", String(g.box.checked)); button.title = g.box.checked ? hide : show; button.setAttribute("aria-label", button.title); };
