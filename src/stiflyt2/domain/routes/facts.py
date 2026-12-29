@@ -125,6 +125,8 @@ def update(conn, route_id: str, version: int, author: str, *, code: str | None =
             raise Invalid(unfit)
         # A summer route's winter route has its number: it follows (jot11 to jot12, and jot11v to jot12v).
         follows = twin(conn, route_id) if season == seasons.SUMMER else None
+        if follows and seasons.twin(code) == follows["code"]:
+            follows = None      # a piece of the same number: the winter route has its number already
         for wanted, owner in ((code, route_id), *(((seasons.twin(code), follows["id"]),) if follows else ())):
             if conn.execute(
                     """SELECT 1 FROM core.route WHERE lower(code) = lower(%s) AND status = 'active'

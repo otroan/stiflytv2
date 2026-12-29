@@ -140,6 +140,21 @@ def test_a_number_held_by_a_piece_that_is_a_route_of_yours_says_so_and_what_to_d
     assert numbers.why_taken(conn, "bre62", route_id=other) is None
 
 
+def test_a_number_goes_to_a_piece_of_it_when_the_route_that_had_it_gives_it_up(conn):
+    # hed1, 445 km over many routes, and the book's hed1 beside it as hed1/bok: the long one steps aside.
+    long = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    piece = routes.lay_out(conn, AUTHOR, ends(conn, long), "bre18/bok")
+    other = routes.make(conn, candidate(conn, "bre22"), AUTHOR)
+    assert "already used" in numbers.why_taken(conn, "bre18", route_id=piece)
+    routes.update(conn, long, routes.detail(conn, long)["version"], AUTHOR, code="bre18/lang")
+    assert "was the number of bre18/lang before" in numbers.why_taken(conn, "bre18", route_id=other)
+    routes.update(conn, piece, routes.detail(conn, piece)["version"], AUTHOR, code="bre18")
+    assert routes.detail(conn, piece)["code"] == "bre18"
+    # It has it for good: the checks do not say that another had it.
+    assert numbers.why_taken(conn, "bre18", route_id=piece) is None
+    assert "already used" in numbers.why_taken(conn, "bre18", route_id=long)
+
+
 def test_a_route_of_ours_under_a_code_that_is_no_number_is_listed_last(conn):
     # Of routes withdrawn long ago, some have a code with a nought (jot03): the register is read all the same.
     made = routes.make(conn, candidate(conn, "bre18"), AUTHOR)

@@ -20,7 +20,9 @@ of another form. A number a person gives must be of the form.
 - A route of ours has it, or has had it: in use, discontinued, withdrawn, or
   as an earlier code. A withdrawn route's number is not given to another
   route: books, signs and pages still name it. Made again from the same
-  Turrutebasen route, a route has its number back.
+  Turrutebasen route, a route has its number back. And a piece of the number
+  (`hed1/bok`) is given it once the route in use that had it has been given a
+  code of a piece itself (`hed1/lang`).
 - Turrutebasen has it for another line: a route of Turrutebasen's with the
   number of which less than half is a route of ours. Whoever maintains it.
 - It is kept back for a route to come. The route that takes the number uses it

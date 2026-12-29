@@ -69,10 +69,11 @@ def _ours(conn, code: str, route_id: str | None) -> list[dict]:
         {"c": code, "r": route_id})
 
 
-def _turrutebasen(conn, code: str, route_id: str | None) -> list[dict]:
+def _turrutebasen(conn, code: str, route_id: str | None, gave_up: set[str] = frozenset()) -> list[dict]:
     """Turrutebasen's routes of either season with the number that are not this route of ours: neither made it nor
     lying mostly on it. A piece of Turrutebasen's that a route of ours was made from and that is withdrawn (fem6/1,
-    a stray bit by Ellefsplass) is not: its number is asked off it already."""
+    a stray bit by Ellefsplass) is not: its number is asked off it already. Nor is what the routes that `gave_up` the
+    number to this one were made from."""
     found = []
     for season in seasons.SEASONS:
         T = seasons.CANDIDATES[season]
@@ -82,12 +83,13 @@ def _turrutebasen(conn, code: str, route_id: str | None) -> list[dict]:
                    (SELECT y.code FROM core.source_reference sr JOIN core.route y ON y.id = sr.subject_id AND y.status = 'active'
                     WHERE sr.subject_type = 'route' AND sr.source_key = 'turrutebasen'
                       AND (sr.detail->>'candidate_id' = c.id OR sr.detail->>'label' = c.label)
+                      AND y.id <> ALL(%(gave)s::uuid[])
                     ORDER BY y.code LIMIT 1) AS ours
             FROM source_index.{T.route} c
             WHERE lower(c.code) = lower(%(c)s)
               AND NOT EXISTS (SELECT 1 FROM core.source_reference sr JOIN core.route y ON y.id = sr.subject_id
                               WHERE sr.subject_type = 'route' AND sr.source_key = 'turrutebasen'
-                                AND (y.id = %(r)s::uuid OR y.status = 'retired')
+                                AND (y.id = %(r)s::uuid OR y.status = 'retired' OR y.id = ANY(%(gave)s::uuid[]))
                                 AND (sr.detail->>'candidate_id' = c.id OR sr.detail->>'label' = c.label))
               AND (%(r)s::uuid IS NULL OR coalesce((
                     SELECT sum(t.length_m) FROM source_index.{T.route_segment} rs
@@ -97,8 +99,16 @@ def _turrutebasen(conn, code: str, route_id: str | None) -> list[dict]:
                         WHERE ad.subject_type = 'edge' AND ad.source_key = 'turrutebasen'
                           AND ad.ref_type = 'adopted_from' AND ad.external_id = t.id AND l.route_id = %(r)s::uuid)),
                     0) < %(share)s * c.length_m)""",
-            {"c": code, "r": route_id, "season": season, "share": THEIRS})
+            {"c": code, "r": route_id, "season": season, "share": THEIRS, "gave": list(gave_up)})
     return found
+
+
+def _piece_of(conn, code: str, route_id: str | None) -> bool:
+    """Whether the route is or has been a piece of the number: its code is, or was, the number with a stroke after."""
+    return bool(route_id) and conn.execute("""
+        SELECT EXISTS (SELECT 1 FROM core.route WHERE id = %(r)s AND starts_with(lower(code), lower(%(c)s) || '/'))
+            OR EXISTS (SELECT 1 FROM core.alias WHERE subject_type = 'route' AND subject_id = %(r)s AND kind = 'code'
+                       AND starts_with(lower(value), lower(%(c)s) || '/'))""", {"r": route_id, "c": code}).fetchone()[0]
 
 
 def _kept(conn, code: str) -> dict | None:
@@ -114,7 +124,13 @@ def why_taken(conn, code: str, *, route_id: str | None = None, made_from: str | 
     it and withdrawn gives it back. A number kept back for a route to come is taken only with `kept_back`."""
     if provisional(code):
         return None
-    for other in _ours(conn, code, route_id):
+    ours = _ours(conn, code, route_id)
+    # A piece of the number (hed1/bok) may have it once the route that had it has given it up for a code of a piece.
+    gave_up = {o["id"] for o in ours if o["earlier"] and o["code"].lower().startswith(f"{code.lower()}/")} \
+        if _piece_of(conn, code, route_id) else set()
+    for other in ours:
+        if other["id"] in gave_up:
+            continue
         if made_from and other["status"] == "retired" and not other["earlier"] and made_from.lower() in (
                 n.lower() for n in other["numbers"] or []):
             continue
@@ -123,7 +139,7 @@ def why_taken(conn, code: str, *, route_id: str | None = None, made_from: str | 
         if other["status"] == "retired":
             return tx("{0} was the number of a route that is withdrawn: a number is not given out again", code)
         return tx("the code {0} is already used by another of your routes", code)
-    theirs = _turrutebasen(conn, code, route_id)
+    theirs = _turrutebasen(conn, code, route_id, gave_up)
     mine = [t for t in theirs if t["ours"]]
     if mine:
         # A piece of the same number that is a route of yours (ble3/2 beside ble3/3): yours to clear away first.
