@@ -2349,5 +2349,7 @@ const NB = {
 "until {0}": "til {0}",
 "UT.no says nothing of its openings after {0}.": "UT.no sier ikke noe om åpningen etter {0}.",
 "Go to {0}": "Gå til {0}",
-"Click to open the area": "Klikk for å åpne området"
+"Click to open the area": "Klikk for å åpne området",
+"The area's staked routes on one sheet, with the kilometres between the huts and what kind each hut is": "Områdets kvistede ruter på ett ark, med kilometer mellom hyttene og hva slags hytte hver er",
+"Staking map, to print": "Kvistekart til utskrift"
 };

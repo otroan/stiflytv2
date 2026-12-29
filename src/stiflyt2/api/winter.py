@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from stiflyt2.api import auth, ops_undo
-from stiflyt2.api.params import AreaQuery, IdPath
-from stiflyt2.ops import undo, winter
+from stiflyt2.api.params import AreaPath, AreaQuery, IdPath
+from stiflyt2.ops import stakingmap, undo, winter
 
 V1 = "/api/v1/winter"
 Keeper = Annotated[auth.Author, Depends(auth.may("winter"))]
@@ -52,6 +53,18 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
             return undo.kept_as_made(conn, author, lambda: winter.say(conn, author, body.routes, body.winter, said))
 
     ops_undo.register(app, V1, auth.may("winter"), read, write)
+
+    @app.get(f"{V1}/map/{{area}}", response_class=HTMLResponse)
+    def staking_map(area: AreaPath, on: Annotated[str | None, Query(max_length=10)] = None,
+                    paper: Literal["A4", "A3", "A2", "A1"] = "A3") -> HTMLResponse:
+        """The staking map of an area, to print: its staked winter routes with the kilometres between the huts, and
+        the huts by what kind they are. With a day (2027-03-15), as it is that day. An empty day is none."""
+        try:
+            day = dt.date.fromisoformat(on) if on else None
+        except ValueError as err:
+            raise HTTPException(422, "on: a day, as 2027-03-15") from err
+        with read.connection() as conn:
+            return HTMLResponse(stakingmap.render(stakingmap.gather(conn, area, day), paper))
 
     @app.get(f"{V1}/routes/{{route}}")
     def of_route(route: IdPath) -> dict:

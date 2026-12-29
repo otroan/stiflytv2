@@ -44,6 +44,16 @@ normal line has moved, the route responsible lays it on the track in the route e
 Among the signs (**Signs**, with ❄ chosen) are the winter's: on posts of their own, worked out from the winter routes as
 the summer's are ([signs](signs.md)).
 
+## The staking map
+
+**Staking map, to print** («kvistekart», in the fold of an area's winter) is a sheet of the area's staked routes, after
+DNT's own of 2022: DNT's in red and others' in blue, with the kilometres from hut to hut and to where routes part, the
+huts by what kind they are ([the huts](huts.md)), and the winter routes of the areas round it, thinner, on Kartverket's
+grey map. A4 to A1, lying or standing as the area is. With a day it is of that day: a route said not to be open is
+dashed grey (one with no days said is drawn as ever, and it says how many), and a hut is what UT.no says it is that
+day. Names are put where they cover neither each other nor a symbol, the huts on the routes first, and left out where
+there is no room: a larger paper has more. Module `stiflyt2/ops/stakingmap.py`.
+
 ## Who
 
 Looking is for everybody let in. Saying is for one with the feature `winter`: the editor role has it, and the area
@@ -59,10 +69,11 @@ routes (ADR-010). Every change is an event of operations, undone as the rest is.
 - `GET /api/v1/winter/routes/{route}`: this winter and the winters before.
 - `GET|POST /api/v1/winter/tracks/{track}` (`{"routes": [...], "winter"}`), `DELETE /api/v1/winter/tracks/{track}/{route}`:
   what a track is the staking of; tie and untie.
+- `GET /api/v1/winter/map/{area}?paper=A3[&on=2027-03-15]`: the staking map, a page.
 - `GET|POST /api/v1/winter/undo`.
 
 Kept in `ops.winter_period` and `ops.staking_track` (import migration `0042`).
 
 ## Not yet
 
-The winter's days in the morning e-mail; the staking map («kvistekart»).
+The winter's days in the morning e-mail; a staking map of several areas on one sheet.

@@ -107,6 +107,8 @@ function winterFold() {
     el("summary", {}, summary),
     el("div", { class: "sub" }, tx("When each winter route is staked and open, as the area contact says. UT.no is to read them from here.")),
     winterKey(),
+    el("div", { class: "actions" }, el("a", { class: "btn", href: new URL(`winter/map/${area}?paper=A3${TEXTS ? "&lang=nb" : ""}`, API).href, target: "_blank", rel: "noopener",
+      title: tx("The area's staked routes on one sheet, with the kilometres between the huts and what kind each hut is") }, tx("Staking map, to print"))),
     keep ? el("div", { class: "actions" },
       el("button", { class: "btn quiet", onclick: () => { W.routes.forEach(r => winterChosen.add(r.id)); render(); } }, tx("Choose all")),
       chosen.length ? el("button", { class: "btn quiet", onclick: () => { winterChosen.clear(); render(); } }, tx("Choose none")) : "",
