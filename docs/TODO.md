@@ -1120,11 +1120,14 @@ route of its number, ble10, since 2026-12-17),
 37 `same line` (ble and ska: pieces of different numbers on the same stretch), 6 `gap at a junction`, one each of
 `short`, `out and back` and `place name`. They are gone through area by area, as the summer's were.
 
+**Built 2026-12-29, one area to a sheet** ([the winter](reference/winter.md#the-staking-map)); left: several areas, or
+all of Southern Norway, on one. As it was asked:
+
 **A staking map** («kvistekart»), as DNT's own of 2022 (Vintermerking: kvistede vinterløyper, a map of Southern
 Norway): the staked winter routes between the huts, DNT's in one colour and others' in another, about how many km
 each beside it, the huts by kind (staffed, self-service, unstaffed, a shelter, closed in winter), roads and
 railways, a legend. That map has no dates: it says the opening times and when routes are staked are at UT.no. Not
-obvious how, so not begun:
+obvious how:
 - The routes and their lengths are here; who stakes a route is its maintainers. The huts' kinds are not: our
   places are hut, parking or other. UT.no has the kind of each hut (and Turrutebasen's info points some).
 - A map for print at the scale of a country is drawn, not tiled: the labels (hut names, km) placed so that they do
