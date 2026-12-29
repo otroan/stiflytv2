@@ -41,7 +41,7 @@ const map = new maplibregl.Map({
       gpx: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       sites: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, entries: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "entry-lines": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
-      huts: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, photos: photoSource(), unnumbered: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      "area-names": { type: "geojson", data: { type: "FeatureCollection", features: [] } }, huts: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, photos: photoSource(), unnumbered: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       gpxpreview: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
@@ -154,6 +154,7 @@ const map = new maplibregl.Map({
         paint: { "text-color": C.sign, "text-halo-color": "#ffffff", "text-halo-width": 2 } },
       entryPointLayer(),
       ...photoLayers(),
+      areaNamesLayer(),
       // Arrival points of places, lit up while an end of a route is dragged: let go on one and the route ends there.
       { id: "glue", type: "circle", source: "owned", filter: ["in", ["get", "type"], ["literal", ["place", "access"]]],
         layout: { visibility: "none" },

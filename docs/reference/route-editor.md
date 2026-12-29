@@ -36,6 +36,9 @@ hangs there, on a photo shows it large, on an issue says what it is; each is
 changed on the front page. What these layers look like is written once, for
 both pages (`static/maplayers.js`).
 
+From far off the areas' names are on the map, and with no route open a click by
+an area's routes offers the way to it, as choosing it in the list does.
+
 It runs on the server on `127.0.0.1:8100` only, started by hand with
 `deploy/viewer.sh start` (also `stop`, `restart`, `status`). It does not
 start by itself after a reboot. From your own machine:

@@ -2347,5 +2347,7 @@ const NB = {
 "Hut, by what kind it is (red DNT's, blue others')": "Hytte, etter type (røde er DNTs, blå er andres)",
 "Now: {0}": "Nå: {0}",
 "until {0}": "til {0}",
-"UT.no says nothing of its openings after {0}.": "UT.no sier ikke noe om åpningen etter {0}."
+"UT.no says nothing of its openings after {0}.": "UT.no sier ikke noe om åpningen etter {0}.",
+"Go to {0}": "Gå til {0}",
+"Click to open the area": "Klikk for å åpne området"
 };

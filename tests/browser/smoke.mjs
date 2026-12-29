@@ -187,10 +187,27 @@ if (EDIT) {
   await mouse("mouseMoved", at.x, at.y);
   check("an area pointed at has its routes stand out on the map", await until(`JSON.stringify(map.getFilter("route-hot")).includes("|${which}|")
     && map.querySourceFeatures("routes", { sourceLayer: "routes" }).some(f => f.properties.areas.includes("|${which}|"))`, 10), await js(`JSON.stringify(map.getFilter("route-hot"))`));
-  await mouse("mouseMoved", 1200, 500);          // out over the map
+  await mouse("mouseMoved", 150, 12);            // up on the band: over the map an area by the pointer stands out
   check("and no longer when it is left", await until(`JSON.stringify(map.getFilter("route-hot")).includes("|none|")`, 10));
 }
 // An area: what its routes add up to, and the routes.
+// The area by the pointer on the map: it stands out with its name, a click beside its routes opens it, and back.
+{
+  const spot = await js(`(() => { const r = document.getElementById("map").getBoundingClientRect(); for (const f of map.queryRenderedFeatures({ layers: AREA_LINES })) for (const c of f.geometry.coordinates.flat(f.geometry.type === "LineString" ? 0 : 1)) {
+    const p = map.project(c); if (p.x > 80 && p.y > 120 && p.x < r.width - 120 && p.y < r.height - 80) return JSON.stringify(c); } return null; })()`);
+  if (spot) {
+    const at = await onMap(spot), beside = { x: at.x + 9, y: at.y + 9 };
+    await until(`map.loaded() && !map.isMoving()`, 15); await sleep(600);       // what is pointed at is not said while the map moves
+    await mouse("mouseMoved", beside.x + 3, beside.y + 3); await sleep(200);
+    await mouse("mouseMoved", beside.x, beside.y);
+    check("pointing beside an area's routes on the map, the area stands out and is named", await until(`Boolean(pointedOnMap) && JSON.stringify(map.getFilter("route-hot")).includes("|" + pointedOnMap + "|") && /Click to open the area/.test((document.querySelector(".map-tip") || {}).textContent || "")`, 5), await js(`JSON.stringify([pointedOnMap, area, view, placing, map.isMoving(), tipSays, (document.querySelector(".map-tip") || {}).textContent])`));
+    check("the areas' names are on the map", await js(`map.getSource("area-names")._data.features.length === areas.filter(a => a.middle).length && areas.length > 0`));
+    await click(beside);
+    check("a click there opens the area", await until(`Boolean(area) && Boolean(over)`, 15), await js(`String(area)`));
+    await js(`visit({ area: null, route: null })`);
+    await until(`area === null && Boolean(document.querySelector("#panel li.hit.area"))`, 10);
+  }
+}
 check("an area can be clicked", await clickOn(`document.querySelector("#panel li.hit.area")`));
 check("the area shows its numbers and its routes", await until(`document.querySelectorAll("#panel dl.facts dt").length >= 4 && document.querySelectorAll("#panel li.hit").length > 0 && Boolean(found)`), await text("#panel dl.facts"));
 check("the address says which area", (await js("location.search")).includes("area="), await js("location.search"));

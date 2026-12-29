@@ -21,7 +21,7 @@ It shows what there is and changes nothing about a route; the
   each has there ("59 of 99 routes"). `owned/areas` says, per area, the
   associations (`associations`, each once however the routes spell it, with
   how many routes and how far its stretches of them go on foot, `route_m`,
-  each route walked for itself). A click on a route on the map opens its area. Pointing at an
+  each route walked for itself). With no area chosen, a click by an area's routes on the map (or on its name, written there from far off) opens it: the nearest within 60 pixels is meant, and stands out with its name while it is pointed at. In an area, a click on a route of another offers the way there. Pointing at an
   area in the list (with the mouse, or the keyboard) makes its routes stand
   out on the map in yellow, as pointing at a route does, the routes added to
   it from another area's letters too.

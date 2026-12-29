@@ -77,7 +77,7 @@ map.on("moveend", () => { ensureLines(); });
 areaSelect.addEventListener("change", () => { ensureLines(); });
 async function refreshOwned() {
   routeNames = {};      // a route may be called something else after a change
-  if (ownedAreasOf !== season) { ownedAreas = await get("owned/areas", { season }); ownedAreasOf = season; }
+  if (ownedAreasOf !== season) { ownedAreas = await get("owned/areas", { season }); ownedAreasOf = season; whenStyled(() => map.getSource("area-names").setData(areaNames(ownedAreas))); }
   const areas = wantedAreas();
   const [data, lines, mark] = await Promise.all([get("places.geojson"), linesOfAreas(season, areas), get("owned/routes.version")]);
   adopted = data.features.filter(f => f.properties.type === "place").flatMap(f => [f.properties.adopted_from, ...(f.properties.taken_in || [])]).filter(Boolean);

@@ -23,7 +23,7 @@ const map = new maplibregl.Map({
       ...baseSources(),
       // The routes of ours, as tiles made for the season (`/api/v1/tiles/owned`): the page holds none of the lines.
       routes: { type: "vector", tiles: [routeTilesUrl(seasonAsked(), "")], maxzoom: 14 }, sites: { type: "geojson", data: empty }, rays: { type: "geojson", data: empty },
-      places: { type: "geojson", data: empty }, entries: { type: "geojson", data: empty }, "entry-lines": { type: "geojson", data: empty }, "entry-pick": { type: "geojson", data: empty }, since: { type: "geojson", data: empty }, owned: { type: "geojson", data: empty },
+      "area-names": { type: "geojson", data: empty }, places: { type: "geojson", data: empty }, entries: { type: "geojson", data: empty }, "entry-lines": { type: "geojson", data: empty }, "entry-pick": { type: "geojson", data: empty }, since: { type: "geojson", data: empty }, owned: { type: "geojson", data: empty },
       // The property map, from zoom 13: drawn among the owners, where a click asks who owns the ground.
       parcels: { type: "vector", minzoom: 13, maxzoom: 15, tiles: [`${API}tiles/parcels/{z}/{x}/{y}.mvt`] }, photos: photoSource(),
     },
@@ -71,6 +71,7 @@ const map = new maplibregl.Map({
       { id: "place-names", type: "symbol", source: "places", minzoom: 12,
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1], "text-anchor": "top" },
         paint: { "text-color": css("--muted"), "text-halo-color": "#fff", "text-halo-width": 1.5 } },
+      areaNamesLayer(),
       { id: "rays-hot", type: "line", source: "rays", filter: ["==", ["get", "hot"], true], paint: { "line-color": "#f5c400", "line-width": 9 } },
       { id: "rays", type: "line", source: "rays", paint: { "line-color": css("--ink"), "line-width": 3 } },
       { id: "ray-text", type: "symbol", source: "rays", minzoom: 15,
@@ -104,6 +105,7 @@ const whenLoaded = draw => { if (styled) draw(); else waiting_for_style.push(dra
 whenLoaded(() => { addPostImages(); map.addLayer(postLayer()); });
 function drawMap() {
   whenLoaded(() => {
+    map.getSource("area-names").setData(areaNames(!area && view !== "planner" ? areas : []));
     // Among the routes, the issues, the reports and the photos the sign sites are sign posts to click, which a
     // button among the map's own hides and shows; among the signs they say what is going on at each.
     const among = POSTS_AMONG.includes(view), posts = among && Boolean(area && found);
@@ -207,18 +209,25 @@ map.on("click", e => {
   if (view !== "landowners" && view !== "authorities" && !(routesOpen() && routesAt(e.point).length)) { const h = heritageAt(box); if (h) { showHeritage(h, e.lngLat); return; } }
   if (view !== "landowners" && view !== "authorities") { const h = hutAt(e.point); if (h) { showHut(h.properties, h.geometry.coordinates); return; } }
   if (view === "routes" && !routesAt(e.point).length) { const t = trailAt(box); if (t) { showTrail(t, e.lngLat); return; } }      // DNT's, with no route number
+  // With no area chosen a click by the routes of one opens it, in whatever part one is.
+  if (!area) { const near = areaAt(e.point, AREA_LINES); if (near) { pointOnMap(null); visit({ area: near }); } return; }
   if (!routesOpen()) return;
   // Among the routes, the reports and the issues a click on one opens it there; where several run together, it asks which.
   const at = routesAt(e.point);
   if (several) { several.remove(); several = null; }
   if (view === "landowners" && area && !at.length) { lookAt(e.lngLat); return; }      // off the routes: who owns it there
   if (view === "authorities" && area && !at.length) { authoritiesAt(e.lngLat); return; }      // off the routes: who manages the land there
-  if (!area && at.length) visit({ area: at[0].code.slice(0, 3).toLowerCase() });
-  else if (at.length === 1) showRoute(at[0].code);
+  // A route of another area, drawn faint: the way there is offered, not taken, so that a click astray loses nothing.
+  if (!at.length) { const other = areas.find(a => a.area === areaAt(e.point, AREA_LINES, { reach: [6], not: area })); if (other) several = offerArea(other, e.lngLat, () => visit({ area: other.area, route: null, site: null, entry: null, report: null })); return; }
+  if (at.length === 1) showRoute(at[0].code);
   else if (at.length > 1) several = new maplibregl.Popup({ closeButton: false, maxWidth: "300px" }).setLngLat(e.lngLat).setDOMContent(el("div", {},
     el("div", { class: "sub" }, tx`${at.length} routes go here.`),
     el("ul", {}, ...at.map(r => el("li", {}, el("button", { class: "link", onclick: () => showRoute(r.code) }, r.code), r.name ? ` ${r.name}` : ""))))).addTo(map);
 });
+const AREA_LINES = ["routes", "routes-ice", "routes-water"];
+// The area the pointer is by, while none is chosen: its routes stand out, as when it is pointed at in the list.
+let pointedOnMap = null;
+function pointOnMap(which) { if (which === pointedOnMap) return; pointedOnMap = which; pointArea(which); }
 // What is under the pointer, said in a small box that follows it: the routes of a line, with their length, grading,
 // climb, and whether they are closed or have open issues, and what the stretch is; an issue; a photo.
 const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "map-tip", offset: 16, maxWidth: "320px" });
@@ -288,12 +297,15 @@ function showTip(e) {
       else if (old) { key = `h${old.properties.id}`; body = () => heritageSaid(old.properties, false); }
     }
   }
+  const near = !area && view !== "planner" && (!body || key[0] === "r") ? areaAt(e.point, AREA_LINES) : null, there = near && areas.find(a => a.area === near);
+  pointOnMap(there ? near : null);
+  if (there) { key = `a${near}`; body = () => el("div", {}, el("strong", {}, areaCalled(there)), el("div", { class: "sub" }, `${there.area}, ${many(there.routes, "route", "routes")}. ${tx("Click to open the area")}`)); }
   if (!body) { tip.remove(); tipSays = ""; return; }
   if (key !== tipSays) { tip.setDOMContent(body()); tipSays = key; }
   tip.setLngLat(e.lngLat);
   if (!tip.isOpen()) tip.addTo(map);
 }
-map.getCanvas().addEventListener("mouseleave", () => { tip.remove(); tipSays = ""; });
+map.getCanvas().addEventListener("mouseleave", () => { tip.remove(); tipSays = ""; pointOnMap(null); });
 map.on("movestart", () => { tip.remove(); tipSays = ""; });
 // Whether a click on a route opens it: in the parts a route opens in, and not while a report or an issue is being said.
 const routesOpen = () => ROUTE_VIEWS.includes(view) && !reportAsk && !entryAsk;
@@ -320,7 +332,7 @@ map.on("mousemove", e => {
                   ...(map.getLayer("huts") && map.getLayoutProperty("huts", "visibility") === "visible" ? ["huts"] : [])];
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
-  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"
+  map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || pointedOnMap || (routesOpen() && routesAt(e.point).length) ? "pointer"
     : owners ? (map.queryRenderedFeatures(e.point, { layers: ["parcels-fill"] }).length ? "pointer" : "crosshair") : view === "authorities" && area ? "crosshair" : view === "planner" ? (planDrag ? "grabbing" : map.getLayer("plan") && map.queryRenderedFeatures(e.point, { layers: ["plan", "plan-dashed"] }).length ? "grab" : "crosshair") : "";
   const ray = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: ["rays"] })[0];
   point(ray ? ray.properties.post : null, ray ? ray.properties.bearing : null);

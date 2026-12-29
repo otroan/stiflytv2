@@ -162,6 +162,10 @@ map.on("click", e => {
     chooseRoute(sharing, e.lngLat);
     return;
   }
+  // From far off, with no route open: the way to the area whose routes are nearest, where it is not the one chosen.
+  const chosen = (areaSelect.value || "").toLowerCase(), near = !openRoute && map.getZoom() < LINES_FROM ? areaAt(e.point, ["yours-overview"], { not: chosen || null }) : null;
+  const there = near && ownedAreas.find(a => a.area === near), option = there && [...areaSelect.options].find(o => o.value.toLowerCase() === near);
+  if (option) { offerArea(there, e.lngLat, () => { areaSelect.value = option.value; areaSelect.dispatchEvent(new Event("change")); }); return; }
   const seen = new Set(), body = el("div", { class: "pop" }), lone = trailAt(box);
   if (lone) body.append(trailSaid(lone, closePopups));
   for (const f of map.queryRenderedFeatures(box, { layers: CLICKABLE })) {

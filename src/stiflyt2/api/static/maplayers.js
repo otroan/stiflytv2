@@ -190,6 +190,39 @@ function fillHutList(box) {
     ...part(F.new, tx("DNT's, and no place of ours"), tx("On UT.no, and not here: make it a place where a route goes to it."))));
 }
 
+// ---- The areas: their names on the map from far off, and the area whose routes lie nearest a spot. An area is its
+// routes, not a piece of land: no border is drawn, and off the routes the nearest within AREA_REACH is meant. ----
+const AREA_REACH = [5, 14, 30, 60];      // pixels: how near a route, tried from the nearest
+const areaNamesLayer = () => ({ id: "area-names", type: "symbol", source: "area-names", maxzoom: 9.5,
+  layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 8, 15], "text-max-width": 9, "text-padding": 4, "symbol-sort-key": ["-", 0, ["get", "routes"]] },
+  paint: { "text-color": css("--ink"), "text-halo-color": "#fff", "text-halo-width": 2 } });
+const areaNames = areas => ({ type: "FeatureCollection", features: (areas || []).filter(a => a.middle).map(a => ({ type: "Feature",
+  properties: { area: a.area, name: a.name || a.area, routes: a.routes }, geometry: { type: "Point", coordinates: a.middle } })) });
+// The letters of the area at a spot: by its name there, else by the routes nearest (`layers`: the layers they are drawn
+// in, each with the areas it is of). One of `not` is passed over.
+function areaAt(point, layers, { reach = AREA_REACH, not = null } = {}) {
+  const on = layers.filter(id => map.getLayer(id)), named = map.getLayer("area-names") && map.queryRenderedFeatures(point, { layers: ["area-names"] })[0];
+  if (named && named.properties.area !== not) return named.properties.area;
+  for (const r of reach) {
+    const near = new Map();
+    for (const f of map.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers: on })) {
+      const of = (f.properties.areas || "").split("|").filter(Boolean);
+      if (not && of.includes(not)) { if (r <= reach[0]) return null; continue; }
+      if (of.length) near.set(of[0], (near.get(of[0]) || 0) + 1);
+    }
+    if (near.size) return [...near].sort((a, b) => b[1] - a[1])[0][0];
+  }
+  return null;
+}
+// What an area is called, and the small box that offers the way to it.
+const areaCalled = a => a.name || a.area.toUpperCase();
+function offerArea(a, at, go) {
+  const popup = new maplibregl.Popup({ closeButton: false, maxWidth: "280px" }).setLngLat(at).setDOMContent(el("div", { class: "area-offer" },
+    el("strong", {}, areaCalled(a)), el("div", { class: "sub" }, `${a.area}, ${many(a.routes, "route", "routes")}`),
+    el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: "btn main", onclick: () => { popup.remove(); go(); } }, tx`Go to ${areaCalled(a)}`)))).addTo(map);
+  return popup;
+}
+
 // ---- The issues (the feature `issues`): a spot, or a band along the parts of a route. ----
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
 const ISSUE_KINDS = { clearing: tx("Clearing"), marking: tx("Marking"), sign: tx("Sign or post"), bridge: tx("Bridge"), wet: tx("Wet ground"), other: tx("Other"), closed: tx("Closed"), warning: tx("Warning") };
