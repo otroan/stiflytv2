@@ -112,10 +112,12 @@ class Hardened:
     """Headers every answer has, unless it says otherwise (the security review of 2026-12-26): no page of the tool is
     to be shown inside another site's (a click there could be one here); a file is what its type says, not what the
     browser guesses from its first bytes (an uploaded text that looks like a page); the address a link was followed
-    from is told to the tool's own pages only; and a page loads and runs only what `policy` lets it (`settings.csp`:
+    from is told whole to the tool's own pages only; and a page loads and runs only what `policy` lets it (`settings.csp`:
     held to it, or only telling what it would have stopped)."""
 
-    HEADERS = ((b"x-frame-options", b"DENY"), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"))
+    # To others only this service's address is said, never the page: OpenStreetMap gives no tiles to one who says nothing.
+    HEADERS = ((b"x-frame-options", b"DENY"), (b"x-content-type-options", b"nosniff"),
+               (b"referrer-policy", b"strict-origin-when-cross-origin"))
     CSP = (("enforce", b"content-security-policy"), ("report", b"content-security-policy-report-only"))
 
     def __init__(self, app):

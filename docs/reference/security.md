@@ -29,7 +29,8 @@ was put right, is here; and what stands as it is, with why.
 - The pages are built of text, never of HTML made from what people said (`el` puts in text; the route card escapes).
 - Every answer says it is not to be shown inside another site's page (`X-Frame-Options: DENY`), that its type is
   what it says (`X-Content-Type-Options: nosniff`), and tells no other site the address it was opened from
-  (`Referrer-Policy: same-origin`) (`limits.Hardened`).
+  (`Referrer-Policy: strict-origin-when-cross-origin`; others are told the
+  service's address and no more, as OpenStreetMap gives no map tiles to one who says nothing) (`limits.Hardened`).
 - **A content security policy** (`limits.policy`, since 2026-12-26): a page runs the tool's own script files and
   nothing written into it (no page has any since F12; the route card's and the sign sheet's print buttons are wired
   by `static/print.js`), and loads from the tool, the base maps (Kartverket, OpenStreetMap) and the bucket the photos

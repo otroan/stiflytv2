@@ -2351,5 +2351,10 @@ const NB = {
 "Go to {0}": "Gå til {0}",
 "Click to open the area": "Klikk for å åpne området",
 "The area's staked routes on one sheet, with the kilometres between the huts and what kind each hut is": "Områdets kvistede ruter på ett ark, med kilometer mellom hyttene og hva slags hytte hver er",
-"Staking map, to print": "Kvistekart til utskrift"
+"Staking map, to print": "Kvistekart til utskrift",
+"The area's routes with their numbers and the huts on one sheet, as the area maps of the guidebook": "Områdets ruter med nummer og hyttene på ett ark, som områdekartene i guideboka",
+"Area map, to print": "Områdekart til utskrift",
+"A trial: the area as a chapter of the guidebook, with the map, the huts and every route with its text": "En prøve: området som et kapittel i guideboka, med kartet, hyttene og hver rute med teksten sin",
+"Book chapter, a trial": "Bokkapittel, en prøve",
+"Taken from": "Hentet fra"
 };

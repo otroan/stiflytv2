@@ -73,6 +73,7 @@ function showRoute(code) {
 // which are yours; the first is the one the front page opens with.
 let choosingAreas = null;           // the areas being chosen as yours, in order, while the list is a form
 function renderAreas() {
+  if (!pointedOnMap) pointArea(null);        // a row pointed at is replaced without being left
   const all = areas.reduce((sum, a) => ({ routes: sum.routes + a.routes, m: sum.m + a.route_m }), { routes: 0, m: 0 });
   const mine = (me.profile && me.profile.areas) || [];
   const row = a => choosingAreas
@@ -194,6 +195,10 @@ function renderArea() {
   panel.replaceChildren(back,
     el("h2", { class: "area" }, ...[areaTitle(area)].flat()),
     el("div", { class: "sub" }, tx`${many(S.routes, "route", "routes")} in use.`),
+    S.routes && season === "summer" ? el("div", { class: "actions" }, el("a", { class: "btn", href: new URL(`areamap/${area}?paper=A3${TEXTS ? "&lang=nb" : ""}`, API).href, target: "_blank", rel: "noopener",
+      title: tx("The area's routes with their numbers and the huts on one sheet, as the area maps of the guidebook") }, tx("Area map, to print")),
+      el("a", { class: "btn", href: new URL(`chapter/${area}${TEXTS ? "?lang=nb" : ""}`, API).href, target: "_blank", rel: "noopener",
+        title: tx("A trial: the area as a chapter of the guidebook, with the map, the huts and every route with its text") }, tx("Book chapter, a trial"))) : "",
     S.routes ? el("dl", { class: "facts" },
       ...fact(tx("Routes"), far(S.route_m), el("span", { class: "sub" }, tx(", each walked for itself"))),
       ...fact(tx("Ground"), far(S.ground_m), el("span", { class: "sub" }, tx(", a stretch that routes share counted once"))),
@@ -295,6 +300,7 @@ function renderRoute() {
     ...routeWinter(r),
     profile,
     el("h2", {}, tx("Description")),
+    D && D.described_from === "ut.no" ? el("div", { class: "sub" }, tx("Taken from "), D.utno_id ? el("a", { href: `https://ut.no/rutebeskrivelse/${D.utno_id}`, target: "_blank", rel: "noopener" }, "UT.no") : "UT.no") : "",
     D ? (D.description || D.description_back ? describedBoth(D) : el("div", { class: "sub" }, tx("None is written yet. "),
         D.utno_id ? "" : el("a", { href: utnoSearch(r.name, r.code), target: "_blank", rel: "noopener", title: tx("A web search for the route's page on UT.no, in a tab of its own") }, tx("Search for it on UT.no")),
         D.utno_id ? "" : tx(". In the route editor its page there is noted once, and its description taken.")))

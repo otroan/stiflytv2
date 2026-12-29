@@ -212,3 +212,12 @@ by the approval. An approved repair does not make the route done.
 A finding about the network that is right as it is (an isolated route, a
 dead end at a summit) can be said to be so: click it, "This is right as it
 is". It moves to a list of its own and can be brought back.
+
+## Descriptions from UT.no, many at once
+
+On 2026-12-29 the descriptions of 329 routes that had none were taken from UT.no (`stiflyt2 utno read` and `utno
+take`, module `domain/utnotexts.py`). UT.no's map loads a file of its routes for everybody, whose lines say the numbers
+of the routes' pages; each page was read once. A text was taken where the page has the route's code and its line is the
+route's (nine tenths of each along the other, or three quarters where both ends have the route's names), turned as the
+route is walked here. Such a route says "Taken from UT.no", with the way to its page, until its text is written anew. Without
+`--really` the command only says what it would do, and which pages are for a person to look at.

@@ -278,6 +278,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [DNT's trails without a route number](docs/reference/unnumbered.md) ·
 [the huts](docs/reference/huts.md) ·
 [the route card](docs/reference/route-card.md) ·
+[the area map](docs/reference/area-map.md) ·
 [planning](docs/reference/planning.md) ·
 [seasons](docs/reference/seasons.md) ·
 [working together](docs/reference/working-together.md) ·

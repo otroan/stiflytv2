@@ -276,6 +276,14 @@ def _twigs(conn, route_id: str) -> list[dict]:
     return sorted(twigs, key=lambda t: t["metres"])
 
 
+def described_from(conn, route_ids: list) -> dict[str, str]:
+    """Where the descriptions of routes were last taken from (`ut.no`), by route; one written here is not in it."""
+    return {r: f for r, f in conn.execute("""
+        SELECT DISTINCT ON (subject_id) subject_id::text, payload->>'taken_from' FROM history.event
+        WHERE subject_type = 'route' AND type = 'route.described' AND subject_id::text = ANY(%s)
+        ORDER BY subject_id, seq DESC""", ([str(r) for r in route_ids],)).fetchall() if f}
+
+
 BOOK = "til_fots_i_norge"     # what «Til fots i Norge» says of a route, kept beside its description (2026-12-14)
 
 

@@ -193,11 +193,11 @@ if (EDIT) {
 // An area: what its routes add up to, and the routes.
 // The area by the pointer on the map: it stands out with its name, a click beside its routes opens it, and back.
 {
+  await until(`map.loaded() && !map.isMoving()`, 15); await sleep(800);       // where a spot is on the screen holds while the map stands still
   const spot = await js(`(() => { const r = document.getElementById("map").getBoundingClientRect(); for (const f of map.queryRenderedFeatures({ layers: AREA_LINES })) for (const c of f.geometry.coordinates.flat(f.geometry.type === "LineString" ? 0 : 1)) {
     const p = map.project(c); if (p.x > 80 && p.y > 120 && p.x < r.width - 120 && p.y < r.height - 80) return JSON.stringify(c); } return null; })()`);
   if (spot) {
     const at = await onMap(spot), beside = { x: at.x + 9, y: at.y + 9 };
-    await until(`map.loaded() && !map.isMoving()`, 15); await sleep(600);       // what is pointed at is not said while the map moves
     await mouse("mouseMoved", beside.x + 3, beside.y + 3); await sleep(200);
     await mouse("mouseMoved", beside.x, beside.y);
     check("pointing beside an area's routes on the map, the area stands out and is named", await until(`Boolean(pointedOnMap) && JSON.stringify(map.getFilter("route-hot")).includes("|" + pointedOnMap + "|") && /Click to open the area/.test((document.querySelector(".map-tip") || {}).textContent || "")`, 5), await js(`JSON.stringify([pointedOnMap, area, view, placing, map.isMoving(), tipSays, (document.querySelector(".map-tip") || {}).textContent])`));

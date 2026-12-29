@@ -158,7 +158,7 @@ def _huts(conn, here: set[str], on: dt.date | None) -> list[dict]:
         u = theirs.get(o["number"])
         taken.add(o["number"])
         told.append({"name": o["name"], "lon": o["lon"], "lat": o["lat"], "kind": kind_of(u, o["kind_said"]),
-                     "whose": o["whose_said"] or (u["whose"] if u else "unknown"), "on_route": o["place"] in here})
+                     "whose": o["whose_said"] or (u["whose"] if u else "unknown"), "on_route": o["place"] in here, "utno": u})
     for u in theirs.values():
         if u["number"] not in taken and u["name"] and not u["gone_at"] and u["whose"] == "dnt":
             told.append({"name": u["name"], "lon": u["lon"], "lat": u["lat"], "kind": kind_of(u, None), "whose": "dnt", "on_route": False})

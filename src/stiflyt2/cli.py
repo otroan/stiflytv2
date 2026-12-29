@@ -48,6 +48,10 @@ basemap_app = typer.Typer(no_args_is_help=True, help="Kartverket's map kept on t
 app.add_typer(basemap_app, name="basemap")
 trailbase_app = typer.Typer(no_args_is_help=True, help="DNT's trail base for others: the nightly files")
 app.add_typer(trailbase_app, name="trailbase")
+areamap_app = typer.Typer(no_args_is_help=True, help="The area maps to print: the ground they are drawn on")
+app.add_typer(areamap_app, name="areamap")
+utno_app = typer.Typer(no_args_is_help=True, help="Route descriptions from UT.no, many at once")
+app.add_typer(utno_app, name="utno")
 huts_app = typer.Typer(no_args_is_help=True, help="The huts, as UT.no says them")
 app.add_typer(huts_app, name="huts")
 digest_app = typer.Typer(no_args_is_help=True, help="The morning e-mail: what is new on the routes of one's areas")
@@ -1601,6 +1605,72 @@ def trailbase_list(
 
     for day in trailbase.available(to or settings.trailbase_dir):
         typer.echo(f"{day['day']}  " + ", ".join(f"{n} {k}" for k, n in day["counts"].items()))
+
+
+@areamap_app.command("ground")
+def areamap_ground(file: File = None) -> None:
+    """Fetch N250 from Kartverket (some 300 MB) and keep what the area maps draw of it. The height model is fetched
+    with `stiflyt2 terrain`. Run again for a newer one: the pictures made before are made anew as asked for."""
+    from stiflyt2.importer import geonorge
+    from stiflyt2.ops import ground
+
+    if file is None:
+        name, url = geonorge.order(ground.N250, geonorge.NATIONWIDE, "25833", "FGDB")
+        file = geonorge.download(url, settings.data_dir / "n250", name).path
+    kept = ground.prepare(file)
+    typer.echo(f"{kept}  {kept.stat().st_size / 1e6:.0f} MB")
+
+
+@utno_app.command("read")
+def utno_read(numbers: Annotated[Path, typer.Argument(help="The numbers of the pages, as JSON")],
+              to: Annotated[Path, typer.Argument(help="Where the pages read are kept, a line of JSON each; those there are not read again")]) -> None:
+    """Read route pages on UT.no, one at a time and more than a second apart. Writes nothing in the database."""
+    import time
+
+    from stiflyt2 import utno
+
+    have = {json.loads(line)["number"] for line in to.open()} if to.exists() else set()
+    bad = 0
+    with utno.client() as http, to.open("a") as out:
+        for n in [n for n in json.loads(numbers.read_text()) if n not in have]:
+            try:
+                page = utno.fetch(n, http)
+            except utno.NotFound:
+                page = {"number": n, "gone": True}
+            except utno.Unavailable as e:
+                typer.echo(f"{n}: {e}")
+                bad += 1
+                if bad >= 10:
+                    raise typer.Exit(1) from e
+                time.sleep(20)
+                continue
+            bad = 0
+            out.write(json.dumps(page, ensure_ascii=False) + "\n")
+            out.flush()
+            time.sleep(0.5)
+
+
+@utno_app.command("take")
+def utno_take(pages: Annotated[Path, typer.Argument(help="The pages read (`utno read`)")],
+              lines: Annotated[Path, typer.Argument(help="UT.no's file of routes (routes-merged-v5.pmtiles)")],
+              really: Annotated[bool, typer.Option("--really", help="Take the texts; without, only say what would be done")] = False) -> None:
+    """Take descriptions from UT.no for the routes that have none, where the page has the route's code and its line."""
+    from stiflyt2.domain import utnotexts
+
+    read = [json.loads(line) for line in pages.open()]
+    with psycopg.connect(settings.api_dsn) as conn:
+        conn.execute("SET statement_timeout = 0")
+        told = utnotexts.match(conn, read, utnotexts.same_lines(conn, lines))
+        typer.echo(f"{len(read)} pages; {told['routes']} routes, {told['described']} with a text: {len(told['sure'])} to take, "
+                   f"{len({r['code'] for r, _, _ in told['nearly']})} to look at, {len(told['lacking'])} with no page")
+        for r, p, why in told["nearly"]:
+            typer.echo(f"look  {r['code']:8} {r['first']} – {r['last']}  |  {p['number']} {p['code'] or '-'} {p['from']} – {p['to']}  ({why})")
+        typer.echo("none  " + ", ".join(r["code"] for r in told["lacking"]))
+        if really:
+            for code, why in utnotexts.take(conn, told["sure"]):
+                typer.echo(f"refused  {code}: {why}")
+            conn.commit()
+            typer.echo("taken")
 
 
 @huts_app.command("fetch")

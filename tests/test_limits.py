@@ -55,7 +55,7 @@ def test_every_answer_is_kept_out_of_other_sites_and_says_its_type(client):
     for at in ("/", "/api/v1/owned/areas", "/static/common.js", "/api/v1/alive", "/nothing-here"):
         got = client.get(at, headers=PAGE)
         assert (got.headers["x-frame-options"], got.headers["x-content-type-options"], got.headers["referrer-policy"]) == (
-            "DENY", "nosniff", "same-origin"), at
+            "DENY", "nosniff", "strict-origin-when-cross-origin"), at
 
 
 @pytest.mark.parametrize("csp", ["enforce", "report", "off"])

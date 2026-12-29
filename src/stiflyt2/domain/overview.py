@@ -125,7 +125,7 @@ def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         by_numbers = height.harder(high["there"]["at_least"], high["back"]["at_least"]) if high["there"] else None
         grading, said_by = routes.grading_of({"grading": r["grading"], "grading_by_numbers": by_numbers})
         r.update(name=r["name"] or routes.named_after(graph["shape"], [place.get(n) for n in graph["ends"]]),
-                 shape=graph["shape"], grading=grading, grading_from=said_by,
+                 walked=[place.get(high["from_node"]), place.get(high["to_node"])], shape=graph["shape"], grading=grading, grading_from=said_by,
                  up_m=high["up_m"], down_m=high["down_m"], low_m=high["low_m"], high_m=high["high_m"],
                  minutes=high["there"] and high["there"]["minutes"], minutes_back=high["back"] and high["back"]["minutes"])
     for r in gone:
