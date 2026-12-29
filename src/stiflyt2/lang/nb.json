@@ -1018,5 +1018,10 @@
 "that name is another's already: changes are recorded by name, so two cannot share one": "det navnet har en annen allerede: endringer føres under navnet, så to kan ikke dele det",
 "no such role": "den rollen finnes ikke",
 "give the e-mail address the person signs in with, and their name": "oppgi e-postadressen personen logger inn med, og navnet",
-"no such feature: {0}": "den funksjonen finnes ikke: {0}"
+"no such feature: {0}": "den funksjonen finnes ikke: {0}",
+"a network needs a name and an association that looks after it": "et nett trenger et navn og et turlag som vedlikeholder det",
+"the boundary of a network is one polygon": "grensen til et nett er ett polygon",
+"the boundary crosses itself": "grensen krysser seg selv",
+"that is {0} km²: a network is of a wood, not of a county": "det er {0} km²: et nett er for en mark, ikke et fylke",
+"no such network": "det finnes ikke noe slikt nett"
 }

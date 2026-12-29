@@ -1459,6 +1459,24 @@ if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(documen
   check("and English is chosen again", await until(`typeof TEXTS !== "undefined" && TEXTS === null && document.documentElement.lang === "en" && document.getElementById("tab-routes").textContent === "Routes"`, 30));
 }
 
+// The trail networks (the feature `networks`): a wood's trails from junction to junction, in a list and on the map.
+await until(`typeof me !== "undefined" && Array.isArray(me.features)`, 20);
+if (await js(`(me.features || []).includes("networks")`) && !TOKEN) {
+  check("the person menu leads to the trail networks", await js(`Boolean(document.querySelector('.person-menu a[href="/nett"]'))`));
+  await open("nett");
+  if (await until(`Boolean(net) || /There is no trail network/.test(document.getElementById("net").textContent)`, 40) && await js("Boolean(net)")) {
+    check("a trail network is told: how far, its stretches and its junctions", await until(`/Marked trail/.test(side.textContent) && side.querySelectorAll("ul li button").length > 0`, 20), (await text("#net")).slice(0, 200));
+    check("and drawn, with its boundary", await until(`map.isStyleLoaded() && map.queryRenderedFeatures({ layers: ["stretches"] }).length > 0`, 30));
+    await js(`[...side.querySelectorAll("ul li button")].at(-1).click()`);
+    check("a stretch chosen says how long it is, who looks after it, and where it leads", await until(`/Looked after by/.test(side.querySelector(".chosen dl")?.textContent || "") && side.querySelectorAll(".chosen li").length > 0`, 10), await text("#net .chosen"));
+    await js(`side.querySelector(".chosen li button").click()`);
+    check("and a junction, where one can go from it", await until(`side.querySelectorAll(".chosen li").length > 0 && !side.querySelector(".chosen dl")`, 10), await text("#net .chosen"));
+    await js(`search.value = "no such words"; search.dispatchEvent(new Event("input"))`);
+    check("a search that finds nothing says so", await js(`/No stretch has those words/.test(listBox.textContent)`));
+  }
+  await open("");
+}
+
 // The admin page (the feature `admin`): the band of the other pages, its parts each asked for by itself, and the
 // stone back to the front page.
 await until(`typeof me !== "undefined" && Array.isArray(me.features)`, 20);     // the page was just loaded anew in English

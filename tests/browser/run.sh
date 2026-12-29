@@ -36,7 +36,7 @@ export STIFLYT2_API_DSN="dbname=stiflyt2_test user=stiflyt2_api $conn" STIFLYT2_
 import psycopg
 with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
     c.execute('SET ROLE stiflyt2_owner')
-    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field', 'authorities', 'admin', 'unnumbered'):
+    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field', 'authorities', 'admin', 'unnumbered', 'networks'):
         c.execute(\"INSERT INTO access.feature (key, state, by) VALUES (%s, 'all', 'the walk-through') ON CONFLICT (key) DO UPDATE SET state = 'all'\", (key,))
     # A trail of DNT's with no route number, beside the area's routes: one of their segments, moved 300 m.
     c.execute('RESET ROLE')
@@ -54,6 +54,10 @@ with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
         SELECT v.n, ST_Translate(ST_StartPoint(ST_GeometryN(t.geom, 1)), v.dx, 1500), v.kind, v.whose, v.name, '{}', now()
         FROM source_index.trail_segment t, (VALUES (900001, 0, 'unstaffed', 'dnt', 'The walk hut'), (900002, 1500, 'staffed', 'private', 'The other house')) v(n, dx, kind, whose, name)
         WHERE t.id = 'walk-lone' ON CONFLICT DO NOTHING\"\"\")
+    # A trail network: whatever of DNT's lies within 6 km of it.
+    c.execute(\"\"\"INSERT INTO ops.trail_network (name, association, geom, said_by)
+        SELECT 'The walk wood', 'DNT Drammen og Omegn', ST_Envelope(ST_Buffer(ST_StartPoint(ST_GeometryN(geom, 1)), 6000)), 'the walk-through'
+        FROM source_index.trail_segment WHERE id = 'walk-lone' ON CONFLICT DO NOTHING\"\"\")
 "
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
 for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8101/api/v1/status && break; sleep 0.5; done

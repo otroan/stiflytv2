@@ -416,6 +416,7 @@ function personMenu(me, box) {
     el("div", { class: "person-who" }, el("strong", {}, me.name || tx("Not signed in")),
       me.name ? el("div", {}, ROLE_SAYS[me.really || me.role] || me.really || me.role) : el("div", {}, tx("Read-only")),
       me.may_change ? el("div", {}, mayChangeSaid(me.may_change)) : ""),
+    has("networks") ? item("/nett", tx("Trail networks"), tx("The marked trails near the towns, from junction to junction")) : "",
     has("admin") ? item("/admin", tx("Admin"), tx("Who is let in, as what, and what has been changed")) : "",
     me.sign_in && has("assistant") ? item("/oauth/connections", tx("Assistants"), tx("The assistants that work as you, and how one is connected")) : "",
     has("field") ? item("/felt", tx("On the phone"), tx("Stiflyt on a phone in the field: open this on the phone and put it on the home screen")) : "",

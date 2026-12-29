@@ -34,6 +34,7 @@ from stiflyt2.api import landowners as landowners_api
 from stiflyt2.api import limits, pages
 from stiflyt2.api import lookup as lookup_api
 from stiflyt2.api import mcp as mcp_api
+from stiflyt2.api import networks as networks_api
 from stiflyt2.api import numbers as numbers_api
 from stiflyt2.api import oauth as oauth_api
 from stiflyt2.api import owned_routes as routes_api
@@ -156,6 +157,11 @@ def create_app() -> FastAPI:
     def book_page(request: Request) -> Response:
         """A page of a guidebook as it was scanned (the feature `books`): /bok?b=til-fots-i-norge-2005&s=124."""
         return pages.page(request, "book.html")          # one page: its words are put into the language chosen as it loads
+
+    @app.get("/nett", include_in_schema=False)
+    def networks_page(request: Request) -> Response:
+        """The trail networks near the towns, on a map (the feature `networks`): /nett?n=Lillomarka."""
+        return pages.page(request, "networks.html")      # one page: its words are put into the language chosen as it loads
 
     @app.get("/kom-i-gang", include_in_schema=False)
     def getting_started(request: Request) -> Response:
@@ -300,6 +306,7 @@ def create_app() -> FastAPI:
     trailbase_api.register(app)
     winter_api.register(app, pool, writes)
     unnumbered_api.register(app, pool, writes)
+    networks_api.register(app, pool)
     huts_api.register(app, pool, writes)
     return app
 

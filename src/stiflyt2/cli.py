@@ -54,6 +54,8 @@ utno_app = typer.Typer(no_args_is_help=True, help="Route descriptions from UT.no
 app.add_typer(utno_app, name="utno")
 huts_app = typer.Typer(no_args_is_help=True, help="The huts, as UT.no says them")
 app.add_typer(huts_app, name="huts")
+networks_app = typer.Typer(no_args_is_help=True, help="The trail networks near the towns")
+app.add_typer(networks_app, name="networks")
 digest_app = typer.Typer(no_args_is_help=True, help="The morning e-mail: what is new on the routes of one's areas")
 app.add_typer(digest_app, name="digest")
 signs_app = typer.Typer(no_args_is_help=True, help="Sign posts and what hangs on them")
@@ -1689,6 +1691,28 @@ def huts_fetch(
             raise typer.Exit(1) from e
     typer.echo(f"{told['listed']} huts on the list, {told['gone']} gone from it; {told['read']} pages read, "
                f"{told['failed']} not, {told['left']} left to read")
+
+
+@networks_app.command("keep")
+def networks_keep(
+    name: Annotated[str, typer.Argument(help="What the network is called, e.g. Lillomarka")],
+    boundary: Annotated[Path, typer.Argument(help="Its boundary: a GeoJSON file with one polygon")],
+    association: Annotated[str, typer.Option(help="Who looks after it, as on DNT's list of its associations")],
+    author: Annotated[str, typer.Option(help="Whose word it is")] = "",
+) -> None:
+    """Make a trail network, or draw the boundary of the one with that name anew; and say what is in it."""
+    from stiflyt2.ops import networks
+    from stiflyt2.refusals import Invalid
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        try:
+            made = networks.keep(conn, author or settings.editor or "Stiflyt", name, association, json.loads(boundary.read_text()))
+        except Invalid as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+        facts = networks.network(conn, made)["facts"]
+    typer.echo(f"{name}: {facts['length_m'] / 1000:.1f} km, {facts['stretches']} stretches, {facts['junctions']} junctions, "
+               f"{facts['ends']} ends, in {facts['parts']} parts ({facts['segments']} segments of Turrutebasen's)")
 
 
 @digest_app.command("send")
