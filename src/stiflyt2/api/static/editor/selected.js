@@ -202,7 +202,7 @@ map.on("click", e => {
   }
   if (seen.size || lone) new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(e.lngLat).setDOMContent(body).addTo(map);
 });
-for (const id of [...CLICKABLE, "photos", "photo-groups", "entries", "unnumbered", "owned-places", "owned-access", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier", "yours-discontinued"]) {
+for (const id of [...CLICKABLE, "photos", "photo-groups", "entries", "unnumbered", "unnumbered-near", "owned-places", "owned-access", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier", "yours-discontinued"]) {
   map.on("mouseenter", id, () => { if (!pick) map.getCanvas().style.cursor = "pointer"; });
   map.on("mouseleave", id, () => { if (!pick) map.getCanvas().style.cursor = ""; });
 }

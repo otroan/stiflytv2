@@ -51,7 +51,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
     const area = areaSelect.value;
     loadGpx(!quiet);
     loadLayers(!quiet, quiet && !again);
-    loadUnnumbered(area.toLowerCase(), myFeatures.includes("unnumbered") && season === "summer");
+    loadUnnumbered(myFeatures.includes("unnumbered") && season === "summer" ? { area: area.toLowerCase() } : null);
     const [anchors, report] = again && areaGot && areaGot.area === area ? areaGot.got : await Promise.all([get("anchors", { area }), get(`areas/${area}/report`, { season })]);
     areaGot = { area, got: [anchors, report] };
     areaSpots = { area: area.toLowerCase(), found: anchors };

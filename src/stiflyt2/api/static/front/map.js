@@ -283,7 +283,7 @@ function showTip(e) {
     } else if (!at.length) {
       const beside = under(["tracks"]), lone = !beside && trailAt(box), old = !beside && !lone && under(["heritage-fill"]);
       if (beside) { key = `t${beside.properties.id}`; body = trackTip(beside); }
-      else if (lone) { key = `u${lone.trail.id}`; body = () => el("div", {}, el("strong", {}, trailCalled(lone.trail)), el("div", { class: "sub" }, tx`DNT trail without a route number, ${km(lone.trail.length_m / 1000)}`)); }
+      else if (lone) { key = `u${lone.trail.id}`; body = () => el("div", {}, el("strong", {}, trailCalled(lone.trail)), el("div", { class: "sub" }, `${trailKind(lone.trail)}, ${km(lone.trail.length_m / 1000)}`)); }
       else if (old) { key = `h${old.properties.id}`; body = () => heritageSaid(old.properties, false); }
     }
   }
@@ -315,7 +315,7 @@ map.on("mousemove", e => {
                   ...(map.getLayoutProperty("photos", "visibility") === "visible" ? ["photos", "photo-groups"] : []),
                   ...(view === "tracks" && map.getLayer("tracks") && !placing ? ["tracks"] : []),
                   ...(heritageShown && map.getLayer("heritage-fill") && view !== "landowners" && view !== "planner" ? ["heritage-fill"] : []),
-                  ...(map.getLayer("unnumbered") && map.getLayoutProperty("unnumbered", "visibility") === "visible" ? ["unnumbered"] : [])];
+                  ...(map.getLayer("unnumbered") && map.getLayoutProperty("unnumbered", "visibility") === "visible" ? ["unnumbered", "unnumbered-near"] : [])];
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"

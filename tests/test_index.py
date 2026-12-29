@@ -9,7 +9,7 @@ from stiflyt2.config import settings
 from stiflyt2.importer.adapters import stedsnavn
 from stiflyt2.index import build, query, tables
 
-TABLES = ("route_segment", "trail_segment", "unnumbered_segment", "route", "info_point", "winter_route_segment", "winter_segment", "winter_route", "path", "path_box", "road", "road_area", "osm_way", "osm_box", "place", "heritage",
+TABLES = ("route_segment", "trail_segment", "maintainer", "unnumbered_segment", "route", "info_point", "winter_route_segment", "winter_segment", "winter_route", "path", "path_box", "road", "road_area", "osm_way", "osm_box", "place", "heritage",
           "parcel", "anchor", "route_end", "route_shape", "municipality", "protected_area", "wild_reindeer", "reindeer_herding")
 SOURCES = {"turrutebasen", "unnumbered", "fkb_wfs", "vegnett", "osm", "stedsnavn", "kulturminner", "teig", "anchors",
            "municipalities", "vern", "villrein", "reindrift"}

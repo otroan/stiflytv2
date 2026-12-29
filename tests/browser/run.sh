@@ -46,7 +46,7 @@ with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
     c.execute(\"\"\"INSERT INTO source_index.trail_segment (id, version_id, geom, length_m, marked, updated, route_ids, codes, maintainers, attrs)
         SELECT 'walk-lone', version_id, ST_Translate(geom, 0, 300), length_m, true, updated, '{}', '{f_19920701}', '{\\\"DNT | DNT Drammen og Omegn\\\"}', attrs
         FROM source_index.trail_segment WHERE codes = '{bre18}' ORDER BY length_m DESC LIMIT 1\"\"\")
-    c.execute(\"INSERT INTO source_index.unnumbered_segment VALUES ('walk-lone', %s)\", ('$AREA',))
+    c.execute(\"INSERT INTO source_index.unnumbered_segment VALUES ('walk-lone', %s, 'DNT Drammen og Omegn', 'DNT Drammen og Omegn', 'The lone way')\", ('$AREA',))
 "
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
 for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8101/api/v1/status && break; sleep 0.5; done

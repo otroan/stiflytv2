@@ -155,97 +155,116 @@ async function openGroup(group) {
   } catch { /* the map is as it was */ }
 }
 
-// ---- DNT's trails without a route number (the feature `unnumbered`): on the map, and as a list of the area's. ----
+// ---- DNT's trails without a route number (the feature `unnumbered`): on the map, and as a list, of an area or of an
+// association. Each can be made a route of (in the route editor), or said to be a near route, or not ours. ----
 const UNNUMBERED_VIOLET = "#6200ea";      // no other line on either map has it
-const UNNUMBERED_LAYERS = ["unnumbered-chosen", "unnumbered"];
+const UNNUMBERED_LAYERS = ["unnumbered-chosen", "unnumbered-near", "unnumbered"];
 const UNNUMBERED_FIRST = 15;            // trails listed before one asks for more
-const lost = { area: null, found: null, problem: null, box: null, open: false, localOpen: false, shown: UNNUMBERED_FIRST, chosen: null, seq: 0,
+const lost = { of: null, found: null, problem: null, box: null, open: false, shown: UNNUMBERED_FIRST, chosen: null, seq: 0, unfolded: new Set(),
+  wanted: null, areas: null,            // the trail the address asks for; and how far they go by association, once asked
   route: null };                        // how a route is made here, where the page can make one
-const unnumberedLayers = () => [
-  { id: "unnumbered-chosen", type: "line", source: "unnumbered", filter: ["==", ["get", "trail"], ""], layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
-    paint: { "line-color": "#ffd54f", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6, 15, 13], "line-opacity": 0.85 } },
-  { id: "unnumbered", type: "line", source: "unnumbered", layout: { "line-join": "round", visibility: "none" },
-    paint: { "line-color": UNNUMBERED_VIOLET, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.4, 15, 3.4], "line-dasharray": [3, 1] } },
-];
+const unnumberedLayers = () => {
+  const width = ["interpolate", ["linear"], ["zoom"], 8, 1.4, 15, 3.4], near = ["==", ["get", "kind"], "near"];
+  return [
+    { id: "unnumbered-chosen", type: "line", source: "unnumbered", filter: ["==", ["get", "trail"], ""], layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
+      paint: { "line-color": "#ffd54f", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6, 15, 13], "line-opacity": 0.85 } },
+    { id: "unnumbered-near", type: "line", source: "unnumbered", filter: near, layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": UNNUMBERED_VIOLET, "line-width": width } },
+    { id: "unnumbered", type: "line", source: "unnumbered", filter: ["!", near], layout: { "line-join": "round", visibility: "none" },
+      paint: { "line-color": UNNUMBERED_VIOLET, "line-width": width, "line-dasharray": [3, 1] } },
+  ];
+};
 const unnumberedMark = () => svg("svg", MARK,
   svg("path", { d: "M3 15c2-4 1-6 4-8", fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round", "stroke-dasharray": "3 2.2" }),
   svg("path", { d: "M9 5.6a3 3 0 1 1 4.4 2.7c-.9.5-1.4 1-1.4 2", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round" }),
   svg("circle", { cx: 12, cy: 13.4, r: 1, fill: "currentColor" }));
-// The area's, asked for; none for an area of the winter, or for one without the feature.
-async function loadUnnumbered(area, may) {
-  const wanted = may && /^[a-z]{3}$/.test(area || "") ? area : null, seq = ++lost.seq;
-  if (wanted !== lost.area) Object.assign(lost, { area: wanted, found: null, problem: null, shown: UNNUMBERED_FIRST, chosen: null });
+// Those of an area ({ area }) or of an association ({ association }), asked for; `of` null: none.
+async function loadUnnumbered(of) {
+  const same = JSON.stringify(of) === JSON.stringify(lost.of), seq = ++lost.seq;
+  if (!same) Object.assign(lost, { of, found: null, problem: null, shown: UNNUMBERED_FIRST, chosen: null });
   drawUnnumbered();
-  if (!wanted) return;
-  try { const got = await get("unnumbered", { area: wanted }); if (seq !== lost.seq) return; lost.found = got; lost.problem = null; }
+  if (!of) return;
+  try { const got = await get("unnumbered", of); if (seq !== lost.seq) return; lost.found = got; lost.problem = null; }
   catch (err) { if (seq !== lost.seq) return; lost.problem = err.message; }
   drawUnnumbered();
+  const asked = lost.wanted && trailsFound().find(t => t.id === lost.wanted);
+  if (asked) lookAtTrail(asked);
 }
-// Where a trail is: the huts it reaches, else the nearest name.
-const trailCalled = t => t.huts.length ? t.huts.join(", ") : t.near ? tx`By ${t.near}` : tx("A trail with no name");
-const trailWhose = t => (t.maintainer || "DNT").replace(/^DNT ?\| ?/i, "");
+const trailsFound = () => lost.found ? [...lost.found.trails, ...lost.found.near] : [];
+// What a trail is called: its name in Turrutebasen, else the huts it reaches, else the nearest name.
+const trailCalled = t => t.name || (t.huts.length ? tx`To ${t.huts.join(", ")}` : t.near ? tx`By ${t.near}` : tx("A trail with no name"));
+// What more there is to say of where it goes: a building it passes may be a hut nobody has made a place of ours.
+const trailReaches = t => [t.name && t.huts.length ? tx`Reaches ${t.huts.join(", ")}` : "", t.buildings.length && !t.huts.length ? tx`Passes ${t.buildings.slice(0, 4).join(", ")}: a hut?` : ""].filter(Boolean).join(". ");
+const trailWhose = t => (t.maintainer || "DNT").replace(/^DNT ?\| ?/i, "") + (t.parent ? ` (${t.parent})` : "");
 function drawUnnumbered() {
   const source = map.getSource("unnumbered");
   if (source) {
-    source.setData({ type: "FeatureCollection", features: (lost.found ? lost.found.trails : []).flatMap(t => t.segments.map(s => (
-      { type: "Feature", properties: { trail: t.id, segment: s.id, length_m: s.length_m }, geometry: s.geometry }))) });
+    source.setData({ type: "FeatureCollection", features: trailsFound().flatMap(t => t.segments.map(s => (
+      { type: "Feature", properties: { trail: t.id, kind: t.kind || "", segment: s.id }, geometry: s.geometry }))) });
     map.setFilter("unnumbered-chosen", ["==", ["get", "trail"], lost.chosen || ""]);
   }
   if (lost.box) fillUnnumbered(lost.box);
 }
 function lookAtTrail(t) {
   lost.chosen = t.id;
-  if (!t.local) lost.open = true;         // the list says what can be done with it
+  if (!t.kind) lost.open = true;        // the list says what can be done with it
   drawUnnumbered();
   const at = t.segments.flatMap(s => s.geometry.type === "LineString" ? s.geometry.coordinates : s.geometry.coordinates.flat());
   const lon = at.map(c => c[0]), lat = at.map(c => c[1]);
   map.fitBounds([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]], { padding: 60, maxZoom: 15, animate: !calm });
 }
-async function sayLocal(segments, local) {
-  try { await send("PUT", "unnumbered/local", { segments, local }); lost.problem = null; }
+async function sayTrail(segments, kind) {
+  try { await send("PUT", "unnumbered/said", { segments, kind }); lost.problem = null; }
   catch (err) { lost.problem = err.message; drawUnnumbered(); return; }
-  await loadUnnumbered(lost.area, true);
+  lost.areas = null;
+  await loadUnnumbered(lost.of);
+}
+// The ways there are with a trail, as buttons. On the front page the way to make a route of it leads to the editor.
+function trailWays(t, segments, before = () => {}) {
+  const say = kind => e => { e.stopPropagation(); e.target.disabled = true; before(); sayTrail(segments.map(s => s.id), kind); };
+  if (t.kind) return [el("button", { class: "btn", title: tx("It is listed again, among those nobody has said anything of"), onclick: say(null) }, tx("Put it back on the list"))];
+  const area = t.areas[0];
+  return [lost.route ? el("button", { class: "btn main", title: tx("Click where the route starts and where it goes: it is laid along this trail"), onclick: e => { e.stopPropagation(); before(); lookAtTrail(t); lost.route(t); } }, tx("Make a route here"))
+      : area ? el("a", { class: "btn main", href: `/ruter?area=${area}&trail=${t.id}`, title: tx("In the route editor"), onclick: e => e.stopPropagation() }, tx("Make a route of it")) : "",
+    el("button", { class: "btn", title: tx("DNT's, with its name and association, but with no route number, and in no area's numbers"), onclick: say("near") }, tx("Near route")),
+    el("button", { class: "btn", title: tx("It is not listed again. This can be taken back."), onclick: say("not_ours") }, tx("Not ours"))];
 }
 // The list, where a page has put its box (`unnumberedBox`); filled anew when what it says changes.
 function unnumberedBox() { lost.box = el("div", { id: "unnumbered-list" }); fillUnnumbered(lost.box); return lost.box; }
 function fillUnnumbered(box) {
   const F = lost.found;
-  if (!lost.area || (!F && !lost.problem) || (F && !F.trails.length && !F.local.length)) {
-    box.replaceChildren(); return;
-  }
+  if (!lost.of || (!F && !lost.problem) || (F && !F.trails.length && !F.near.length && !F.not_ours.length)) { box.replaceChildren(); return; }
   const row = t => {
-    const look = () => lookAtTrail(t);
+    const look = () => lookAtTrail(t), reaches = trailReaches(t);
     return el("li", { class: "hit" + (lost.chosen === t.id ? " current" : ""), "data-trail": t.id, tabindex: 0, title: tx("Show it on the map"), onclick: look, onkeydown: e => { if (e.key === "Enter" && e.target === e.currentTarget) look(); } },
       el("span", { class: "grow", style: "white-space:normal" }, t.huts.length ? el("strong", {}, trailCalled(t)) : trailCalled(t),
-        el("div", { class: "sub" }, `${km(t.length_m / 1000)}, ${trailWhose(t)}`),
-        lost.chosen === t.id || t.local ? el("div", { class: "actions" },
-          !t.local && lost.route ? el("button", { class: "btn main", title: tx("Click where the route starts and where it goes: it is laid along this trail"), onclick: e => { e.stopPropagation(); lookAtTrail(t); lost.route(t); } }, tx("Make a route here")) : "",
-          el("button", { class: "btn", title: t.local ? tx("It is listed again") : tx("A local trail, not a numbered route: it is not asked about again. This can be taken back."),
-            onclick: e => { e.stopPropagation(); e.target.disabled = true; sayLocal(t.segments.map(s => s.id), !t.local); } }, t.local ? tx("Not local after all") : tx("Local, not ours"))) : ""));
+        reaches ? el("div", { class: "sub" }, reaches) : "",
+        el("div", { class: "sub" }, [`${km(t.length_m / 1000)}`, trailWhose(t), F.association ? (t.areas.length ? t.areas.join(", ") : tx("in no area")) : ""].filter(Boolean).join(", ")),
+        lost.chosen === t.id || t.kind === "not_ours" ? el("div", { class: "actions" }, ...trailWays(t, t.segments)) : ""));
   };
+  const said = (kind, title) => F && F[kind].length ? el("details", { open: lost.unfolded.has(kind) ? "" : false, ontoggle: e => { if (e.target.open) lost.unfolded.add(kind); else lost.unfolded.delete(kind); } },
+    el("summary", { style: "font-weight:500" }, title(F[kind].length)), el("ul", {}, ...F[kind].map(row))) : "";
   box.replaceChildren(el("details", { class: "how", open: lost.open ? "" : false, ontoggle: e => { if (e.target === e.currentTarget) lost.open = e.target.open; } },
     el("summary", {}, F ? tx`DNT trails without a route number (${F.trails.length})` : tx("DNT trails without a route number")),
     lost.problem ? el("div", { class: "error" }, lost.problem) : "",
-    F ? el("div", { class: "sub" }, tx`${km(F.length_m / 1000)} that Turrutebasen says is DNT's, under no route number, and that none of your routes runs over. Those that reach a hut come first. Many are local trails; some may be a route that is missing.`) : "",
+    F ? el("div", { class: "sub" }, tx`${km(F.length_m / 1000)} that Turrutebasen says is DNT's, under no route number, and that none of your routes runs over. Those that reach a hut come first. Choose one to say what it is: a route that is missing, a near route, or not ours.`) : "",
     F ? el("ul", {}, ...F.trails.slice(0, lost.shown).map(row)) : "",
     F && F.trails.length > lost.shown ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => { lost.shown += 50; drawUnnumbered(); } }, tx`Show more (${F.trails.length - lost.shown} left)`)) : "",
-    F && F.local.length ? el("details", { open: lost.localOpen ? "" : false, ontoggle: e => { e.stopPropagation(); lost.localOpen = e.target.open; } },
-      el("summary", { style: "font-weight:500" }, tx`Said to be local (${F.local.length})`), el("ul", {}, ...F.local.map(row))) : ""));
+    said("near", n => tx`Near routes (${n})`), said("not_ours", n => tx`Not ours (${n})`)));
 }
 // The trail at a spot on the map, where they are shown, and what is said of it there.
 function trailAt(box) {
   if (!lost.found || !map.getLayer("unnumbered") || map.getLayoutProperty("unnumbered", "visibility") !== "visible") return null;
-  const hit = map.queryRenderedFeatures(box, { layers: ["unnumbered"] })[0], t = hit && lost.found.trails.find(x => x.id === hit.properties.trail);
+  const hit = map.queryRenderedFeatures(box, { layers: ["unnumbered", "unnumbered-near"] })[0], t = hit && trailsFound().find(x => x.id === hit.properties.trail);
   return t ? { trail: t, segment: t.segments.find(s => s.id === hit.properties.segment) } : null;
 }
+const trailKind = t => t.kind === "near" ? tx("Near route") : tx("DNT trail without a route number");
 function trailSaid({ trail: t, segment: s }, done) {
-  const say = ids => () => { done(); sayLocal(ids, true); };
-  return el("div", { class: "trail-said" }, el("strong", {}, tx("DNT trail without a route number")),
-    el("div", {}, trailCalled(t)),
-    el("div", { class: "sub" }, tx`${trailWhose(t)}. ${km(t.length_m / 1000)} hangs together here. In Turrutebasen: ${t.codes.join(", ")}.`),
-    el("div", { class: "actions" },
-      lost.route ? el("button", { class: "btn main", onclick: () => { done(); lost.route(t); } }, tx("Make a route here")) : "",
-      el("button", { class: "btn", onclick: () => { done(); lookAtTrail(t); } }, tx("Show all of it")),
-      t.segments.length > 1 ? el("button", { class: "btn", onclick: say([s.id]) }, tx`This stretch is local (${Math.round(s.length_m)} m)`) : "",
-      el("button", { class: "btn", onclick: say(t.segments.map(x => x.id)) }, t.segments.length > 1 ? tx("All of it is local") : tx("Local, not ours"))));
+  const reaches = trailReaches(t), one = el("input", { type: "checkbox" }), ways = el("div", { class: "actions" });
+  const fill = () => ways.replaceChildren(...trailWays(t, one.checked ? [s] : t.segments, done));
+  one.addEventListener("change", fill);
+  fill();
+  return el("div", { class: "trail-said" }, el("strong", {}, trailKind(t)), el("div", {}, trailCalled(t)), reaches ? el("div", { class: "sub" }, reaches) : "",
+    el("div", { class: "sub" }, tx`${trailWhose(t)}. ${km(t.length_m / 1000)} in all. In Turrutebasen: ${t.codes.join(", ")}.`),
+    t.segments.length > 1 ? el("label", { class: "sub", style: "display:block;margin-top:6px" }, one, " ", tx`Say it of this stretch only (${Math.round(s.length_m)} m)`) : "",
+    ways, el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => { done(); lookAtTrail(t); } }, tx("Show all of it"))));
 }

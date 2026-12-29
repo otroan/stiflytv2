@@ -133,6 +133,7 @@ function renderAreas() {
       el("summary", {}, tx`Other associations (${others.length})`),
       el("ul", {}, ...others.filter(g => g.areas.length === 1).map(single)),
       ...others.filter(g => g.areas.length > 1).map(group)) : "",
+    choosingAreas ? "" : associationsBox(),
     areas.length > 1 ? el("div", { class: "sub", style: "margin-top:8px" }, tx`${many(all.routes, "route", "routes")} and ${whole(all.m / 1000)} km in all.`) : "");
 }
 // An association as the routes name it ("DNT | DNT Oslo og omegn"), compared without case, spacing or "DNT | " before

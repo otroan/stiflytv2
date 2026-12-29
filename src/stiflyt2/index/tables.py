@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from stiflyt2.domain import associations
 from stiflyt2.domain.area_names import NAMES
 from stiflyt2.seasons import WINTER_CODE
 
@@ -256,33 +257,51 @@ TURRUTEBASEN = Group(
 )
 
 # Paths and tractor roads to snap to.
-# What Turrutebasen has as DNT's (the maintainer begins with "DNT") under no route number of any area: f_19920701, given
-# where whoever reported the line gave none, or an area's letters alone (osl). It is of no area by its code, so it is
-# in no list; here it is given the area it says, or else that of the nearest numbered route, not further off than this.
+# What Turrutebasen has as DNT's (by a maintainer on DNT's list of its associations, or one that says "DNT") under no
+# route number of any area: f_19920701, given where whoever reported the line gave none, or an area's letters alone
+# (osl). It is of no area by its code, so it is in no list; here it is given the area it says, or else that of the
+# nearest numbered route, not further off than this; and the association it is, by whatever spelling.
 UNNUMBERED_M = 15000
 _AREAS = "'{" + ",".join(sorted(NAMES)) + "}'::text[]"
 UNNUMBERED = Group(
     source="unnumbered",
-    version=1,
+    version=2,
     depends=("turrutebasen",),
-    tables=("unnumbered_segment",),
+    tables=("maintainer", "unnumbered_segment"),
     statements=(
+        f"""CREATE TABLE {BUILD}.maintainer AS
+            SELECT name, length_m, place, ({associations.names_sql()})[place] AS association,
+                   place IS NOT NULL OR {associations.DNT_SQL.format(column="name")} AS dnt
+            FROM (SELECT m AS name, sum(t.length_m)::real AS length_m, {associations.sql("m")} AS place
+                  FROM source_index.trail_segment t, unnest(t.maintainers) m GROUP BY 1) x""",
         f"""CREATE TEMP TABLE numbered ON COMMIT DROP AS
             SELECT DISTINCT left(c, 3) AS area, t.geom
             FROM source_index.trail_segment t, unnest(t.codes) c
             WHERE c ~ '^[a-z]{{3}}[1-9]' AND left(c, 3) = ANY({_AREAS})""",
         "CREATE INDEX ON numbered USING gist (geom)",
         "ANALYZE numbered",
+        # The names of its routes there: a trail with no number often has one.
+        f"""CREATE TEMP TABLE named ON COMMIT DROP AS
+            SELECT p->>'fotrute_fk' AS id, min(btrim(p->>'rutenavn')) AS name
+            FROM {active("turrutebasen", "fotruteinfo")} i
+            WHERE btrim(coalesce(p->>'rutenavn', '')) !~* '^(ukjent|-)?$' GROUP BY 1""",
+        "CREATE INDEX ON named (id)",
         f"""CREATE TABLE {BUILD}.unnumbered_segment AS
-            SELECT t.id AS segment_id, coalesce(own.area, near.area) AS area
+            SELECT t.id AS segment_id, coalesce(own.area, near.area) AS area,
+                   coalesce(who.association, who.name) AS maintainer, who.association, named.name
             FROM source_index.trail_segment t
+            JOIN LATERAL (SELECT x.association, x.name FROM {BUILD}.maintainer x
+                          WHERE x.dnt AND x.name = ANY(t.maintainers)
+                          ORDER BY x.place NULLS LAST, length(x.name) DESC, x.name LIMIT 1) who ON true
+            LEFT JOIN named ON named.id = t.id
             LEFT JOIN LATERAL (SELECT min(c) AS area FROM unnest(t.codes) c WHERE c = ANY({_AREAS})) own ON true
             LEFT JOIN LATERAL (SELECT n.area FROM numbered n WHERE ST_DWithin(n.geom, t.geom, {UNNUMBERED_M})
                                ORDER BY n.geom <-> t.geom, n.area LIMIT 1) near ON own.area IS NULL
-            WHERE EXISTS (SELECT 1 FROM unnest(t.maintainers) m WHERE m ~* '^dnt')
-              AND NOT EXISTS (SELECT 1 FROM unnest(t.codes) c WHERE c ~ '^[a-z]{{3}}[1-9]')""",
+            WHERE NOT EXISTS (SELECT 1 FROM unnest(t.codes) c WHERE c ~ '^[a-z]{{3}}[1-9]')""",
+        f"ALTER TABLE {BUILD}.maintainer ADD PRIMARY KEY (name)",
         f"ALTER TABLE {BUILD}.unnumbered_segment ADD PRIMARY KEY (segment_id)",
         f"CREATE INDEX ON {BUILD}.unnumbered_segment (area)",
+        f"CREATE INDEX ON {BUILD}.unnumbered_segment (maintainer)",
     ),
 )
 

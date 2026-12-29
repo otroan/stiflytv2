@@ -207,7 +207,7 @@ const GROUPS = [
     off: localStorage.getItem("stiflyt2.issues") === "off" },
   { name: tx("Photo taken here"), ids: PHOTO_LAYERS, swatch: "dot", color: PHOTO_BLUE, from: 0, feature: "photos", remember: "stiflyt2.photos",
     off: localStorage.getItem("stiflyt2.photos") === "off" },
-  { name: tx("DNT trail without a route number"), ids: UNNUMBERED_LAYERS, swatch: "dash", color: UNNUMBERED_VIOLET, from: 0, feature: "unnumbered", remember: "stiflyt2.unnumbered",
+  { name: tx("DNT trail without a route number (solid: a near route)"), ids: UNNUMBERED_LAYERS, swatch: "dash", color: UNNUMBERED_VIOLET, from: 0, feature: "unnumbered", remember: "stiflyt2.unnumbered",
     off: localStorage.getItem("stiflyt2.unnumbered") === "off" },
   { name: tx("Place of yours, reviewed"), ids: ["owned-connectors", "owned-access", "owned-places", "owned-names"], swatch: "ring", color: C.sign, from: 0 },
   { name: tx("Place of yours, not reviewed yet"), ids: [], swatch: "ring", color: "#ffffff", stroke: C.sign, from: 0 },

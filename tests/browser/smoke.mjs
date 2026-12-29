@@ -633,8 +633,14 @@ if (EDIT && await js(`hasUnnumbered()`)) {
     await js(`JSON.stringify([lost.area, lost.problem, lost.found && lost.found.trails.length])`));
   await js(`document.querySelector("#unnumbered-list details").open = true`);
   await js(`document.querySelector("#unnumbered-list li.hit").click()`);
-  check("a click on one marks it on the map and offers to say it is local; a route is made in the editor", await until(`lost.chosen === lost.found.trails[0].id && /Local, not ours/.test(document.querySelector("#unnumbered-list li.current").textContent)
-    && !/Make a route here/.test(document.getElementById("unnumbered-list").textContent) && document.querySelector("#unnumbered-list details").open`, 5));
+  check("a click on one marks it on the map and offers the three things it can be; a route is made in the editor", await until(`lost.chosen === lost.found.trails[0].id && /Near route.*Not ours/.test(document.querySelector("#unnumbered-list li.current").textContent)
+    && /ruter\\?area=\\w+&trail=/.test(document.querySelector("#unnumbered-list li.current a").href) && document.querySelector("#unnumbered-list details").open`, 5), await text("#unnumbered-list"));
+  editing = true;
+  await js(`[...document.querySelectorAll("#unnumbered-list li.current button")].find(b => b.textContent === "Near route").click()`);
+  check("said to be a near route, it is apart from those to look at, and drawn solid", await until(`lost.found.trails.length === 0 && lost.found.near.length === 1 && /Near routes \\(1\\)/.test(document.getElementById("unnumbered-list").textContent)`, 15), await text("#unnumbered-list"));
+  await js(`sayTrail(lost.found.near[0].segments.map(s => s.id), null)`);
+  check("and put back on the list", await until(`lost.found.trails.length === 1 && lost.found.near.length === 0`, 15));
+  editing = false;
   await clickOn(`document.querySelector("button.unnumbered-switch")`);
   check("their button hides them", await until(`map.getLayoutProperty("unnumbered", "visibility") === "none" && localStorage.getItem("stiflyt2.unnumbered") === "off"`, 5));
   await clickOn(`document.querySelector("button.unnumbered-switch")`);

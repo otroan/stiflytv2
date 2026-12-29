@@ -250,4 +250,4 @@ function showFinding(f, move = true) {
   if (move && f.bbox) map.fitBounds([[f.bbox[0], f.bbox[1]], [f.bbox[2], f.bbox[3]]], { padding: 90, maxZoom: 15, animate: !calm });
   else if (move) go([f.lon, f.lat], 15.5);
 }
-areaSelect.addEventListener("change", () => loadArea(false).then(showArea, () => {}));
+areaSelect.addEventListener("change", () => loadArea(false).then(() => { if (lost.wanted) lost.wanted = null; else showArea(); }, () => {}));
