@@ -43,7 +43,9 @@ staked, and the ski trails keep no `gradering`:
   number such as jot03 beside jot3, or one route under two numbers. A route
   withdrawn that nothing else of yours covers is a route left to others, and
   asks for nothing, unless you said why when you withdrew it: then its
-  number comes off wherever it is;
+  number comes off wherever it is. Nor does one that gave its number to
+  another route of yours first (a long trail, hed1, whose number is the
+  book's route's again): the trail may stay in Turrutebasen;
 - a `rutenavn`, for a route you have said is done;
 - a route laid out here that Turrutebasen has no number for (one route
   divided in two, hul3 into hul3a and hul3b): its number on every segment

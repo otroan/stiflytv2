@@ -198,6 +198,27 @@ def test_a_route_withdrawn_saying_why_has_its_number_taken_off_wherever_it_is(co
     assert about() == []
 
 
+def test_a_withdrawn_route_whose_number_went_to_another_leaves_turrutebasens_alone(conn):
+    """hed1, a trail over many routes: its number given to the book's hed1, and the long one withdrawn without a
+    word. Kartverket is not asked to take hed1 off the whole trail; said why, it is."""
+    def about():
+        return [c for c in corrections.corrections(conn, "bre")
+                if c["change"] == "remove from route" and c["was"].get("rutenummer") == "bre18"]
+
+    long = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    ends = [(e["lon"], e["lat"]) for e in routes.detail(conn, long)["ends"]]
+    routes.lay_out(conn, AUTHOR, ends, "bre99")                      # another route of yours over all of it
+    piece = routes.make(conn, candidate(conn, "bre22"), AUTHOR)     # and the number's own route, elsewhere
+    routes.update(conn, piece, routes.detail(conn, piece)["version"], AUTHOR, code="bre18/bok")
+    routes.update(conn, long, routes.detail(conn, long)["version"], AUTHOR, code="bre18/lang")
+    routes.update(conn, piece, routes.detail(conn, piece)["version"], AUTHOR, code="bre18")
+    with conn.transaction(force_rollback=True):
+        routes.retire(conn, long, AUTHOR, "not a route")
+        assert about()
+    routes.retire(conn, long, AUTHOR)
+    assert about() == []
+
+
 def test_what_lies_abroad_is_not_told_to_kartverket_and_has_no_signs(conn):
     """A route that leads on over the border into Sweden: Turrutebasen is Norway's, and no signs of ours stand
     abroad. Abroad is outside Norway's outline (`walk.border`); here an outline far off puts bre18 abroad."""

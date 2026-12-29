@@ -289,7 +289,15 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
             WITH gone AS (
                 -- A route a person withdrew: said why, its number comes off wherever it is. Withdrawn more than
                 -- once, the latest withdrawal says.
-               (SELECT DISTINCT ON (c.id) c.id, c.code, 'withdrawn: ' || (e.payload->>'why') AS why FROM history.event e
+               -- Not where it gave its number to another route of yours first and nothing was said (hed1 over
+               -- 445 km, a trail of many routes, and hed1 of the book): Turrutebasen's trail may keep its number.
+               (SELECT w.id, w.code, w.why FROM (
+                SELECT DISTINCT ON (c.id) c.id, c.code, 'withdrawn: ' || (e.payload->>'why') AS why,
+                       EXISTS (SELECT 1 FROM core.alias a JOIN core.route y ON lower(y.code) = lower(a.value)
+                                    AND y.status = 'active' AND y.id <> r.id
+                               WHERE a.subject_type = 'route' AND a.subject_id = r.id AND a.kind = 'code'
+                                 AND lower(a.value) = lower(c.code)) AS given_on
+                FROM history.event e
                 JOIN core.route r ON r.id = e.subject_id AND r.status = 'retired' AND r.season = %(season)s
                 JOIN core.source_reference sr ON sr.subject_type = 'route' AND sr.subject_id = r.id
                      AND sr.source_key = 'turrutebasen'
@@ -300,7 +308,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
                                   JOIN core.route y ON y.id = x.subject_id AND y.status = 'active'
                                   WHERE x.subject_type = 'route' AND x.source_key = 'turrutebasen'
                                     AND x.detail->>'label' = c.label)
-                ORDER BY c.id, e.seq DESC)
+                ORDER BY c.id, e.seq DESC) w WHERE w.why IS NOT NULL OR NOT w.given_on)
               UNION
                 SELECT DISTINCT c.id, c.code,
                        'discontinued since ' || to_char(r.discontinued_since, 'FMDD.FMMM.YYYY') || ': ' || r.discontinued_why
