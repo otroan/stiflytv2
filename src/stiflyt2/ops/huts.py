@@ -9,6 +9,7 @@ DNT's huts that are no places of ours are listed too, so that they can be made s
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import time
@@ -151,11 +152,23 @@ def _match(conn) -> tuple[list[dict], dict[int, dict]]:
     return ours, theirs
 
 
+def openings(periods: list[dict], today: dt.date) -> tuple[list[dict], str | None]:
+    """A hut's periods from today on, the earliest first, with the one we are in marked (`now`). What is over is left
+    out; where all of it is, the day the last ended, as nothing is said of what comes. (A period ends the day the
+    next begins.)"""
+    day = today.isoformat()
+    left = [{**p, "now": bool(p["all_year"] or ((p["from"] or p["to"]) and (p["from"] or "") <= day))}
+            for p in periods if p["all_year"] or not p["to"] or p["to"] > day]
+    ended = max((p["to"] for p in periods if p["to"]), default=None)
+    return sorted(left, key=lambda p: (p["from"] or "", p["to"] or "")), None if left else ended
+
+
 def _said(u: dict) -> dict:
     """What UT.no says of a hut, for a person to read."""
     page = u["page"] or {}
+    periods, ended = openings(page.get("open") or [], dt.date.today())
     return {"number": u["number"], "name": u["name"], "address": pages.PAGE.format(number=u["number"]), "owner": page.get("owner"),
-            "open": page.get("open") or [], "beds": page.get("beds"), "car": page.get("car"), "booking": page.get("booking"),
+            "open": periods, "open_ended": ended, "beds": page.get("beds"), "car": page.get("car"), "booking": page.get("booking"),
             "changed": page.get("changed"), "read_at": u["read_at"], "gone_at": u["gone_at"]}
 
 

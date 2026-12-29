@@ -2344,5 +2344,8 @@ const NB = {
 "UT.no has no hut there: say what it is, or that it is no hut.": "UT.no har ingen hytte der: si hva den er, eller at det ikke er en hytte.",
 "DNT's, and no place of ours": "DNTs, og ikke et sted hos oss",
 "On UT.no, and not here: make it a place where a route goes to it.": "På UT.no, men ikke her: gjør den til et sted der en rute går til den.",
-"Hut, by what kind it is (red DNT's, blue others')": "Hytte, etter type (røde er DNTs, blå er andres)"
+"Hut, by what kind it is (red DNT's, blue others')": "Hytte, etter type (røde er DNTs, blå er andres)",
+"Now: {0}": "Nå: {0}",
+"until {0}": "til {0}",
+"UT.no says nothing of its openings after {0}.": "UT.no sier ikke noe om åpningen etter {0}."
 };

@@ -1,4 +1,5 @@
 """The huts as UT.no says them: its list and its pages read, held against our places, and what a person says."""
+import datetime as dt
 import json
 
 import httpx
@@ -133,3 +134,16 @@ def test_a_hut_of_dnts_is_made_a_place_over_http(conn, monkeypatch):
         assert client.get(f"{V1}/huts/one", params={"number": 13}).json()["skip"] is True
         assert client.get(f"{V1}/huts", params={"area": "bre"}).json()["area"] == "bre"
         assert client.get(f"{V1}/huts/one").status_code == 422
+
+
+def test_what_is_over_is_not_shown_of_a_huts_openings():
+    def period(kind, start, end, all_year=False):
+        return {"kind": kind, "from": start, "to": end, "all_year": all_year, "beds": 20, "key": None}
+    old, winter, spring = period("staffed", "2025-06-19", "2025-09-13"), period("closed", "2026-10-15", "2027-02-14"), period("self_service", "2027-02-14", "2027-03-12")
+    left, ended = huts.openings([spring, old, winter], dt.date(2026, 12, 29))
+    assert [(p["kind"], p["now"]) for p in left] == [("closed", True), ("self_service", False)] and ended is None
+    # The day one ends the next begins.
+    assert [p["now"] for p in huts.openings([winter, spring], dt.date(2027, 2, 14))[0]] == [True]
+    # All of it over: nothing is shown, and it is said since when. Open all year is never over.
+    assert huts.openings([old], dt.date(2026, 12, 29)) == ([], "2025-09-13")
+    assert huts.openings([period("unstaffed", None, None, True)], dt.date(2026, 12, 29))[0][0]["now"] is True

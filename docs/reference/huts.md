@@ -29,7 +29,7 @@ person says goes before: which hut it is, that it is none of them, its kind, and
 Both maps have the huts as a layer, with a button of its own, by the symbols of DNT and UT.no: a filled house is
 staffed, a half-filled one self-service, an open one unstaffed; a fork and knife serves food, a triangle is a day hut, a
 tent an emergency shelter, a key is for rent, a cross is closed. Red is DNT's, blue is others', grey is not known. Ours
-are shown from far off, DNT's others from zoom 8, the rest from zoom 11. A click says what UT.no says, with the way to its page.
+are shown from far off, DNT's others from zoom 8, the rest from zoom 11. A click says what UT.no says (its openings from today on, the one we are in first; what is over is left out), with the way to its page.
 
 At the foot of an area, for one who changes the routes, **Huts to look at**: those that may be the same as one on
 UT.no, those whose kind nobody has said, and DNT's huts that are no places of ours. One of those is made a place with a
