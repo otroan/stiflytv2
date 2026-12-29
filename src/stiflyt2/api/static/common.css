@@ -85,3 +85,7 @@ dialog#photo:focus { outline: none; }
 .maplibregl-ctrl button.unnumbered-switch { color: var(--muted); }
 .maplibregl-ctrl button.unnumbered-switch[aria-pressed=true] { color: #fff; background: #6200ea; }
 .trail-said .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.maplibregl-ctrl button.hut-switch { color: var(--muted); }
+.maplibregl-ctrl button.hut-switch[aria-pressed=true] { color: #fff; background: #e30613; }
+.hut-symbol { flex: none; vertical-align: -4px; }
+.hut-said .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

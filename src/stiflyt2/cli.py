@@ -48,6 +48,8 @@ basemap_app = typer.Typer(no_args_is_help=True, help="Kartverket's map kept on t
 app.add_typer(basemap_app, name="basemap")
 trailbase_app = typer.Typer(no_args_is_help=True, help="DNT's trail base for others: the nightly files")
 app.add_typer(trailbase_app, name="trailbase")
+huts_app = typer.Typer(no_args_is_help=True, help="The huts, as UT.no says them")
+app.add_typer(huts_app, name="huts")
 digest_app = typer.Typer(no_args_is_help=True, help="The morning e-mail: what is new on the routes of one's areas")
 app.add_typer(digest_app, name="digest")
 signs_app = typer.Typer(no_args_is_help=True, help="Sign posts and what hangs on them")
@@ -1599,6 +1601,24 @@ def trailbase_list(
 
     for day in trailbase.available(to or settings.trailbase_dir):
         typer.echo(f"{day['day']}  " + ", ".join(f"{n} {k}" for k, n in day["counts"].items()))
+
+
+@huts_app.command("fetch")
+def huts_fetch(
+    pages: Annotated[int, typer.Option(help="The most hut pages to read now, the ones read longest ago first")] = 40,
+) -> None:
+    """Read UT.no's list of huts, and the pages of DNT's huts and ours that were not read the last month."""
+    from stiflyt2 import huts as utno_huts
+    from stiflyt2.ops import huts
+
+    with psycopg.connect(settings.api_dsn, autocommit=True) as conn:
+        try:
+            told = huts.fetch(conn, pages=pages, say=typer.echo)
+        except utno_huts.Unavailable as e:
+            typer.echo(str(e))
+            raise typer.Exit(1) from e
+    typer.echo(f"{told['listed']} huts on the list, {told['gone']} gone from it; {told['read']} pages read, "
+               f"{told['failed']} not, {told['left']} left to read")
 
 
 @digest_app.command("send")

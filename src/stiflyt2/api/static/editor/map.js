@@ -41,7 +41,7 @@ const map = new maplibregl.Map({
       gpx: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       sites: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, entries: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       "entry-lines": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
-      photos: photoSource(), unnumbered: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      huts: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, photos: photoSource(), unnumbered: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       gpxpreview: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
     layers: [
@@ -203,6 +203,7 @@ const GROUPS = [
     off: localStorage.getItem("stiflyt2.tracks") === "off" },
   // The board of a post stands clear of the junction at its foot, which is taken hold of as ever.
   { name: tx("Sign post"), ids: ["site-posts"], swatch: "dot", color: C.sign, from: 10, remember: "stiflyt2.posts", off: localStorage.getItem("stiflyt2.posts") === "off" },
+  { name: tx("Hut, by what kind it is (red DNT's, blue others')"), ids: ["huts"], swatch: "dot", color: HUT_COLOURS.dnt, from: 7, feature: "huts", remember: "stiflyt2.huts", off: localStorage.getItem("stiflyt2.huts") === "off" },
   { name: tx("Open issue or notice"), ids: ["entries", "entry-lines"], swatch: "dot", color: ISSUE_AMBER, from: 0, feature: "issues", remember: "stiflyt2.issues",
     off: localStorage.getItem("stiflyt2.issues") === "off" },
   { name: tx("Photo taken here"), ids: PHOTO_LAYERS, swatch: "dot", color: PHOTO_BLUE, from: 0, feature: "photos", remember: "stiflyt2.photos",
@@ -259,6 +260,8 @@ for (const [name, { key }] of Object.entries(MAP_SWITCHES)) {
 // The map has loaded: what is off is hidden. The season is shown then too, by start.js, which comes when every part
 // of the editor is there.
 const mapLoaded = new Promise(done => map.on("load", () => {
+  addHutImages();
+  map.addLayer(hutLayer());
   addPostImages();
   map.addLayer(postLayer());
   for (const g of GROUPS) for (const id of g.ids) map.setLayoutProperty(id, "visibility", g.off ? "none" : "visible");

@@ -646,6 +646,18 @@ if (EDIT && await js(`hasUnnumbered()`)) {
   await clickOn(`document.querySelector("button.unnumbered-switch")`);
   await until(`map.getLayoutProperty("unnumbered", "visibility") === "visible"`, 5);
 }
+// The huts (the feature `huts`): on the map by the symbols of what kind they are, and what there is to settle of them.
+if (EDIT && await js(`hasHuts()`)) {
+  check("the huts are on the map by what kind they are, DNT's red and the others blue", await until(`Boolean(huts.all) && map.getSource("huts")._data.features.some(f => f.properties.number === 900001 && f.properties.kind === "unstaffed" && f.properties.colour === "dnt")
+    && map.getSource("huts")._data.features.some(f => f.properties.number === 900002 && f.properties.colour === "other") && map.hasImage("hut-unstaffed-dnt") && map.getLayoutProperty("huts", "visibility") === "visible"`, 20));
+  check("DNT's hut that is no place of ours is among the area's to look at", await until(`huts.found && huts.found.new.some(h => h.number === 900001) && /Huts to look at/.test(document.getElementById("hut-list").textContent)`, 20), await text("#hut-list"));
+  await js(`[...document.querySelectorAll("#hut-list li.hit")].find(li => /The walk hut/.test(li.textContent)).click()`);
+  check("a click on it says what it is, with its symbol, and offers to make it a place", await until(`/The walk hut.*Unstaffed, DNT/.test((document.querySelector(".hut-said") || {}).textContent || "") && Boolean(document.querySelector(".hut-said svg.hut-symbol")) && /Make it a place of ours/.test(document.querySelector(".hut-said").textContent)`, 10), await text(".hut-said"));
+  await js(`huts.popup.remove()`);
+  await clickOn(`document.querySelector("button.hut-switch")`);
+  check("the huts' button hides them", await until(`map.getLayoutProperty("huts", "visibility") === "none" && localStorage.getItem("stiflyt2.huts") === "off"`, 5));
+  await clickOn(`document.querySelector("button.hut-switch")`);
+}
 // Tracks (the feature `tracks`): a GPX file added in the page along a route, cleaned of a jump, opened, a part of it cut out
 // on the map and put back, and taken away.
 if (await js(`hasTracks()`)) {
@@ -1044,6 +1056,7 @@ if (await js(`myFeatures.includes("photos")`)) {
   await clickOn(`document.querySelector("button.photo-switch")`);
   check("and shows them again", await until(`map.getLayoutProperty("photos", "visibility") === "visible" && localStorage.getItem("stiflyt2.photos") === "on"`, 5));
 }
+check("the huts are on the editor's map too, by the same symbols", await until(`Boolean(huts.all) && map.getLayoutProperty("huts", "visibility") === "visible" && map.getSource("huts")._data.features.some(f => f.properties.number === 900001) && !document.querySelector("button.hut-switch").closest(".maplibregl-ctrl").hidden`, 20) || !EDIT);
 // So are the sign posts and the open issues; the board of a post says what hangs there.
 check("the sign posts are on the editor's map", await until(`sitesAll.length > 0 && map.getSource("sites")._data.features.length === sitesAll.length && map.getLayoutProperty("site-posts", "visibility") === "visible"`, 30), await js(`JSON.stringify([layersFor, sitesAll.length])`));
 {

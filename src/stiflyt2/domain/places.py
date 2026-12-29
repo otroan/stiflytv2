@@ -209,6 +209,19 @@ def adopt(conn, anchor_id: str, author: str, name: str | None = None) -> str:
     return place_id
 
 
+def make_at(conn, author: str, name: str, kind: str, lon: float, lat: float, said: dict) -> str:
+    """A place where nothing of ours is yet: a hut known from elsewhere (`said`: from where, kept with it). It has
+    no arrival point until a route comes to it."""
+    name = (name or "").strip()
+    if not name or kind not in KINDS:
+        raise Invalid(tx("a place needs a name"))
+    place_id = str(conn.execute(f"""INSERT INTO core.place (name, kind, geom, reviewed)
+                                    VALUES (%(name)s, %(kind)s, {_POINT}, true) RETURNING id""",
+                                {"name": name, "kind": kind, "lon": lon, "lat": lat}).fetchone()[0])
+    _event(conn, author, "place.adopted", place_id, {"name": name, "kind": kind, "access_points": 0, **said})
+    return place_id
+
+
 NEAR_HUT_M = 300     # a hut in Stedsnavn this near a junction lends the place its name
 
 

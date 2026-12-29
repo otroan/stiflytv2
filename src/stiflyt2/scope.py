@@ -98,6 +98,8 @@ def touched(conn) -> tuple[set[str], set[str]]:
     for table, r in _images(conn, "ops", ops):
         if table in _OPS_AREA and r.get("area"):
             areas.add(r["area"])
+        elif table == "hut" and r.get("place_id"):
+            places.add(str(r["place_id"]))
         elif table == "local_trail":        # a trail of no area is nobody's who is limited to some
             areas.add("-")
         if table in _OPS_ROUTE and r.get("route_id"):

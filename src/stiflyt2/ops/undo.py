@@ -67,6 +67,7 @@ _WHAT = {
     "report.file_removed": later("a file taken off a report"),
     "area.route_added": later("a route added to an area"),
     "area.route_taken_out": later("a route taken out of an area"),
+    "hut.said": later("what was said of a hut"),
     "trail.local": later("trails said to be local"),
     "trail.near": later("trails said to be near routes"),
     "trail.not_ours": later("trails said not to be ours"),

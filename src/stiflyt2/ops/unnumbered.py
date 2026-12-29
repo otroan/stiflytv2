@@ -67,7 +67,9 @@ def listed(conn, area: str | None = None, association: str | None = None) -> dic
                ARRAY(SELECT p.name FROM core.place p WHERE p.kind = 'hut' AND p.status = 'confirmed'
                        AND ST_DWithin(p.geom, free.geom, %(hut)s)
                      UNION SELECT s.name FROM source_index.place s WHERE s.type = 'turisthytte' AND NOT s.alternative
-                       AND ST_DWithin(s.geom, free.geom, %(hut)s)) AS huts,
+                       AND ST_DWithin(s.geom, free.geom, %(hut)s)
+                     UNION SELECT h.name FROM ops.utno_hut h WHERE h.whose = 'dnt' AND h.gone_at IS NULL
+                       AND h.name IS NOT NULL AND ST_DWithin(h.geom, free.geom, %(hut)s)) AS huts,
                ARRAY(SELECT DISTINCT s.name FROM source_index.place s WHERE s.type = 'fritidsbolig' AND NOT s.alternative
                        AND ST_DWithin(s.geom, free.geom, %(building)s)) AS buildings
         FROM free ORDER BY id""",

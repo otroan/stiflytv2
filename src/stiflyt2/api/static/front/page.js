@@ -117,7 +117,7 @@ function arriveAt(to, fitting) {
   render();
   // The map goes to the area at once (its bounds are asked for by themselves); what is shown in it comes as it comes.
   const fitted = fitting && view !== "planner" ? fit() : null;
-  return Promise.all([fitted, area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks(), loadLost()]) : loadLost()]).then(() => {});
+  return Promise.all([fitted, area ? Promise.all([loadArea(), load(), loadEntries(), loadPhotos(), loadReports(), loadTracks(), loadLost(), loadAreaHuts()]) : loadLost()]).then(() => {});
 }
 async function loadArea() {
   const asked = area;
@@ -254,6 +254,7 @@ function render() {
   drawTracks();
   drawHeritage();
   showUnnumbered();
+  drawHuts();
   drawReports();
   drawLandowners();
   drawAuthorities();

@@ -47,6 +47,13 @@ with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
         SELECT 'walk-lone', version_id, ST_Translate(geom, 0, 300), length_m, true, updated, '{}', '{f_19920701}', '{\\\"DNT | DNT Drammen og Omegn\\\"}', attrs
         FROM source_index.trail_segment WHERE codes = '{bre18}' ORDER BY length_m DESC LIMIT 1\"\"\")
     c.execute(\"INSERT INTO source_index.unnumbered_segment VALUES ('walk-lone', %s, 'DNT Drammen og Omegn', 'DNT Drammen og Omegn', 'The lone way')\", ('$AREA',))
+    # Two huts of UT.no's: DNT's, beside the area's routes, and a private one.
+    c.execute('RESET ROLE')
+    c.execute('SET ROLE stiflyt2_owner')
+    c.execute(\"\"\"INSERT INTO ops.utno_hut (number, geom, kind, whose, name, page, read_at)
+        SELECT v.n, ST_Translate(ST_StartPoint(ST_GeometryN(t.geom, 1)), v.dx, 1500), v.kind, v.whose, v.name, '{}', now()
+        FROM source_index.trail_segment t, (VALUES (900001, 0, 'unstaffed', 'dnt', 'The walk hut'), (900002, 1500, 'staffed', 'private', 'The other house')) v(n, dx, kind, whose, name)
+        WHERE t.id = 'walk-lone' ON CONFLICT DO NOTHING\"\"\")
 "
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
 for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8101/api/v1/status && break; sleep 0.5; done

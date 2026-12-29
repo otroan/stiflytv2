@@ -205,6 +205,7 @@ map.on("click", e => {
   // A heritage site, where the click is on no route and means nothing else (among the owners it asks who owns the
   // ground there): what it is, and the way to what Riksantikvaren says of it.
   if (view !== "landowners" && view !== "authorities" && !(routesOpen() && routesAt(e.point).length)) { const h = heritageAt(box); if (h) { showHeritage(h, e.lngLat); return; } }
+  if (view !== "landowners" && view !== "authorities") { const h = hutAt(e.point); if (h) { showHut(h.properties, h.geometry.coordinates); return; } }
   if (view === "routes" && !routesAt(e.point).length) { const t = trailAt(box); if (t) { showTrail(t, e.lngLat); return; } }      // DNT's, with no route number
   if (!routesOpen()) return;
   // Among the routes, the reports and the issues a click on one opens it there; where several run together, it asks which.
@@ -315,7 +316,8 @@ map.on("mousemove", e => {
                   ...(map.getLayoutProperty("photos", "visibility") === "visible" ? ["photos", "photo-groups"] : []),
                   ...(view === "tracks" && map.getLayer("tracks") && !placing ? ["tracks"] : []),
                   ...(heritageShown && map.getLayer("heritage-fill") && view !== "landowners" && view !== "planner" ? ["heritage-fill"] : []),
-                  ...(map.getLayer("unnumbered") && map.getLayoutProperty("unnumbered", "visibility") === "visible" ? ["unnumbered", "unnumbered-near"] : [])];
+                  ...(map.getLayer("unnumbered") && map.getLayoutProperty("unnumbered", "visibility") === "visible" ? ["unnumbered", "unnumbered-near"] : []),
+                  ...(map.getLayer("huts") && map.getLayoutProperty("huts", "visibility") === "visible" ? ["huts"] : [])];
   // Among the owners every spot can be clicked: a hand where a property is drawn, else a crosshair (zoomed out, or none known).
   const owners = view === "landowners" && area && map.getLayoutProperty("parcels-fill", "visibility") === "visible";
   map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: [view === "signs" ? "sites" : "site-posts", ...issues] }).length || (routesOpen() && routesAt(e.point).length) ? "pointer"

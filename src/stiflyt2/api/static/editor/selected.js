@@ -145,6 +145,8 @@ map.on("click", e => {
   // A marker wins over the ring around it and the line through it: the line can be clicked anywhere else.
   const finding = map.queryRenderedFeatures(box, { layers: ["findings"] })[0];
   const mine = map.queryRenderedFeatures(box, { layers: ["owned-places", "owned-access"] })[0];
+  const hut = !mine && hutAt(e.point);
+  if (hut) { showHut(hut.properties, hut.geometry.coordinates); return; }
   if (mine) { openPlace(mine.properties.type === "place" ? mine.properties.id : mine.properties.place_id); return; }
   const anchor = map.queryRenderedFeatures(box, { layers: ["anchors", "meetings"] })[0];
   if (anchor) { openAnchor(anchor.properties.id, anchor.geometry.coordinates, finding && finding.properties); return; }
@@ -202,7 +204,7 @@ map.on("click", e => {
   }
   if (seen.size || lone) new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(e.lngLat).setDOMContent(body).addTo(map);
 });
-for (const id of [...CLICKABLE, "photos", "photo-groups", "entries", "unnumbered", "unnumbered-near", "owned-places", "owned-access", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier", "yours-discontinued"]) {
+for (const id of [...CLICKABLE, "photos", "photo-groups", "entries", "unnumbered", "unnumbered-near", "huts", "owned-places", "owned-access", "yours-marked", "yours-unmarked", "yours-water", "yours-glacier", "yours-discontinued"]) {
   map.on("mouseenter", id, () => { if (!pick) map.getCanvas().style.cursor = "pointer"; });
   map.on("mouseleave", id, () => { if (!pick) map.getCanvas().style.cursor = ""; });
 }

@@ -16,6 +16,9 @@ refreshEditing();
 const meAsked = get("auth/me");
 meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) { g.row.hidden = !myFeatures.includes(g.feature); if (g.button) g.button.hidden = g.row.hidden; }
   personMenu(me, document.getElementById("person")); loadGpx(); loadLayers();
+  if (myFeatures.includes("huts")) mapLoaded.then(loadHuts);
+  huts.may = () => ({ say: Boolean(EDITOR), make: Boolean(LINES) });
+  huts.after = () => { refreshOwned(); refreshEditing(); };
   // A route is made of a trail without a number by the clicks any new route is; by one who may change the lines.
   Object.defineProperty(lost, "route", { get: () => LINES ? () => startRouting() : null }); }).catch(() => {});
 meAsked.then(me => {

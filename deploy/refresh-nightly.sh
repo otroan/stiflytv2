@@ -26,6 +26,8 @@ fi
 .venv/bin/stiflyt2 tracks check || .venv/bin/stiflyt2 feedback failed "the tracks' check" "stiflyt2 tracks check did not finish: see var/log/refresh.log"
 # Stretches that are new or were moved during the day get their heights. Asked once per line.
 .venv/bin/stiflyt2 height fill || .venv/bin/stiflyt2 feedback failed "nightly heights" "stiflyt2 height fill did not get every stretch: see var/log/refresh.log"
+# The huts, as UT.no says them: its list, and the pages of some of DNT's huts and ours, each once a month.
+.venv/bin/stiflyt2 huts fetch || .venv/bin/stiflyt2 feedback failed "the huts" "stiflyt2 huts fetch did not finish: see var/log/refresh.log"
 # DNT's trail base for others: the day's GeoPackage and SQL for PostGIS, after the heights. Some minutes.
 .venv/bin/stiflyt2 trailbase build || .venv/bin/stiflyt2 feedback failed "the trail base" "stiflyt2 trailbase build did not finish: see var/log/refresh.log"
 # The morning e-mail to those who have it on: what is new on the routes of their areas. Last, about 08 in Norway.

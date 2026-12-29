@@ -25,7 +25,8 @@ is within 15 km; further off it is of none, and is found by its association. All
 
 Left out is what a summer route of ours runs within 15 m of for half its length or more. The rest is put together, one
 association's at a time: what has the same name in Turrutebasen, and what hangs together (within 5 m) where it has none.
-First are those within 100 m of a hut (one of our places, or a "turisthytte" in Stedsnavn), then those within 25 m of
+First are those within 100 m of a hut (one of our places, a "turisthytte" in Stedsnavn, or
+one of DNT's on UT.no: [the huts](huts.md)), then those within 25 m of
 a building with a name ("fritidsbolig"), which may be a hut nobody has made a place of ours: "Passes Turisten: a
 hut?". Then the longest.
 

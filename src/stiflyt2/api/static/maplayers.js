@@ -7,7 +7,9 @@
 const postMark = () => svg("svg", MARK,
   svg("path", { d: "M7 16V3", fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round" }),
   svg("path", { d: "M3.5 3.5h8.2l3 2.7-3 2.7H3.5z", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+const hutMark = () => svg("svg", MARK, svg("path", { d: "M9 2.6l6.4 4v8.6H2.6V6.6z", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round" }), svg("path", { d: "M2.6 13L15.4 7v8.2H2.6z", fill: "currentColor" }));
 const MAP_SWITCHES = {
+  huts: { key: "stiflyt2.huts", cls: "hut-switch", mark: () => hutMark(), hide: tx("Hide the huts on the map"), show: tx("Show the huts on the map") },
   posts: { key: "stiflyt2.posts", cls: "post-switch", mark: () => postMark(), hide: tx("Hide the sign posts on the map"), show: tx("Show the sign posts on the map") },
   photos: { key: "stiflyt2.photos", cls: "photo-switch", mark: () => photoMark(), hide: tx("Hide the photos on the map"), show: tx("Show the photos on the map") },
   tracks: { key: "stiflyt2.tracks", cls: "track-switch", mark: trackMark, hide: tx("Hide the GPX tracks on the map"), show: tx("Show the GPX tracks on the map") },
@@ -78,6 +80,114 @@ const postLayer = () => ({ id: "site-posts", type: "symbol", source: "sites", mi
 const sitePoints = (sites, open) => ({ type: "FeatureCollection", features: sites.map(s => ({ type: "Feature",
   properties: { key: s.key, name: s.name || (s.near ? tx`by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : "", open: s.key === open },
   geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) });
+
+// ---- The huts (the feature `huts`): the symbols DNT and UT.no use for what kind a hut is, drawn here: red DNT's, blue
+// the others'. A filled house is staffed, a half-filled one self-service, an open one unstaffed. ----
+const HUT_KINDS = { staffed: tx("Staffed"), self_service: tx("Self-service"), unstaffed: tx("Unstaffed"), food: tx("Food served"), day: tx("Day hut"),
+  emergency: tx("Emergency shelter"), rental: tx("For rent"), closed: txAs("Closed", "a hut"), unknown: tx("Kind not known") };
+const HUT_WHOSE = { dnt: "DNT", statskog: "Statskog", private: tx("Private"), unknown: tx("Not known whose") };
+const HUT_COLOURS = { dnt: "#e30613", other: "#1f6fff", unknown: "#75808a" };
+const hutColour = whose => whose === "dnt" ? "dnt" : whose === "unknown" ? "unknown" : "other";
+const HOUSE = "M12 4.2l7.6 4.7v10.3H4.4V8.9z";
+// The parts of a symbol, on a field of 24 by 24: filled (`f`) and outlined (`o`) in its colour, and drawn in white (`w`).
+const HUT_PARTS = {
+  staffed: [["f", HOUSE]], self_service: [["o", HOUSE], ["f", "M4.4 17L19.6 9.6v9.6H4.4z"]], unstaffed: [["o", HOUSE]],
+  food: [["f", HOUSE], ["w", "M9 9v8M7.4 9v2.4q0 1.4 1.6 1.4t1.6-1.4V9M15.2 17V9q-1.8 1.4-1.8 4.2h1.8"]],
+  day: [["o", "M12 5l7.8 14H4.2z"]], emergency: [["f", "M12 4l5.4 14H6.6z"], ["o", "M3.8 18.8h16.4"], ["wf", "M12 11.4l2 6.2h-4z"]],
+  rental: [["f", HOUSE], ["w", "M8.9 15.1a1.9 1.9 0 1 1 .01 0M10.8 13.2h6v2M14.6 13.2v1.7"]], closed: [["f", HOUSE], ["w", "M9.4 10.8l5.2 5.2M14.6 10.8l-5.2 5.2"]],
+  unknown: [["o", HOUSE], ["o", "M10.2 11.2q.2-1.7 1.9-1.7t1.8 1.5q0 1-1.1 1.6-.8.5-.8 1.3M12 16.4v.1"]],
+};
+// A symbol among words: in a list, in a popup.
+const hutSymbol = (kind, whose, size = 20) => { const colour = HUT_COLOURS[hutColour(whose)];
+  return svg("svg", { class: "hut-symbol", width: size, height: size, viewBox: "0 0 24 24", role: "img", "aria-label": `${HUT_KINDS[kind] || kind}, ${HUT_WHOSE[whose] || whose}` },
+    ...(HUT_PARTS[kind] || HUT_PARTS.unknown).map(([how, d]) => svg("path", { d, fill: how === "f" ? colour : how === "wf" ? "#fff" : "none", stroke: how[0] === "w" ? "#fff" : colour,
+      "stroke-width": how === "f" || how === "wf" ? 0.6 : how === "w" ? 1.6 : 2, "stroke-linejoin": "round", "stroke-linecap": "round" }))); };
+function hutImage(kind, colour) {
+  const k = document.createElement("canvas"), g = k.getContext("2d");
+  k.width = k.height = 64;
+  g.beginPath(); g.arc(30, 33, 28, 0, 7); g.fillStyle = "rgba(20,30,40,.28)"; g.fill();
+  g.beginPath(); g.arc(32, 31, 28, 0, 7); g.fillStyle = "#fff"; g.fill();
+  g.translate(32 - 24, 31 - 24.6); g.scale(2, 2); g.lineJoin = g.lineCap = "round";
+  for (const [how, d] of HUT_PARTS[kind]) {
+    const part = new Path2D(d);
+    g.fillStyle = how === "wf" ? "#fff" : colour; g.strokeStyle = how[0] === "w" ? "#fff" : colour; g.lineWidth = how === "w" ? 1.6 : how === "o" ? 2.1 : 0.6;
+    if (how === "f" || how === "wf") g.fill(part);
+    g.stroke(part);
+  }
+  return g.getImageData(0, 0, 64, 64);
+}
+function addHutImages() { for (const kind of Object.keys(HUT_PARTS)) for (const [name, colour] of Object.entries(HUT_COLOURS)) map.addImage(`hut-${kind}-${name}`, hutImage(kind, colour), { pixelRatio: 2 }); }
+// Ours and DNT's from far off, the others from nearer. The symbol stands over its spot: the point there is the place.
+const hutLayer = () => ({ id: "huts", type: "symbol", source: "huts", minzoom: 7,
+  filter: ["any", ["has", "ours"], ["all", ["==", ["get", "whose"], "dnt"], [">=", ["zoom"], 8]], [">=", ["zoom"], 11]],
+  layout: { visibility: "none", "icon-image": ["concat", "hut-", ["get", "kind"], "-", ["get", "colour"]], "icon-anchor": "bottom", "icon-offset": [0, -4],
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.45, 10, 0.7, 13, 1], "icon-allow-overlap": ["step", ["zoom"], false, 11, true], "icon-ignore-placement": ["step", ["zoom"], false, 11, true],
+            "symbol-sort-key": ["case", ["has", "ours"], 0, ["==", ["get", "whose"], "dnt"], 1, 2],
+            "text-field": ["step", ["zoom"], "", 12, ["case", ["has", "ours"], "", ["coalesce", ["get", "name"], ""]]], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.3], "text-optional": true },
+  paint: { "text-color": "#37474f", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+const huts = { all: null, box: null, area: null, found: null, open: false, problem: null, popup: null,
+  may: () => ({ say: false, make: false }), after: null };       // what each page sets: what one may, and what follows a place made
+async function loadHuts() {
+  try { huts.all = await get("huts.geojson"); } catch { return; }
+  const source = map.getSource("huts");
+  if (source) source.setData({ type: "FeatureCollection", features: huts.all.features.map(f => ({ ...f,
+    properties: { ...Object.fromEntries(Object.entries(f.properties).filter(([, v]) => v !== null)), colour: hutColour(f.properties.whose), ...(f.properties.place ? { ours: true } : {}) } })) });
+}
+const hutAt = point => map.getLayer("huts") && map.getLayoutProperty("huts", "visibility") === "visible" ? map.queryRenderedFeatures(point, { layers: ["huts"] })[0] || null : null;
+const hutDay = d => new Date(`${d}T12:00:00`).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" });
+async function showHut({ place, number }, at) {
+  if (huts.popup) huts.popup.remove();
+  const box = el("div", { class: "hut-said" }, tx("Loading…"));
+  huts.popup = new maplibregl.Popup({ maxWidth: "340px", offset: 8 }).setLngLat(at).setDOMContent(box).addTo(map);
+  const fill = (h, problem) => box.replaceChildren(...hutSaid(h, fill, problem));
+  try { fill(await get("huts/one", place ? { place } : { number })); } catch (err) { box.replaceChildren(el("div", { class: "error" }, err.message)); }
+}
+function hutSaid(h, fill, problem) {
+  const may = huts.may(), U = h.utno, change = async request => {
+    try { const now = await request(); await loadHuts(); if (huts.area) loadHutList(huts.area); if (now) fill(now); else huts.popup.remove(); }
+    catch (err) { fill(h, err.message); }
+  };
+  const say = said => change(() => send("PUT", `huts/places/${h.place}`, said));
+  const pick = (label, value, names, key) => el("label", { class: "sub", style: "display:block;margin-top:4px" }, label, " ",
+    el("select", { onchange: e => say({ [key]: e.target.value || null }) }, el("option", { value: "" }, tx("As UT.no has it")),
+      ...Object.entries(names).filter(([k]) => k !== "unknown").map(([k, word]) => el("option", { value: k, selected: h.said_by === "hand" && value === k ? "" : false }, word))));
+  return [el("strong", { style: "display:flex;gap:6px;align-items:center" }, hutSymbol(h.kind, h.whose, 24), h.name || tx("A hut")),
+    el("div", {}, `${HUT_KINDS[h.kind]}, ${HUT_WHOSE[h.whose]}`, h.said_by === "hand" ? el("span", { class: "sub" }, " ", tx("(said here)")) : ""),
+    U && U.owner ? el("div", { class: "sub" }, U.owner) : "",
+    U && U.open.length ? el("ul", { class: "sub", style: "margin:4px 0;padding-left:16px" }, ...U.open.map(o => el("li", {}, `${HUT_KINDS[o.kind]}: `,
+      o.all_year ? tx("all year") : o.from && o.to ? `${hutDay(o.from)} – ${hutDay(o.to)}` : tx("no days said"), o.beds ? `, ${many(o.beds, "bed", "beds")}` : "",
+      o.key === "dnt-key" ? tx(", the DNT key") : ""))) : "",
+    U ? el("div", { class: "sub" }, el("a", { href: U.address, target: "_blank", rel: "noopener" }, tx("Its page on UT.no")), U.booking ? " · " : "",
+      U.booking ? el("a", { href: U.booking, target: "_blank", rel: "noopener" }, tx("Booking")) : "", U.changed ? tx`. Changed there ${hutDay(U.changed)}` : "") : "",
+    U && U.gone_at ? el("div", { class: "error" }, tx("No longer on UT.no's list of huts.")) : "",
+    h.maybe && may.say ? el("div", { style: "margin-top:6px" }, tx`Is it ${h.maybe.name || tx("the hut")} on UT.no?`, " ",
+      el("a", { href: h.maybe.address, target: "_blank", rel: "noopener" }, tx("Look")), el("div", { class: "actions" },
+        el("button", { class: "btn main", onclick: () => say({ number: h.maybe.number }) }, tx("Yes, it is that one")), el("button", { class: "btn", onclick: () => say({ number: null }) }, tx("No, another")))) : "",
+    h.place && may.say ? el("details", { class: "how" }, el("summary", { class: "sub" }, tx("Say otherwise")), pick(tx("Kind"), h.kind, HUT_KINDS, "kind"), pick(tx("Whose"), h.whose, HUT_WHOSE, "whose")) : "",
+    !h.place && may.make && h.name ? el("div", { class: "actions" }, el("button", { class: "btn main", title: tx("A route can then end at it, and signs point to it"),
+      onclick: () => change(async () => { const made = await send("POST", `huts/${U.number}/place`); if (huts.after) huts.after(); return made; }) }, tx("Make it a place of ours"))) : "",
+    !h.place && may.say && h.whose === "dnt" ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => change(() => send("PUT", `huts/${U.number}/skip`, { skip: !h.skip })) }, h.skip ? tx("List it again") : tx("Not on our routes"))) : "",
+    problem ? el("div", { class: "error" }, problem) : ""];
+}
+// What there is to settle of an area's huts, where a page has put the box.
+async function loadHutList(area) {
+  if (huts.area !== area) Object.assign(huts, { area, found: null });
+  if (area) try { const got = await get("huts", { area }); if (huts.area !== area) return; huts.found = got; } catch { return; }
+  if (huts.box) fillHutList(huts.box);
+}
+function hutBox() { huts.box = el("div", { id: "hut-list" }); fillHutList(huts.box); return huts.box; }
+function fillHutList(box) {
+  const F = huts.found, n = F ? F.unsure.length + F.unknown.length + F.new.length : 0;
+  if (!n) { box.replaceChildren(); return; }
+  const row = h => { const look = () => { go([h.lon, h.lat], 13); showHut(h.place ? { place: h.place } : { number: h.number }, [h.lon, h.lat]); };
+    return el("li", { class: "hit", tabindex: 0, onclick: look, onkeydown: e => { if (e.key === "Enter") look(); } }, hutSymbol(h.kind || "unknown", h.whose || "unknown", 18),
+      el("span", { class: "grow" }, h.name || tx`Hut ${h.number}`, h.maybe && h.maybe.name ? el("span", { class: "sub" }, ` ${h.maybe.name}?`) : h.owner ? el("span", { class: "sub" }, ` ${h.owner}`) : "")); };
+  const part = (list, title, says) => list.length ? [el("div", { style: "font-weight:500;margin-top:6px" }, `${title} (${list.length})`), el("div", { class: "sub" }, says), el("ul", {}, ...list.map(row))] : [];
+  box.replaceChildren(el("details", { class: "how", open: huts.open ? "" : false, ontoggle: e => { huts.open = e.target.open; } }, el("summary", {}, tx`Huts to look at (${n})`),
+    ...part(F.unsure, tx("The same hut?"), tx("A hut on UT.no lies there under another name.")),
+    ...part(F.unknown, tx("Kind not known"), tx("UT.no has no hut there: say what it is, or that it is no hut.")),
+    ...part(F.new, tx("DNT's, and no place of ours"), tx("On UT.no, and not here: make it a place where a route goes to it."))));
+}
 
 // ---- The issues (the feature `issues`): a spot, or a band along the parts of a route. ----
 const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
