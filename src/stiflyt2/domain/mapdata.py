@@ -19,10 +19,13 @@ def _has(conn, table: str) -> bool:
 
 
 def municipalities(conn, area: str) -> list[dict]:
-    """The municipalities the area's routes run through, as Stedsnavn places them."""
+    """The municipalities the area's routes run through, as Stedsnavn places them. Asked segment by segment: held
+    against a route hundreds of kilometres long as one, every place name in the box round it is measured (hed: 49 s)."""
     return _rows(conn, """
         SELECT p.municipality_no AS no, min(p.municipality) AS name
-        FROM source_index.route r JOIN source_index.place p ON ST_DWithin(p.geom, r.geom, %(near)s)
+        FROM source_index.route r JOIN source_index.route_segment s ON s.route_id = r.id
+        JOIN source_index.trail_segment t ON t.id = s.segment_id
+        JOIN source_index.place p ON ST_DWithin(p.geom, t.geom, %(near)s)
         WHERE r.area_prefix = %(a)s AND p.municipality_no IS NOT NULL
         GROUP BY 1 ORDER BY 2""", {"a": area.lower(), "near": NEAR_M})
 
