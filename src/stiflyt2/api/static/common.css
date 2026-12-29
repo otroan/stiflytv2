@@ -64,7 +64,16 @@ button.person:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .tell-dialog { max-width: 460px; width: calc(100% - 32px); border: 1px solid #c5ccd2; border-radius: 8px; padding: 16px; }
 .tell-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; margin: 6px 0; }
 .tell-dialog h2 { margin: 0 0 6px; font-size: 18px; }
-/* The photos and the trails without a route number, on both pages (maplayers.js). */
+/* The layers both pages have, and their buttons (maplayers.js). */
+.tag.issue { background: #fdebc8; color: #7a4600; }
+.tag.issue.notice { background: #fbdada; color: #9b1c1c; }
+.tag.issue.shut { background: #e6eaed; color: var(--muted); }
+.maplibregl-ctrl button.post-switch { color: var(--muted); }
+.maplibregl-ctrl button.post-switch[aria-pressed=true] { color: #fff; background: var(--sign); }
+.maplibregl-ctrl button.track-switch { color: var(--muted); }
+.maplibregl-ctrl button.track-switch[aria-pressed=true] { color: #fff; background: #1a9641; }
+.maplibregl-ctrl button.heritage-switch { color: var(--muted); }
+.maplibregl-ctrl button.heritage-switch[aria-pressed=true] { color: #fff; background: #7b1fa2; }
 dialog#photo { max-width: min(1100px, 94vw); padding: 0; border: 0; border-radius: 6px; box-shadow: 0 8px 40px rgba(0, 0, 0, .35); }
 dialog#photo::backdrop { background: rgba(18, 26, 32, .72); }
 dialog#photo:focus { outline: none; }
@@ -74,5 +83,5 @@ dialog#photo:focus { outline: none; }
 .maplibregl-ctrl button.photo-switch { color: var(--muted); }
 .maplibregl-ctrl button.photo-switch[aria-pressed=true] { color: #fff; background: #3949ab; }
 .maplibregl-ctrl button.unnumbered-switch { color: var(--muted); }
-.maplibregl-ctrl button.unnumbered-switch[aria-pressed=true] { color: #fff; background: #00838f; }
+.maplibregl-ctrl button.unnumbered-switch[aria-pressed=true] { color: #fff; background: #6200ea; }
 .trail-said .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

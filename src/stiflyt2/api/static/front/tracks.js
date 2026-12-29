@@ -1,7 +1,6 @@
 // GPX tracks walked on the routes (the feature `tracks`): a lens of their own, with the area's tracks on the map and
 // a track open: what it comes to, what cleaning took out, and parts cut out by hand. Adding and changing them needs
 // the editor or operations role as well; the server refuses the rest.
-const TRACK_GREEN = "#1a9641";     // a track somebody walked: green, the route editor's too (its --gpx)
 let tracksAll = null, tracksFor = null, trackLines = null;     // the area's tracks, and their lines to draw
 let trackOpen = null;              // the id of the track open
 let trackShown = null;             // the track open as fetched: its lines, its stops and its cuts
@@ -16,12 +15,11 @@ const hasTracks = () => (me.features || []).includes("tracks");
 // The area's tracks are a layer of their own, whatever part of the page is shown: switched off and on by a button
 // among the map's own, as the photos are. The choice is remembered, and is the route editor's too.
 let tracksShown = localStorage.getItem("stiflyt2.tracks") !== "off";
-const trackSwitch = el("button", { type: "button", class: "track-switch", onclick: () => {
+const [trackSwitch, trackControl] = mapSwitch("tracks", () => {
   tracksShown = !tracksShown;
   localStorage.setItem("stiflyt2.tracks", tracksShown ? "on" : "off");
   drawTracks();
-} }, trackMark());
-const trackControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, trackSwitch); return this.box; }, onRemove() { this.box.remove(); } };
+});
 map.addControl(trackControl, "top-right");
 const mayAddTracks = () => hasTracks() && (me.features || []).some(f => f === "routes" || f === "signs");
 const lasting = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : tx`${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
@@ -30,13 +28,11 @@ const clock = s => new Date(s).toLocaleTimeString(DATES, { hour: "2-digit", minu
 
 whenLoaded(() => {
   for (const id of ["tracks", "track-came", "track-open", "track-stops", "track-pick"]) map.addSource(id, { type: "geojson", data: empty });
-  const width = ["interpolate", ["linear"], ["zoom"], 8, 1.5, 15, 3];
   // Under the places and the sign sites, over the routes: the area's tracks thin, the one open strong, and the track
   // as it came dashed under it, so that what cleaning and cutting took out shows.
   map.addLayer({ id: "track-came", type: "line", source: "track-came", layout: { visibility: "none", "line-join": "round" },
     paint: { "line-color": "#6b7780", "line-width": 1.5, "line-dasharray": [2, 2] } }, "places");
-  map.addLayer({ id: "tracks", type: "line", source: "tracks", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": TRACK_GREEN, "line-width": width, "line-opacity": ["case", ["get", "open"], 0, 0.75] } }, "places");
+  map.addLayer(trackLayer("tracks", "tracks", "none"), "places");
   map.addLayer({ id: "track-open", type: "line", source: "track-open", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
     paint: { "line-color": TRACK_GREEN, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 15, 5] } }, "places");
   map.addLayer({ id: "track-stops", type: "circle", source: "track-stops", layout: { visibility: "none" },
@@ -249,9 +245,7 @@ function drawTracks() {
     const here = hasTracks() && Boolean(area), on = here && tracksShown && tracksFor === area, lens = here && view === "tracks" && tracksFor === area;
     const shown = lens && trackOpen && trackShown && trackShown.id === trackOpen && trackShown.line;
     trackControl.box.hidden = !here;
-    trackSwitch.setAttribute("aria-pressed", String(tracksShown));
-    trackSwitch.title = tracksShown ? tx("Hide the GPX tracks on the map") : tx("Show the GPX tracks on the map");
-    trackSwitch.setAttribute("aria-label", trackSwitch.title);
+    saySwitch("tracks", trackSwitch, tracksShown);
     map.setLayoutProperty("tracks", "visibility", on ? "visible" : "none");
     for (const id of ["track-came", "track-open", "track-stops"]) map.setLayoutProperty(id, "visibility", lens ? "visible" : "none");
     const kept = new Set((tracksAll || []).filter(freshTrack).map(t => t.id));

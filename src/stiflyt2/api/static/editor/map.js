@@ -27,7 +27,7 @@ const map = new maplibregl.Map({
     sources: {
       ...baseSources(),
       trails: vector("trails", 7), winter: vector("winter", 7), paths: vector("paths", 11), roads: vector("roads", 11), osm: vector("osm", 11), info_points: vector("info_points", 10),
-      heritage: vector("heritage", 12), parcels: vector("parcels", 13),
+      heritage: heritageSource(), parcels: vector("parcels", 13),
       anchors: vector("anchors", 8), meetings: vector("meetings", 11), end_links: vector("end_links", 12),
       selected: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       owned: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -39,6 +39,8 @@ const map = new maplibregl.Map({
       held: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       corners: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       gpx: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      sites: { type: "geojson", data: { type: "FeatureCollection", features: [] } }, entries: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      "entry-lines": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       photos: photoSource(), unnumbered: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       gpxpreview: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
@@ -46,15 +48,7 @@ const map = new maplibregl.Map({
       ...baseLayers(),
       { id: "parcels", type: "line", source: "parcels", "source-layer": "parcels",
         paint: { "line-color": C.parcel, "line-width": 0.8, "line-opacity": 0.7 } },
-      { id: "heritage-fill", type: "fill", source: "heritage", "source-layer": "heritage",
-        filter: ["!=", ["get", "kind"], "sikringssone"],
-        paint: { "fill-color": C.heritage, "fill-opacity": 0.3 } },
-      { id: "heritage-line", type: "line", source: "heritage", "source-layer": "heritage",
-        filter: ["!=", ["get", "kind"], "sikringssone"],
-        paint: { "line-color": C.heritage, "line-width": 1.2 } },
-      { id: "heritage-zone", type: "line", source: "heritage", "source-layer": "heritage",
-        filter: ["==", ["get", "kind"], "sikringssone"],
-        paint: { "line-color": C.heritage, "line-width": 1, "line-dasharray": [2, 2] } },
+      ...heritageLayers("visible"),
       { id: "selected-halo", type: "line", source: "selected",
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": C.selected, "line-width": width(9, 16), "line-opacity": 0.75 } },
@@ -107,11 +101,12 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 12,
                   "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
         paint: { "text-color": "#12222c", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } },
-      // DNT's trails without a route number, and the photos: the front page's layers (maplayers.js).
-      ...unnumberedLayers().map(l => ({ ...l, layout: { ...l.layout, visibility: "visible" } })),
+      // DNT's trails without a route number. These, the tracks, the issues, the heritage sites, the photos and the
+      // sign posts are the front page's layers too (maplayers.js).
+      ...unnumberedLayers(),
       // GPX tracks walked here (the feature `tracks`): under your routes, to compare them with and to lay a stretch on.
-      { id: "gpx-tracks", type: "line", source: "gpx", layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": C.gpx, "line-width": width(1.4, 2.8), "line-opacity": 0.8 } },
+      trackLayer("gpx-tracks", "gpx", "visible"),
+      entryLineLayer(),
       // Your routes: solid where marked, dashed where not; crossings in their own colours.
       // The routes on the manual list, for a person to look at: a wide magenta band under them.
       routeLayer("manual", { id: "yours-manual-overview", source: "ownedtiles", "source-layer": "routes", maxzoom: LINES_FROM + 1,
@@ -157,7 +152,8 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 13,
                   "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
         paint: { "text-color": C.sign, "text-halo-color": "#ffffff", "text-halo-width": 2 } },
-      ...photoLayers().map(l => ({ ...l, layout: { ...l.layout, visibility: "visible" } })),
+      entryPointLayer(),
+      ...photoLayers(),
       // Arrival points of places, lit up while an end of a route is dragged: let go on one and the route ends there.
       { id: "glue", type: "circle", source: "owned", filter: ["in", ["get", "type"], ["literal", ["place", "access"]]],
         layout: { visibility: "none" },
@@ -205,9 +201,13 @@ const GROUPS = [
   // For one who has the feature; the choice is the front page's too, and is remembered.
   { name: tx("GPX track walked here"), ids: ["gpx-tracks"], swatch: "", color: C.gpx, from: 0, feature: "tracks", remember: "stiflyt2.tracks",
     off: localStorage.getItem("stiflyt2.tracks") === "off" },
+  // The board of a post stands clear of the junction at its foot, which is taken hold of as ever.
+  { name: tx("Sign post"), ids: ["site-posts"], swatch: "dot", color: C.sign, from: 10, remember: "stiflyt2.posts", off: localStorage.getItem("stiflyt2.posts") === "off" },
+  { name: tx("Open issue or notice"), ids: ["entries", "entry-lines"], swatch: "dot", color: ISSUE_AMBER, from: 0, feature: "issues", remember: "stiflyt2.issues",
+    off: localStorage.getItem("stiflyt2.issues") === "off" },
   { name: tx("Photo taken here"), ids: PHOTO_LAYERS, swatch: "dot", color: PHOTO_BLUE, from: 0, feature: "photos", remember: "stiflyt2.photos",
     off: localStorage.getItem("stiflyt2.photos") === "off" },
-  { name: tx("DNT trail without a route number"), ids: UNNUMBERED_LAYERS, swatch: "dash", color: UNNUMBERED_TEAL, from: 0, feature: "unnumbered", remember: "stiflyt2.unnumbered",
+  { name: tx("DNT trail without a route number"), ids: UNNUMBERED_LAYERS, swatch: "dash", color: UNNUMBERED_VIOLET, from: 0, feature: "unnumbered", remember: "stiflyt2.unnumbered",
     off: localStorage.getItem("stiflyt2.unnumbered") === "off" },
   { name: tx("Place of yours, reviewed"), ids: ["owned-connectors", "owned-access", "owned-places", "owned-names"], swatch: "ring", color: C.sign, from: 0 },
   { name: tx("Place of yours, not reviewed yet"), ids: [], swatch: "ring", color: "#ffffff", stroke: C.sign, from: 0 },
@@ -245,24 +245,22 @@ for (const g of GROUPS) {
   g.row = el("label", { class: "layer", hidden: g.feature ? "" : false }, box, sw, g.name, el("span", { class: "zoomnote" }, g.from ? tx`zoom ${g.from}+` : ""));
   layersBox.append(g.row);
 }
-// The photos, the tracks, the heritage sites and the trails without a number have a button among the map's own as well, as on the front page: the same
-// choice as their row among the layers, which follows it.
-for (const [key, cls, mark, hide, show] of [
-    ["stiflyt2.photos", "photo-switch", photoMark, tx("Hide the photos on the map"), tx("Show the photos on the map")],
-    ["stiflyt2.tracks", "track-switch", trackMark, tx("Hide the GPX tracks on the map"), tx("Show the GPX tracks on the map")],
-    ["stiflyt2.heritage", "heritage-switch", heritageMark, tx("Hide the heritage sites on the map"), tx("Show the heritage sites on the map (drawn from zoom 12)")],
-    ["stiflyt2.unnumbered", "unnumbered-switch", unnumberedMark, tx("Hide DNT's trails without a route number"), tx("Show DNT's trails without a route number")]]) {
-  const g = GROUPS.find(g => g.remember === key);
-  const button = el("button", { type: "button", class: cls, onclick: () => g.box.click() }, mark());
-  const said = () => { button.setAttribute("aria-pressed", String(g.box.checked)); button.title = g.box.checked ? hide : show; button.setAttribute("aria-label", button.title); };
+// The layers the front page has a button for have it here too, the same (`MAP_SWITCHES`): the same choice as their row
+// among the layers, which follows it.
+for (const [name, { key }] of Object.entries(MAP_SWITCHES)) {
+  const g = GROUPS.find(g => g.remember === key), [button, control] = mapSwitch(name, () => g.box.click());
+  const said = () => saySwitch(name, button, g.box.checked);
   g.box.addEventListener("change", said);
   said();
-  g.button = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: g.feature ? "" : false }, button);
-  map.addControl({ onAdd: () => g.button, onRemove: () => g.button.remove() }, "top-right");
+  control.box.hidden = Boolean(g.feature);
+  g.button = control.box;
+  map.addControl(control, "top-right");
 }
 // The map has loaded: what is off is hidden. The season is shown then too, by start.js, which comes when every part
 // of the editor is there.
 const mapLoaded = new Promise(done => map.on("load", () => {
-  for (const g of GROUPS) if (g.off) for (const id of g.ids) map.setLayoutProperty(id, "visibility", "none");
+  addPostImages();
+  map.addLayer(postLayer());
+  for (const g of GROUPS) for (const id of g.ids) map.setLayoutProperty(id, "visibility", g.off ? "none" : "visible");
   done();
 }));

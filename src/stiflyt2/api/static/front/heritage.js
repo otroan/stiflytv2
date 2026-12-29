@@ -3,36 +3,25 @@
 // photos and the tracks are; the choice is remembered, and is the route editor's too. Pointing at one says what it
 // is; a click on one, where it is on nothing of ours and means nothing else, gives the way to what Riksantikvaren
 // says of it.
-const HERITAGE_PURPLE = "#7b1fa2";      // the route editor's (its --heritage)
-const HERITAGE_LAYERS = ["heritage-fill", "heritage-line", "heritage-zone"];
 let heritageShown = localStorage.getItem("stiflyt2.heritage") !== "off";
-const heritageSwitch = el("button", { type: "button", class: "heritage-switch", onclick: () => {
+const [heritageSwitch, heritageControl] = mapSwitch("heritage", () => {
   heritageShown = !heritageShown;
   localStorage.setItem("stiflyt2.heritage", heritageShown ? "on" : "off");
   drawHeritage();
-} }, heritageMark());
-const heritageControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group" }, heritageSwitch); return this.box; }, onRemove() { this.box.remove(); } };
+});
 map.addControl(heritageControl, "top-right");
 
 whenLoaded(() => {
-  map.addSource("heritage", { type: "vector", minzoom: 12, maxzoom: 15, tiles: [`${API}tiles/heritage/{z}/{x}/{y}.mvt`], attribution: tx("© Riksantikvaren") });
-  // Under everything of ours, over the map itself: a site filled, its edge, and the zone kept clear round it dashed.
-  const site = ["!=", ["get", "kind"], "sikringssone"], off = { visibility: "none" };
-  map.addLayer({ id: "heritage-fill", type: "fill", source: "heritage", "source-layer": "heritage", filter: site, layout: off,
-    paint: { "fill-color": HERITAGE_PURPLE, "fill-opacity": 0.3 } }, "route-hot");
-  map.addLayer({ id: "heritage-line", type: "line", source: "heritage", "source-layer": "heritage", filter: site, layout: off,
-    paint: { "line-color": HERITAGE_PURPLE, "line-width": 1.2 } }, "route-hot");
-  map.addLayer({ id: "heritage-zone", type: "line", source: "heritage", "source-layer": "heritage", filter: ["==", ["get", "kind"], "sikringssone"], layout: off,
-    paint: { "line-color": HERITAGE_PURPLE, "line-width": 1, "line-dasharray": [2, 2] } }, "route-hot");
+  map.addSource("heritage", heritageSource());
+  for (const layer of heritageLayers("none")) map.addLayer(layer, "route-hot");      // under everything of ours
   drawHeritage();
 });
 
 function drawHeritage() {
   whenLoaded(() => {
     if (!map.getLayer("heritage-fill")) return;
-    heritageSwitch.setAttribute("aria-pressed", String(heritageShown));
-    heritageSwitch.title = heritageShown ? tx("Hide the heritage sites on the map") : tx("Show the heritage sites on the map (drawn from zoom 12)");
-    heritageSwitch.setAttribute("aria-label", heritageSwitch.title);
+    heritageControl.box.hidden = false;
+    saySwitch("heritage", heritageSwitch, heritageShown);
     for (const id of HERITAGE_LAYERS) map.setLayoutProperty(id, "visibility", heritageShown ? "visible" : "none");
   });
 }

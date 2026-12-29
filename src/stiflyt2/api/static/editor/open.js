@@ -37,7 +37,7 @@ function renderOwnedRoute(route, problem, note) {
   if (openRoute) ensureLines();      // its stretches, for changing it
   gpxOf = (route.code || "").slice(0, 3);
   loadGpx();
-  loadPhotos();
+  loadLayers();
   const can = Boolean(EDITOR), L = route.length;
   const change = async request => {
     try { const next = await request(); await refreshOwned(); refreshEditing(); if (next) renderOwnedRoute(next); refreshArea(); }

@@ -72,7 +72,7 @@ navigation app, Files, mail): see [the field page](field.md).
   within 60 m of a sign site names the site, with what hangs there and a
   way in to it.
 - **DNT's trails without a route number** ([more](unnumbered.md)), in an
-  area's overview, for one who has the feature: a dashed teal line, and a
+  area's overview, for one who has the feature: a dashed violet line, and a
   list at the foot of the area. The layer and the photos are the route
   editor's too (`static/maplayers.js`).
 - **Layers of their own, whatever part is shown**: the area's photos and

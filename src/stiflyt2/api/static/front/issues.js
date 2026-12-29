@@ -1,9 +1,7 @@
 // Issues and notices on the routes (the feature `issues`, ADR-004, ADR-005): what is wrong or to be done at a
 // spot, along parts of a route or on the whole route, and notices to walkers (closed, a warning). The tab, the marks on
 // the map and the notices in a route are only there for one who has the feature; the server refuses the rest.
-const ISSUE_KINDS = { clearing: tx("Clearing"), marking: tx("Marking"), sign: tx("Sign or post"), bridge: tx("Bridge"), wet: tx("Wet ground"), other: tx("Other"), closed: tx("Closed"), warning: tx("Warning") };
 const ISSUE_STATES = { reported: tx("Reported"), planned: tx("Planned"), done: tx("Done"), dismissed: tx("Dismissed") };
-const isNotice = kind => kind === "closed" || kind === "warning";
 let entries = null, entriesFor = null, entriesProblem = null;   // the issues of the area, as fetched
 let entryOpen = null;            // the issue that is open: its id, in the address as `issue`
 let entryShown = null;           // that one with its history: { id, told, problem }
@@ -17,7 +15,6 @@ const dayOf = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString(DATES, { day
 const whenSaid = t => new Date(t).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" });
 const entriesOn = id => (entries || []).filter(e => e.routes.some(r => r.id === id));
 const inForce = id => entriesOn(id).filter(e => e.active);
-const kindTag = e => el("span", { class: `tag issue ${isNotice(e.kind) ? "notice" : ""} ${e.open ? "" : "shut"}` }, ISSUE_KINDS[e.kind] || e.kind);
 const kmOf = m => (m / 1000).toLocaleString(NUMBERS, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const partsSaid = parts => parts.map(p => `${kmOf(p.from_m)}–${kmOf(p.to_m)} km`).join(", ");
 const metresIn = parts => parts.reduce((n, p) => n + p.metres, 0);
@@ -289,10 +286,8 @@ function drawIssues() {
     for (const id of ["entries", "entry-lines"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     const editing = entryAsk && entryAsk.id;
     const shown = !on ? [] : entries.filter(e => e.id !== editing && (view === "issues" ? entryShow === "all" || (entryShow === "open") === e.open || e.id === entryOpen : e.open));
-    map.getSource("entries").setData({ type: "FeatureCollection", features: shown.filter(e => e.lon !== null && e.about !== "part").map(e => ({ type: "Feature",
-      properties: { id: e.id, notice: e.notice, open: e.open, chosen: e.id === entryOpen }, geometry: { type: "Point", coordinates: [e.lon, e.lat] } })) });
-    map.getSource("entry-lines").setData({ type: "FeatureCollection", features: shown.flatMap(e => e.lines.map(coords => ({ type: "Feature",
-      properties: { id: e.id, notice: e.notice, open: e.open, chosen: e.id === entryOpen }, geometry: { type: "LineString", coordinates: coords } }))) });
+    map.getSource("entries").setData(entryPoints(shown, entryOpen));
+    map.getSource("entry-lines").setData(entryLines(shown, entryOpen));
     // What the form says, while it is said: the parts chosen, where a part begins, or the spot clicked.
     const d = view === "issues" && entryAsk && entryAsk.draft, picked = [];
     if (d && d.about === "part") picked.push(...d.lines.map(coords => ({ type: "LineString", coordinates: coords })));

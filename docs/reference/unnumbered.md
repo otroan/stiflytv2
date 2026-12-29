@@ -26,7 +26,7 @@ together (within 5 m), one maintainer's at a time. Those that come within 100 m 
 
 ## In the pages
 
-On the front page, in an area's overview, and in the route editor: a dashed teal line on the map, with a button among
+On the front page, in an area's overview, and in the route editor: a dashed violet line on the map, with a button among
 the map's own that hides and shows it (one choice for both pages), and a list to unfold, **DNT trails without a route
 number**. A click on one shows it on the map; a click on the line says what it is.
 

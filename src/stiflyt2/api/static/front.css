@@ -212,9 +212,6 @@ form.edit .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stake.assumed { background: #fff; color: #3c3226; border-color: #6b5a43; }
 .stake.fixed { cursor: default; }
 /* Issues and notices (the feature `issues`): amber is work on a route, red a notice to walkers, grey what is done. */
-.tag.issue { background: #fdebc8; color: #7a4600; }
-.tag.issue.notice { background: #fbdada; color: #9b1c1c; }
-.tag.issue.shut { background: #e6eaed; color: var(--muted); }
 .notice-box { margin: 8px 0 10px; padding: 8px 10px; border-left: 4px solid #c62828; background: #fdf0f0; border-radius: 2px; }
 .notice-box.warning { border-left-color: #ef8f00; background: #fff6e6; }
 .notice-box.gone { border-left-color: #7a8691; background: #eef1f3; }      /* a route that is discontinued, said on its page */
@@ -255,12 +252,6 @@ ol.covers { margin: 4px 0; padding-left: 20px; color: var(--ink); }
 ol.covers li { margin-bottom: 6px; }
 .photo-drop { margin: 6px 0 10px; padding: 14px 12px; border: 2px dashed #b4bec6; border-radius: 6px; text-align: center; background: #fafbfc; }
 .photo-drop.over { border-color: #3949ab; background: #eef0fb; }
-.maplibregl-ctrl button.track-switch { color: var(--muted); }
-.maplibregl-ctrl button.track-switch[aria-pressed=true] { color: #fff; background: #1a9641; }
-.maplibregl-ctrl button.heritage-switch { color: var(--muted); }
-.maplibregl-ctrl button.heritage-switch[aria-pressed=true] { color: #fff; background: #7b1fa2; }
-.maplibregl-ctrl button.post-switch { color: var(--muted); }
-.maplibregl-ctrl button.post-switch[aria-pressed=true] { color: #fff; background: var(--sign); }
 @media (max-width: 760px) {
   body { flex-direction: column-reverse; }
   #side { width: 100%; max-height: 52vh; border-right: 0; border-top: 1px solid var(--line); }

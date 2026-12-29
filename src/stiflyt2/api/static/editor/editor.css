@@ -87,9 +87,6 @@ li.hit.current { background: #fff6cc; }
 .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .num { color: var(--muted); font: 500 14px var(--tight); white-space: nowrap; font-variant-numeric: tabular-nums; }
 label.layer { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
-.maplibregl-ctrl button.track-switch, .maplibregl-ctrl button.heritage-switch { color: var(--muted); }
-.maplibregl-ctrl button.track-switch[aria-pressed=true] { color: #fff; background: var(--gpx); }
-.maplibregl-ctrl button.heritage-switch[aria-pressed=true] { color: #fff; background: var(--heritage); }
 .swatch { width: 22px; height: 0; border-top: 3px solid; flex: none; }
 .swatch.dash { border-top-style: dashed; }
 .swatch.dots { border-top-style: dotted; }

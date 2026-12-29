@@ -2286,5 +2286,8 @@ const NB = {
 "All of it is local": "Hele er lokal",
 "Hide DNT's trails without a route number": "Skjul DNT-stier uten rutenummer",
 "Show DNT's trails without a route number": "Vis DNT-stier uten rutenummer",
-"Photo taken here": "Bilde tatt her"
+"Photo taken here": "Bilde tatt her",
+"Sign post": "Skiltstolpe",
+"Open issue or notice": "Åpen sak eller melding",
+"Open it on the front page": "Åpne på forsiden"
 };

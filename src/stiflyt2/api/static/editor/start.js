@@ -14,8 +14,8 @@ Promise.all([get("areas", { season }), get("maintainers")]).then(([areas, who]) 
 }).catch(() => {});
 refreshEditing();
 const meAsked = get("auth/me");
-meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) g.row.hidden = g.button.hidden = !myFeatures.includes(g.feature);
-  personMenu(me, document.getElementById("person")); loadGpx(); loadPhotos();
+meAsked.then(me => { myFeatures = me.features || []; for (const g of GROUPS) if (g.feature) { g.row.hidden = !myFeatures.includes(g.feature); if (g.button) g.button.hidden = g.row.hidden; }
+  personMenu(me, document.getElementById("person")); loadGpx(); loadLayers();
   // A route is made of a trail without a number by the clicks any new route is; by one who may change the lines.
   Object.defineProperty(lost, "route", { get: () => LINES ? () => startRouting() : null }); }).catch(() => {});
 meAsked.then(me => {

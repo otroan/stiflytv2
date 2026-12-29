@@ -2,7 +2,6 @@
 const empty = { type: "FeatureCollection", features: [] };
 const GLACIER = css("--ice");   // a route over a glacier: the same colour on every map (`--ice`; F11 of the review)
 const NOT_ON_FOOT = ["literal", ["glacier", "water"]];      // drawn apart from the routes walked on a path
-const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
 const OWNED_PURPLE = "#7b3fa0"; // a property: its parcel, and where a route crosses it
 const GONE_GREY = ROUTE_COLOURS.gone;     // a discontinued route, open: grey and dotted, plainly not one to walk
 const OPEN_WIDTH = ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 7];        // the open route
@@ -32,9 +31,7 @@ const map = new maplibregl.Map({
       ...baseLayers(),
       { id: "route-hot", type: "line", source: "routes", "source-layer": "routes", filter: ["in", "|none|", ["get", "ids"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#f5c400", "line-width": 9 } },
       // An issue along a stretch is a band under the route (the feature `issues`): red for a notice to walkers.
-      { id: "entry-lines", type: "line", source: "entry-lines", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["case", ["!", ["get", "open"]], ISSUE_DONE, ["get", "notice"], NOTICE_RED, ISSUE_AMBER],
-                 "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 14], "line-opacity": ["case", ["get", "chosen"], 0.7, 0.4] } },
+      entryLineLayer(),
       // The parts of an issue while they are chosen: the same band, stronger.
       { id: "entry-pick", type: "line", source: "entry-pick", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ISSUE_AMBER, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6, 15, 16], "line-opacity": 0.7 } },
@@ -88,10 +85,7 @@ const map = new maplibregl.Map({
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top" },
         paint: { "text-halo-color": "#fff", "text-halo-width": 1.5 } },
       // An issue at a spot, or of a whole route (at its middle): amber, red for a notice, grey when done.
-      { id: "entries", type: "circle", source: "entries", layout: { visibility: "none" },
-        paint: { "circle-radius": ["case", ["get", "chosen"], 9, ["get", "open"], 6.5, 4.5],
-                 "circle-color": ["case", ["!", ["get", "open"]], ISSUE_DONE, ["get", "notice"], NOTICE_RED, ISSUE_AMBER],
-                 "circle-stroke-color": ["case", ["get", "chosen"], css("--ink"), "#fff"], "circle-stroke-width": ["case", ["get", "chosen"], 3, 1.5] } },
+      entryPointLayer(),
       // Where a photo was taken (the feature `photos`); photos near each other are one circle with their number.
       ...photoLayers(),
       { id: "entry-pick-at", type: "circle", source: "entry-pick", filter: ["==", ["geometry-type"], "Point"],
@@ -107,43 +101,7 @@ let styled = false;
 const waiting_for_style = [];
 map.once("load", () => { styled = true; for (const draw of waiting_for_style.splice(0)) draw(); });
 const whenLoaded = draw => { if (styled) draw(); else waiting_for_style.push(draw); };
-// A sign post, among the routes and what one looks at them through: a post with a board, standing on its spot and
-// tall enough to show over the photos taken there and the issues reported there. Drawn here, as the map has no
-// such sign. The board is coloured by what goes on at the site, as the circles among the signs are.
-const POST_BOARDS = { "": "#fff", order: "#e65100", waiting: "#00796b", none: "#b9c1c7" };
-function postImage(fill) {
-  const k = document.createElement("canvas"), g = k.getContext("2d");
-  k.width = 64; k.height = 80;
-  const board = () => { g.beginPath(); g.moveTo(20, 7); g.lineTo(47, 7); g.lineTo(59, 18); g.lineTo(47, 29); g.lineTo(20, 29); g.closePath(); };
-  const post = from => { g.beginPath(); g.moveTo(32, from); g.lineTo(32, 75); g.stroke(); };
-  g.lineJoin = "round"; g.lineCap = "round";
-  g.strokeStyle = "#fff"; g.lineWidth = 10; post(20);              // a white edge, to stand out from the lines of the map
-  g.lineWidth = 8; board(); g.stroke();
-  g.strokeStyle = css("--ink"); g.lineWidth = 5; post(26);
-  g.fillStyle = fill; g.strokeStyle = css("--sign"); g.lineWidth = 3.5; board(); g.fill(); g.stroke();
-  return g.getImageData(0, 0, k.width, k.height);
-}
-const POST_SIZES = [10, 0.6, 13, 0.85, 15, 1];       // zoom, size: the post grows as one comes nearer
-// The sign post whose board the pointer is on, if any. The board stands over whatever else is at the spot (photos,
-// an issue), so there it is the post that is meant; at its foot it is those, as they lie on the spot itself.
-function postBoardAt(point) {
-  if (!map.getLayer("site-posts") || map.getLayoutProperty("site-posts", "visibility") !== "visible") return null;
-  const z = map.getZoom(), [z0, s0, z1, s1, z2, s2] = POST_SIZES;
-  const size = z <= z0 ? s0 : z <= z1 ? s0 + (z - z0) / (z1 - z0) * (s1 - s0) : z <= z2 ? s1 + (z - z1) / (z2 - z1) * (s2 - s1) : s2;
-  for (const f of map.queryRenderedFeatures(point, { layers: ["site-posts"] })) {
-    const foot = map.project(f.geometry.coordinates), dx = (point.x - foot.x) / size, dy = (point.y - foot.y) / size;
-    if (dx >= -8 && dx <= 15 && dy >= -39 && dy <= -23) return f;
-  }
-  return null;
-}
-whenLoaded(() => {
-  for (const [state, fill] of Object.entries(POST_BOARDS)) map.addImage(`signpost-${state}`, postImage(fill), { pixelRatio: 2 });
-  map.addLayer({ id: "site-posts", type: "symbol", source: "sites", minzoom: 10,
-    layout: { visibility: "none", "icon-image": ["concat", "signpost-", ["get", "state"]], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
-              "icon-size": ["interpolate", ["linear"], ["zoom"], ...POST_SIZES],
-              "text-field": ["step", ["zoom"], "", 11, ["get", "name"]], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.3], "text-optional": true },
-    paint: { "text-color": css("--ink"), "text-halo-color": "#fff", "text-halo-width": 1.5 } });
-});
+whenLoaded(() => { addPostImages(); map.addLayer(postLayer()); });
 function drawMap() {
   whenLoaded(() => {
     // Among the routes, the issues, the reports and the photos the sign sites are sign posts to click, which a
@@ -153,9 +111,7 @@ function drawMap() {
     map.setLayoutProperty("site-names", "visibility", among ? "none" : "visible");
     map.setLayoutProperty("site-posts", "visibility", posts && postsShown ? "visible" : "none");
     postControl.box.hidden = !posts;
-    postSwitch.setAttribute("aria-pressed", String(postsShown));
-    postSwitch.title = postsShown ? tx("Hide the sign posts on the map") : tx("Show the sign posts on the map");
-    postSwitch.setAttribute("aria-label", postSwitch.title);
+    saySwitch("posts", postSwitch, postsShown);
     // The routes of the area stand out; those of other areas are there to be seen past.
     const others = area ? ["case", ["in", `|${area}|`, ["get", "areas"]], 0.9, 0.3] : 0.9;
     for (const id of ["routes", "routes-ice", "routes-water"]) map.setPaintProperty(id, "line-opacity", others);
@@ -183,8 +139,7 @@ function drawMap() {
     map.setFilter("route-open-water", outline ? ["in", "|none|", ["get", "ids"]] : ["all", mine, ["==", ["get", "kind"], "water"]]);
     map.setFilter("routes-ice", ["all", IN_USE_HERE, ["!", mine], ["==", ["get", "kind"], "glacier"]]);     // the open route's own dots alone: two rows of dots smear
     map.setFilter("routes-water", ["all", IN_USE_HERE, ["!", mine], ["==", ["get", "kind"], "water"]]);
-    map.getSource("sites").setData({ type: "FeatureCollection", features: (found ? found.sites : []).map(s => ({ type: "Feature",
-      properties: { key: s.key, name: s.name || (s.near ? `by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : "", open: s.key === open }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) });
+    map.getSource("sites").setData(sitePoints(found ? found.sites : [], open));
     for (const m of stakes) m.remove();
     stakes = [];
     const site = found && found.sites.find(s => s.key === open), rays = [];

@@ -11,12 +11,11 @@ const mayAddPhotos = () => hasPhotos() && (me.features || []).some(f => f === "r
 const photoBox = document.getElementById("photo");
 // The photos on the map can be switched off and on, by a button among the map's own; the choice is remembered.
 let photosShown = localStorage.getItem("stiflyt2.photos") !== "off";
-const photoSwitch = el("button", { type: "button", class: "photo-switch", onclick: () => {
+const [photoSwitch, photoControl] = mapSwitch("photos", () => {
   photosShown = !photosShown;
   localStorage.setItem("stiflyt2.photos", photosShown ? "on" : "off");
   drawPhotos();
-} }, photoMark());
-const photoControl = { onAdd() { this.box = el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, photoSwitch); return this.box; }, onRemove() { this.box.remove(); } };
+});
 map.addControl(photoControl, "top-right");
 
 async function loadPhotos() {
@@ -180,9 +179,7 @@ function drawPhotos() {
     // shows of a site tells which side of the path its post stands on.
     const here = hasPhotos() && Boolean(area), on = here && photosShown && photosAll && photosFor === area;
     photoControl.box.hidden = !here;
-    photoSwitch.setAttribute("aria-pressed", String(photosShown));
-    photoSwitch.title = photosShown ? tx("Hide the photos on the map") : tx("Show the photos on the map");
-    photoSwitch.setAttribute("aria-label", photoSwitch.title);
+    saySwitch("photos", photoSwitch, photosShown);
     for (const id of PHOTO_LAYERS) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     map.getSource("photos").setData(photoPoints(on ? photosAll : []));
   });

@@ -1038,6 +1038,20 @@ if (await js(`myFeatures.includes("photos")`)) {
   await clickOn(`document.querySelector("button.photo-switch")`);
   check("and shows them again", await until(`map.getLayoutProperty("photos", "visibility") === "visible" && localStorage.getItem("stiflyt2.photos") === "on"`, 5));
 }
+// So are the sign posts and the open issues; the board of a post says what hangs there.
+check("the sign posts are on the editor's map", await until(`sitesAll.length > 0 && map.getSource("sites")._data.features.length === sitesAll.length && map.getLayoutProperty("site-posts", "visibility") === "visible"`, 30), await js(`JSON.stringify([layersFor, sitesAll.length])`));
+{
+  const at = await js(`(() => { const s = sitesAll[0]; map.jumpTo({ center: [s.lon, s.lat], zoom: 15 }); return JSON.stringify([s.lon, s.lat]); })()`);
+  await until(`map.loaded() && !map.isMoving()`, 15); await sleep(900);
+  const foot = await onMap(at), board = { x: foot.x + 5, y: foot.y - 31 };
+  await click(board);
+  check("a click on a board says what hangs there, with the way to the front page", await until(`Boolean(document.querySelector('.maplibregl-popup a[href*="view=signs"][href*="site="]'))`, 5), await text(".maplibregl-popup"));
+  await js("closePopups()");
+  await clickOn(`document.querySelector("button.post-switch")`);
+  check("and their button hides them", await until(`map.getLayoutProperty("site-posts", "visibility") === "none" && localStorage.getItem("stiflyt2.posts") === "off"`, 5));
+  await clickOn(`document.querySelector("button.post-switch")`);
+}
+if (await js(`myFeatures.includes("issues")`)) check("the open issues are a layer there", await js(`map.getLayoutProperty("entries", "visibility") === "visible" && layersFor.issues !== null && map.getSource("entries")._data.features.length === entriesAll.filter(e => e.lon !== null && e.about !== "part").length`));
 // A GPX track along a stretch of the open route (the feature `tracks`), added for the trial: in fixing, the stretch
 // offers to be laid on it, lists it, and pointing at it draws the line it would give. Nothing is laid.
 if (EDIT && await js(`myFeatures.includes("tracks") && Boolean(EDITOR) && Boolean(openRoute)`)) {

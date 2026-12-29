@@ -28,10 +28,13 @@ they end apart, with a line from each end to the anchor. Choosing an area
 lists its huts and parking places, most scattered first, and marks the routes
 that are not one clean line.
 
-The photos, the GPX tracks, the heritage sites and
+The sign posts, the photos, the GPX tracks, the heritage sites and
 [DNT's trails without a route number](unnumbered.md) are on the map as on the
-front page, each with the same button and the same choice. A click on a photo
-shows it large; it is added, placed and changed on the front page.
+front page, each with the same button and the same choice; the open issues are
+too, switched among the layers. A click on the board of a sign post says what
+hangs there, on a photo shows it large, on an issue says what it is; each is
+changed on the front page. What these layers look like is written once, for
+both pages (`static/maplayers.js`).
 
 It runs on the server on `127.0.0.1:8100` only, started by hand with
 `deploy/viewer.sh start` (also `stop`, `restart`, `status`). It does not

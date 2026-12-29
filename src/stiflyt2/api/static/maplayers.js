@@ -1,7 +1,117 @@
-// Layers on the map that the front page and the route editor both have: the photos, and DNT's trails without a route
-// number. What they look like and what is said of them is here, once; each page has its own switches for them, and
-// the choice (on or off) is one.
+// Layers on the map that the front page and the route editor both have: the sign posts, the issues, the photos, the GPX
+// tracks, the heritage sites, and DNT's trails without a route number. What they look like, what is said of them and
+// the buttons that switch them are here, once; the choice (on or off) is one, kept in the browser. (The base maps are
+// shared too: basemap.js.)
 "use strict";
+// ---- The buttons among the map's own that hide and show a layer. ----
+const postMark = () => svg("svg", MARK,
+  svg("path", { d: "M7 16V3", fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round" }),
+  svg("path", { d: "M3.5 3.5h8.2l3 2.7-3 2.7H3.5z", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+const MAP_SWITCHES = {
+  posts: { key: "stiflyt2.posts", cls: "post-switch", mark: () => postMark(), hide: tx("Hide the sign posts on the map"), show: tx("Show the sign posts on the map") },
+  photos: { key: "stiflyt2.photos", cls: "photo-switch", mark: () => photoMark(), hide: tx("Hide the photos on the map"), show: tx("Show the photos on the map") },
+  tracks: { key: "stiflyt2.tracks", cls: "track-switch", mark: trackMark, hide: tx("Hide the GPX tracks on the map"), show: tx("Show the GPX tracks on the map") },
+  heritage: { key: "stiflyt2.heritage", cls: "heritage-switch", mark: heritageMark, hide: tx("Hide the heritage sites on the map"), show: tx("Show the heritage sites on the map (drawn from zoom 12)") },
+  unnumbered: { key: "stiflyt2.unnumbered", cls: "unnumbered-switch", mark: () => unnumberedMark(), hide: tx("Hide DNT's trails without a route number"), show: tx("Show DNT's trails without a route number") },
+};
+// A layer's button, and the control that puts it on the map (hidden until there is something to switch).
+function mapSwitch(name, onclick) {
+  const S = MAP_SWITCHES[name], button = el("button", { type: "button", class: S.cls, onclick }, S.mark());
+  const control = { box: el("div", { class: "maplibregl-ctrl maplibregl-ctrl-group", hidden: "" }, button), onAdd() { return this.box; }, onRemove() { this.box.remove(); } };
+  return [button, control];
+}
+function saySwitch(name, button, on) {
+  button.setAttribute("aria-pressed", String(on));
+  button.title = on ? MAP_SWITCHES[name].hide : MAP_SWITCHES[name].show;
+  button.setAttribute("aria-label", button.title);
+}
+
+// ---- The signs: a post with a board at each sign site. ----
+const kmText = km => km === null ? "" : `${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km`;      // as a sign says it
+// A site with no name is told by its routes, and by what it lies near, where something near has a name.
+const siteLabel = s => s.name || `${s.free ? tx("On") : tx("Junction of")} ${s.routes.join(", ")}${s.near ? tx`, by ${s.near.name}` : ""}`;
+// What hangs at a site, in a line: for the map's tip and for an issue reported by it.
+function signsSaid(s, most = 5) {
+  if (s.no_signs) return tx("No signs here");
+  const hang = s.posts.filter(p => !p.taken_out).flatMap(p => p.signs.filter(g => !g.taken_out));
+  if (!hang.length) return tx("No signs");
+  const told = hang.slice(0, most).map(g => `${g.text || tx("a place with no name")}${g.km !== null && g.km !== undefined ? ` ${kmText(g.km)}` : ""}`).join(", ");
+  return `${many(hang.length, "sign", "signs")}: ${told}${hang.length > most ? tx`, and ${hang.length - most} more` : ""}`;
+}
+const onOrder = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : (p.name_sign && p.name_sign.to_order ? 1 : 0) + p.signs.filter(g => g.to_order && !g.taken_out).length), 0);
+const waiting = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : (p.name_sign && p.name_sign.ordered && !p.name_sign.ordered.up ? 1 : 0) + p.signs.filter(g => g.ordered && !g.ordered.up && !g.taken_out).length), 0);
+// A sign post, among the routes and what one looks at them through: a post with a board, standing on its spot and
+// tall enough to show over the photos taken there and the issues reported there. Drawn here, as the map has no
+// such sign. The board is coloured by what goes on at the site, as the circles among the signs are.
+const POST_BOARDS = { "": "#fff", order: "#e65100", waiting: "#00796b", none: "#b9c1c7" };
+function postImage(fill) {
+  const k = document.createElement("canvas"), g = k.getContext("2d");
+  k.width = 64; k.height = 80;
+  const board = () => { g.beginPath(); g.moveTo(20, 7); g.lineTo(47, 7); g.lineTo(59, 18); g.lineTo(47, 29); g.lineTo(20, 29); g.closePath(); };
+  const post = from => { g.beginPath(); g.moveTo(32, from); g.lineTo(32, 75); g.stroke(); };
+  g.lineJoin = "round"; g.lineCap = "round";
+  g.strokeStyle = "#fff"; g.lineWidth = 10; post(20);              // a white edge, to stand out from the lines of the map
+  g.lineWidth = 8; board(); g.stroke();
+  g.strokeStyle = css("--ink"); g.lineWidth = 5; post(26);
+  g.fillStyle = fill; g.strokeStyle = css("--sign"); g.lineWidth = 3.5; board(); g.fill(); g.stroke();
+  return g.getImageData(0, 0, k.width, k.height);
+}
+const POST_SIZES = [10, 0.6, 13, 0.85, 15, 1];       // zoom, size: the post grows as one comes nearer
+// The sign post whose board the pointer is on, if any. The board stands over whatever else is at the spot (photos,
+// an issue), so there it is the post that is meant; at its foot it is those, as they lie on the spot itself.
+function postBoardAt(point) {
+  if (!map.getLayer("site-posts") || map.getLayoutProperty("site-posts", "visibility") !== "visible") return null;
+  const z = map.getZoom(), [z0, s0, z1, s1, z2, s2] = POST_SIZES;
+  const size = z <= z0 ? s0 : z <= z1 ? s0 + (z - z0) / (z1 - z0) * (s1 - s0) : z <= z2 ? s1 + (z - z1) / (z2 - z1) * (s2 - s1) : s2;
+  for (const f of map.queryRenderedFeatures(point, { layers: ["site-posts"] })) {
+    const foot = map.project(f.geometry.coordinates), dx = (point.x - foot.x) / size, dy = (point.y - foot.y) / size;
+    if (dx >= -8 && dx <= 15 && dy >= -39 && dy <= -23) return f;
+  }
+  return null;
+}
+function addPostImages() { for (const [state, fill] of Object.entries(POST_BOARDS)) map.addImage(`signpost-${state}`, postImage(fill), { pixelRatio: 2 }); }
+const postLayer = () => ({ id: "site-posts", type: "symbol", source: "sites", minzoom: 10,
+    layout: { visibility: "none", "icon-image": ["concat", "signpost-", ["get", "state"]], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
+              "icon-size": ["interpolate", ["linear"], ["zoom"], ...POST_SIZES],
+              "text-field": ["step", ["zoom"], "", 11, ["get", "name"]], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.3], "text-optional": true },
+    paint: { "text-color": css("--ink"), "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+const sitePoints = (sites, open) => ({ type: "FeatureCollection", features: sites.map(s => ({ type: "Feature",
+  properties: { key: s.key, name: s.name || (s.near ? tx`by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : "", open: s.key === open },
+  geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) });
+
+// ---- The issues (the feature `issues`): a spot, or a band along the parts of a route. ----
+const NOTICE_RED = "#c62828", ISSUE_AMBER = "#ef8f00", ISSUE_DONE = "#9aa5ad";     // an issue: a notice to walkers, work, done
+const ISSUE_KINDS = { clearing: tx("Clearing"), marking: tx("Marking"), sign: tx("Sign or post"), bridge: tx("Bridge"), wet: tx("Wet ground"), other: tx("Other"), closed: tx("Closed"), warning: tx("Warning") };
+const isNotice = kind => kind === "closed" || kind === "warning";
+const kindTag = e => el("span", { class: `tag issue ${isNotice(e.kind) ? "notice" : ""} ${e.open ? "" : "shut"}` }, ISSUE_KINDS[e.kind] || e.kind);
+const entryLineLayer = () => ({ id: "entry-lines", type: "line", source: "entry-lines", layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": ["case", ["!", ["get", "open"]], ISSUE_DONE, ["get", "notice"], NOTICE_RED, ISSUE_AMBER],
+                 "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 15, 14], "line-opacity": ["case", ["get", "chosen"], 0.7, 0.4] } });
+const entryPointLayer = () => ({ id: "entries", type: "circle", source: "entries", layout: { visibility: "none" },
+        paint: { "circle-radius": ["case", ["get", "chosen"], 9, ["get", "open"], 6.5, 4.5],
+                 "circle-color": ["case", ["!", ["get", "open"]], ISSUE_DONE, ["get", "notice"], NOTICE_RED, ISSUE_AMBER],
+                 "circle-stroke-color": ["case", ["get", "chosen"], css("--ink"), "#fff"], "circle-stroke-width": ["case", ["get", "chosen"], 3, 1.5] } });
+const entrySays = (e, chosen) => ({ id: e.id, notice: e.notice, open: e.open, chosen: e.id === chosen });
+const entryPoints = (list, chosen) => ({ type: "FeatureCollection", features: list.filter(e => e.lon !== null && e.about !== "part").map(e => ({ type: "Feature",
+  properties: entrySays(e, chosen), geometry: { type: "Point", coordinates: [e.lon, e.lat] } })) });
+const entryLines = (list, chosen) => ({ type: "FeatureCollection", features: list.flatMap(e => e.lines.map(coordinates => ({ type: "Feature",
+  properties: entrySays(e, chosen), geometry: { type: "LineString", coordinates } }))) });
+
+// ---- The GPX tracks (the feature `tracks`): the area's, thin and green; the one open is drawn apart. ----
+const TRACK_GREEN = "#1a9641";     // a track somebody walked: green, the route editor's too (its --gpx)
+const trackLayer = (id, source, visibility) => ({ id, type: "line", source, layout: { visibility, "line-cap": "round", "line-join": "round" },
+  paint: { "line-color": TRACK_GREEN, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.5, 15, 3], "line-opacity": ["case", ["==", ["get", "open"], true], 0, 0.75] } });
+
+// ---- The heritage sites, Riksantikvaren's, from zoom 12: a site filled, its edge, and the zone kept clear round it dashed. ----
+const HERITAGE_PURPLE = "#7b1fa2", HERITAGE_LAYERS = ["heritage-fill", "heritage-line", "heritage-zone"];
+const heritageSource = () => ({ type: "vector", minzoom: 12, maxzoom: 15, tiles: [`${API}tiles/heritage/{z}/{x}/{y}.mvt`], attribution: tx("© Riksantikvaren") });
+function heritageLayers(visibility) {
+  const of = { source: "heritage", "source-layer": "heritage", layout: { visibility } }, site = ["!=", ["get", "kind"], "sikringssone"];
+  return [{ id: "heritage-fill", type: "fill", ...of, filter: site, paint: { "fill-color": HERITAGE_PURPLE, "fill-opacity": 0.3 } },
+    { id: "heritage-line", type: "line", ...of, filter: site, paint: { "line-color": HERITAGE_PURPLE, "line-width": 1.2 } },
+    { id: "heritage-zone", type: "line", ...of, filter: ["==", ["get", "kind"], "sikringssone"], paint: { "line-color": HERITAGE_PURPLE, "line-width": 1, "line-dasharray": [2, 2] } }];
+}
+
 // ---- The photos (the feature `photos`): where each was taken; those near each other are one circle. ----
 const PHOTO_BLUE = "#3949ab";
 const PHOTO_LAYERS = ["photos", "photo-groups", "photo-counts"];
@@ -46,7 +156,7 @@ async function openGroup(group) {
 }
 
 // ---- DNT's trails without a route number (the feature `unnumbered`): on the map, and as a list of the area's. ----
-const UNNUMBERED_TEAL = "#00838f";
+const UNNUMBERED_VIOLET = "#6200ea";      // no other line on either map has it
 const UNNUMBERED_LAYERS = ["unnumbered-chosen", "unnumbered"];
 const UNNUMBERED_FIRST = 15;            // trails listed before one asks for more
 const lost = { area: null, found: null, problem: null, box: null, open: false, localOpen: false, shown: UNNUMBERED_FIRST, chosen: null, seq: 0,
@@ -55,7 +165,7 @@ const unnumberedLayers = () => [
   { id: "unnumbered-chosen", type: "line", source: "unnumbered", filter: ["==", ["get", "trail"], ""], layout: { "line-cap": "round", "line-join": "round", visibility: "none" },
     paint: { "line-color": "#ffd54f", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6, 15, 13], "line-opacity": 0.85 } },
   { id: "unnumbered", type: "line", source: "unnumbered", layout: { "line-join": "round", visibility: "none" },
-    paint: { "line-color": UNNUMBERED_TEAL, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.4, 15, 3.4], "line-dasharray": [3, 1] } },
+    paint: { "line-color": UNNUMBERED_VIOLET, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.4, 15, 3.4], "line-dasharray": [3, 1] } },
 ];
 const unnumberedMark = () => svg("svg", MARK,
   svg("path", { d: "M3 15c2-4 1-6 4-8", fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round", "stroke-dasharray": "3 2.2" }),
