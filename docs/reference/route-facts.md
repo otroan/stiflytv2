@@ -215,9 +215,9 @@ is". It moves to a list of its own and can be brought back.
 
 ## Descriptions from UT.no, many at once
 
-On 2026-12-29 the descriptions of 329 routes that had none were taken from UT.no (`stiflyt2 utno read` and `utno
+On 2026-12-29 the descriptions of some 390 routes that had none were taken from UT.no (`stiflyt2 utno read` and `utno
 take`, module `domain/utnotexts.py`). UT.no's map loads a file of its routes for everybody, whose lines say the numbers
-of the routes' pages; each page was read once. A text was taken where the page has the route's code and its line is the
-route's (nine tenths of each along the other, or three quarters where both ends have the route's names), turned as the
-route is walked here. Such a route says "Taken from UT.no", with the way to its page, until its text is written anew. Without
+of the routes' pages; each page was read once. A text was taken where the page's line is the route's (nine tenths of each
+along the other), turned as the route is walked here. UT.no goes by from and to and shows no route number; a code that
+lies behind a page is not kept up there, and settles nothing. Such a route says "Taken from UT.no", with the way to its page, until its text is written anew. Without
 `--really` the command only says what it would do, and which pages are for a person to look at.

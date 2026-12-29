@@ -25,9 +25,12 @@ def test_a_text_is_taken_where_code_and_line_fit_and_turned_as_the_route_is_walk
         got = utnotexts.match(c, [p], {(made, p["number"]): share} if share else {})
         return ([q["number"] for r, q in got["sure"] if r["id"] == made], [why for r, _, why in got["nearly"] if r["id"] == made],
                 made in {r["id"] for r in got["lacking"]})
-    # The same line under another code, the code on part of the line, or ends that do not say the way: for a person.
-    assert told(page(1, "bre99", "Arentzbu", "Sprongdalshytta")) == ([], ["the same line, there called bre99"], False)
-    assert told(page(2, "bre18", "Sprongdalshytta", "Fåbergstølen"), (0.99, 0.7)) == ([], ["the same code, and 70% of the line"], False)
+    # The same line is the route, whatever code lies behind the page. A part of it, or ends that do not say the way: for a person.
+    assert told(page(1, "bre99", "Arentzbu", "Sprongdalshytta")) == ([1], [], False)
+    assert told(page(2, "bre18", "Sprongdalshytta", "Fåbergstølen"), (0.99, 0.7)) == ([], ["70% of the line"], False)
+    two = utnotexts.match(c, [page(8, None, "Arentzbu", "Sprongdalshytta"), page(9, "bre18", "Arentzbu", "Sprongdalshytta")],
+                          {(made, 8): (1.0, 1.0), (made, 9): (1.0, 0.96)})
+    assert not [r for r, _ in two["sure"] if r["id"] == made] and {w for r, _, w in two["nearly"] if r["id"] == made} == {"two pages have its line"}
     assert told(page(3, "bre18", "Nord", "Sør")) == ([], ["which way each text goes is not said by the ends"], False)
     # Most of the line, with the names of both ends: the line was mended here.
     assert told(page(7, "bre18", "Arentzbu", "Sprongdalshytta"), (0.99, 0.8)) == ([7], [], False)

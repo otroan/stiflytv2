@@ -2,19 +2,21 @@
 routes of ours, and its texts taken only where nothing can be wrong with it.
 
 UT.no's map loads a file of its routes for everybody (`https://cdn.dnt.org/prod/ut-no/map/tiles/`), whose lines say the
-numbers of the pages. A page says the route's code, its two ends and a description each way (`utno.fetch`).
+numbers of the pages. A page says where the route goes from and to, and a description each way (`utno.fetch`).
 
-A text is taken for a route of ours that has none of its own, where the page has the route's very code and its line on
-UT.no is the route's: nearly all of either lies along the other, or most of it where both ends have the route's
-names. The code alone is not enough, as routes have been
-numbered anew here after the 2005 edition while UT.no has Turrutebasen's numbers; nor are the names of the ends, which
-are spelt in many ways and are the same for two ways between two huts. Which of the two texts is which way the names
-of the ends say; where they do not, a person must. What fits in part is told: the same line under another code, or
-the same code on another line.
+A text is taken for a route of ours that has none of its own, where the page's line on UT.no is the route's: nearly
+all of either lies along the other. UT.no goes by from and to, and shows no route number; the data behind a page has a
+code, left from when the page was made and not kept up (Sigridsbu–Eriksbu, ble3 in the book and in Turrutebasen, has
+"ble6"). So the code settles nothing where the line is the same; it only lets a line that has been mended here since
+(three quarters the same) be taken, where the names of both ends are the route's too.
+
+Which of the two texts is which way the names of the ends say; where they do not, a person must. So must one say where
+two pages have the same line, or two routes of ours the same page.
 """
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 
 from stiflyt2 import height, pmtiles, utno
@@ -98,18 +100,19 @@ def match(conn, pages: list[dict], same: dict[tuple[str, int], tuple[float, floa
 
     def code(p: dict) -> str:
         return (p["code"] or "").strip().lower()
+    # How many of our routes each page has the line of: described or not, a page can be one route's only.
+    wanted = Counter(p["number"] for pairs in along.values() for share, p in pairs if share >= SAME)
     for r in ours:
         if r["described"]:
             continue
         near = sorted(along.get(r["id"], []), key=lambda x: (-x[0], x[1]["number"]))
-        mine = [p for share, p in near if code(p) == r["code"].lower() and (share >= SAME or (share >= MENDED and _ends(p, r) == 2))]
-        if len(mine) == 1 and (utno.ways(mine[0], r["first"], r["last"])["sure"] or (mine[0]["there"] or "") == (mine[0]["back"] or "")):
+        mine = [p for share, p in near if share >= SAME] or [p for share, p in near if share >= MENDED and code(p) == r["code"].lower() and _ends(p, r) == 2]
+        if len(mine) == 1 and wanted[mine[0]["number"]] <= 1 and (utno.ways(mine[0], r["first"], r["last"])["sure"] or (mine[0]["there"] or "") == (mine[0]["back"] or "")):
             told["sure"].append((r, mine[0]))
             continue
-        why = [(r, p, "which way each text goes is not said by the ends") for p in mine[:1]]
-        why += [(r, p, f"the same line, there called {p['code'] or 'nothing'}") for share, p in near if share >= SAME and p not in mine]
-        why = why or [(r, p, f"{'the same code, and' if code(p) == r['code'].lower() else 'another code (' + (p['code'] or 'none') + '), and'} {share:.0%} of the line")
-                      for share, p in near[:2] if share >= LIKE]
+        why = [(r, p, "two pages have its line" if len(mine) > 1 else "two routes have the line of this page" if wanted[p["number"]] > 1
+                else "which way each text goes is not said by the ends") for p in mine]
+        why = why or [(r, p, f"{share:.0%} of the line") for share, p in near[:2] if share >= LIKE]
         told["nearly" if why else "lacking"].extend(why or [r])
     return told
 
