@@ -198,6 +198,10 @@ def test_every_number_is_in_one_list_with_what_has_it(conn):
 
     assert ask(words="trial OSLO") == ["bre18"] and ask(words="trial bergen") == [] and ask(state="kept back", area="BRE") == [kept]
     assert "bre18" in ask(who="DNT Oslo og Omegn", state="in use") and "bre8v" in ask(season="winter") and "bre18" in ask(done=False)
+    # A route with an end at no place can be asked for; a number that is no route of ours in use is not one.
+    assert first["unnamed"] is (not (first["from"] and first["to"])) and by["bre22"]["unnamed"] is False
+    assert set(ask(unnamed=True)) == {r["code"] for r in rows if r["unnamed"]} and not set(ask(unnamed=True)) & set(ask(unnamed=False))
+    assert "bre18" in ask(unnamed=first["unnamed"], state="in use")
     with say.speaking("nb"):
         sheet = load_workbook(BytesIO(numberlist.workbook([first, by["bre22"]]))).active
     table = list(sheet.iter_rows(values_only=True))

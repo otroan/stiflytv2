@@ -15,6 +15,8 @@ const seasonColour = () => season === "winter" ? WINTER_COLOUR : css("--sign");
 const routeLineColour = () => season === "winter"
   ? ["match", ["get", "winter"], ...WINTER_SHADES.slice(0, -1).flatMap(([n, c]) => [n, c]), WINTER_SHADES.at(-1)[1]] : seasonColour();
 
+// Where on the map the address asked for, if it did: the map writes where it is into the address itself, at once.
+const CAME_TO = location.hash;
 const map = new maplibregl.Map({
   container: "map", hash: true, center: [7.6, 61.7], zoom: 9, maxZoom: 19,
   style: {

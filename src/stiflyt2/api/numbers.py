@@ -31,8 +31,9 @@ class Asked:
 
     def __init__(self, q: Annotated[str | None, Query(max_length=200, description="Words: of a number, a name, a place, an association")] = None,
                  area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None, who: Annotated[str | None, Query(max_length=200)] = None,
-                 state: State | None = None, season: seasons.Season | None = None, done: bool | None = None) -> None:
-        self.by = {"words": q, "area": area, "who": who, "state": state, "season": season, "done": done}
+                 state: State | None = None, season: seasons.Season | None = None, done: bool | None = None,
+                 unnamed: Annotated[bool | None, Query(description="Routes with an end that is at no place")] = None) -> None:
+        self.by = {"words": q, "area": area, "who": who, "state": state, "season": season, "done": done, "unnamed": unnamed}
 
 
 class KeepBack(BaseModel):

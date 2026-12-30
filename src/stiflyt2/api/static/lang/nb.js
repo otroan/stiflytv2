@@ -2547,5 +2547,8 @@ const NB = {
 "As a list, and as Excel": "Som liste, og som Excel",
 "number|numbers": "nummer|numre",
 "Number": "Nummer",
-"Km": "Km"
+"Km": "Km",
+"From and to": "Fra og til",
+"One is missing": "Mangler",
+"Both are there": "Har begge"
 };

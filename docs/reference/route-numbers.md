@@ -46,7 +46,8 @@ winter route's follows, and both are checked.
 ## Every number of the country
 
 **Route numbers** in the person menu (`/rutenumre`, `domain/numberlist.py`), for everybody let in: every number and what
-has it, chosen among by words, area, association, state, season and whether it is gone through. What is asked for is in
+has it, chosen among by words, area, association, state, season, whether it is gone through, and
+whether an end is at no place (so that it is not said from where or to where it goes; a round trip has no such end). What is asked for is in
 the address. **Download as Excel** gives every row of it, with a filter on each column: number, name, from, to, km,
 area, who looks after it, season, state, gone through, note, page on UT.no.
 
@@ -56,7 +57,7 @@ The km are on foot; what is over water is left out.
 
 ## Over HTTP and for an assistant
 
-- `GET /api/v1/numbers?q=&area=&who=&state=&season=&done=&limit=`: the list; `GET /api/v1/numbers.xlsx` with the same.
+- `GET /api/v1/numbers?q=&area=&who=&state=&season=&done=&unnamed=&limit=`: the list; `GET /api/v1/numbers.xlsx` with the same.
 
 - `GET /api/v1/numbers/{area}`: the register of the area.
 - `GET /api/v1/numbers/{area}/next`: the next free number.

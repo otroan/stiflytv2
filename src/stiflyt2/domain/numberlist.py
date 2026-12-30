@@ -45,13 +45,15 @@ def listed(conn) -> list[dict]:
     for r in ours:
         ends = [place.get(n) for n in graphs[r["id"]]["ends"]] if r["id"] in graphs else []
         shape = graphs[r["id"]]["shape"] if r["id"] in graphs else None
+        # A round trip has no two ends to name; any other route in use should have.
+        unnamed = r["id"] in graphs and shape != "loop" and not (len(ends) == 2 and all(ends))
         state = ("withdrawn" if r["status"] == "retired" else "sketch" if r["sketch"] else "discontinued" if r["since"]
                  else "unpublished" if r["unpublished_why"] else "in use")
         note = r["why"] if r["since"] else r["unpublished_why"] if r["unpublished_why"] else None
         if "/" in r["code"]:
             note = tx("a piece, with no number of its own yet") + (f": {note}" if note else "")
         told.append(_row(r["code"], state, name=r["name"] or routes.named_after(shape, ends), ends=ends if shape == "line" and len(ends) == 2 else [], metres=r["metres"],
-                         who=[who.get(m, m) for m in r["maintainers"]], season=r["season"], done=r["done"] and state == "in use", note=note, since=r["since"], utno=r["utno_id"],
+                         who=[who.get(m, m) for m in r["maintainers"]], season=r["season"], done=r["done"] and state == "in use", note=note, since=r["since"], utno=r["utno_id"], unnamed=unnamed,
                          open=r["code"] if r["status"] == "active" else None))
     known = {t["code"].lower() for t in told}
     for code, now in conn.execute("""
@@ -84,7 +86,7 @@ def _order(code: str) -> tuple:
 
 def _row(code: str, state: str, *, name: str | None = None, ends: list | None = None, metres: int | None = None, who: list[str] | None = None,
          season: str | None = None, done: bool = False, note: str | None = None, since: date | None = None, utno: int | None = None,
-         open: str | None = None) -> dict:
+         unnamed: bool = False, open: str | None = None) -> dict:
     area = code[:3].lower()
     start, end = (*(ends or []), None, None)[:2]
     if name and start and end and name.find(end) >= 0 and name.find(end) < name.find(start):
@@ -92,7 +94,7 @@ def _row(code: str, state: str, *, name: str | None = None, ends: list | None = 
     who = set(who or [])
     return {"code": code, "area": area, "area_name": area_names.name(area), "name": name, "from": start, "to": end, "metres": metres,
             "who": sorted(who - {"DNT"} or who), "season": season or (seasons.of_code(code) if numbers.parse(code) else seasons.SUMMER), "state": state, "done": done,
-            "note": note, "since": since and since.isoformat(), "utno": utno, "open": open}
+            "note": note, "since": since and since.isoformat(), "utno": utno, "unnamed": unnamed, "open": open}
 
 
 def _associations(conn) -> dict[str, str]:
@@ -107,13 +109,15 @@ def _associations(conn) -> dict[str, str]:
 
 
 def chosen(rows: list[dict], *, words: str | None = None, area: str | None = None, who: str | None = None, state: str | None = None,
-           season: str | None = None, done: bool | None = None) -> list[dict]:
-    """The rows a person has asked for: those with every one of the words, in a number, a name, a place or an association."""
+           season: str | None = None, done: bool | None = None, unnamed: bool | None = None) -> list[dict]:
+    """The rows a person has asked for: those with every one of the words, in a number, a name, a place or an association.
+    `unnamed`: a route of ours with an end that is at no place, so that it is not said from where or to where it goes."""
     wanted = (words or "").lower().split()
 
     def fits(r: dict) -> bool:
         if (area and r["area"] != area.lower()) or (who and who not in r["who"]) or (state and r["state"] != state) \
-                or (season and r["season"] != season) or (done is not None and r["done"] != done):
+                or (season and r["season"] != season) or (done is not None and r["done"] != done) \
+                or (unnamed is not None and r["unnamed"] != unnamed):
             return False
         said = " ".join(filter(None, (r["code"], r["name"], r["from"], r["to"], r["area_name"], *r["who"], r["note"]))).lower()
         return all(w in said for w in wanted)

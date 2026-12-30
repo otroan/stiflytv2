@@ -47,7 +47,12 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { if (photoB
     const at = here();
     // With no area in the address: the first of yours, as your profile says; else the one last looked at.
     if (!new URLSearchParams(location.search).has("area")) at.area = (me.profile && me.profile.areas[0]) || localStorage.getItem("stiflyt2.area") || localStorage.getItem("stiflyt2.signs.area");
-    await Promise.all([arrive(at, false), drawn]);
-    if (!location.hash && view !== "planner") fit();
+    // The map goes to the area at once, and to the route that was asked for when it is known which it is: not where the
+    // address says where on the map (`CAME_TO`, as it was when the page was opened).
+    const going = arrive(at, false), mayGo = !CAME_TO && view !== "planner";
+    if (mayGo && area) fit();
+    await Promise.all([going, drawn]);
+    const r = route && routeCalled(route);
+    if (mayGo && r) fitTo({ route: r.id }, 14); else if (mayGo && !area) fit();
   } catch (err) { panel.replaceChildren(el("div", { class: "error" }, tx`No contact with the server: ${err.message}`)); }
 })();
