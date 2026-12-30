@@ -115,8 +115,8 @@ def _site(conn, site: dict) -> str:
             if sign["taken_out"]:
                 continue
             rows.append(
-                f'<tr><td class="tick"></td><td class="text">{said(sign["text"] or "(uten navn)")}</td>'
-                f'<td class="km">{said(signs.km_text(sign["km"]))}</td>'
+                f'<tr><td class="tick"></td><td class="text">{"<br>".join(said(line["text"] or "(uten navn)") for line in signs.lines(sign))}</td>'
+                f'<td class="km">{"<br>".join(said(signs.km_text(line["km"])) for line in signs.lines(sign))}</td>'
                 f'<td class="arrow">{ARROW.get(sign["direction"], "")} {said(sign["direction"] or "")}</td>'
                 f'<td>{said(sign["colour"])}</td><td>{said(", ".join(sign["routes"]))}</td><td>{said(_status(sign))}</td></tr>')
         tables.append(

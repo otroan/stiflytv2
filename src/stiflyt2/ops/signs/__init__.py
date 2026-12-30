@@ -62,7 +62,8 @@ seasons lead to, the winter's post is another than the summer's, and what is dec
 other. What is about the winter's signs has a key that begins with `v-`. A winter route's end that is at no place has
 no post (decided 2026-12-27).
 
-The parts, each of which uses only those before it: `common` (what a sign is reckoned by), `network` (the routes as
+The parts, each of which uses only those before it: `common` (what a sign is reckoned by), `made` (a sign as one that is
+made: orders, the list for the maker, whether it is up; shared with the trail networks' signs), `network` (the routes as
 the signs see them), `sites` (the sites and signs the routes give), `worked` (what people have decided laid over
 them: the listing), `decided` (what a person decides), `orders` and `adrift` (what was decided about something no
 longer there). What other modules use is here, by the name it always had.
@@ -111,12 +112,6 @@ from stiflyt2.ops.signs.decided import (
     set_sign,
     set_site,
 )
-from stiflyt2.ops.signs.orders import (
-    COLUMNS,
-    as_workbook,
-    order,
-    order_rows,
-    orders,
-    take_out_order,
-)
+from stiflyt2.ops.signs.made import COLUMNS, as_workbook, lines
+from stiflyt2.ops.signs.orders import order, order_rows, orders, take_out_order
 from stiflyt2.ops.signs.worked import areas, listing, sign_key, turned

@@ -93,6 +93,8 @@ API: `places` and `suggested` of `GET …/signs`, and `PUT`, `DELETE` and `POST 
 ## What comes next
 
 This is to take the sign database's place. Then a person chooses where signs hang, and which of the
-places on the list each points to; a rule only suggests. The database's areas (Lillomarka, Nordmarka S-O) are ready
+places on the list each points to; a rule only suggests. What becomes of a sign from
+it is marked to be made until it is up (the order, the list for the maker, its state) is one code with the mountains'
+signs, and takes up to three lines on a sign (`stiflyt2/ops/signs/made.py`). The database's areas (Lillomarka, Nordmarka S-O) are ready
 beats, each with those who may change it. Its photos of each place are not in the export. Not before those who use it
 have looked at this.

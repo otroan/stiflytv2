@@ -1033,5 +1033,6 @@
 "{0} is on the list already: add the words to that one": "{0} står på listen allerede: legg skrivemåtene til der",
 "that is more than {0} km outside the network": "det er mer enn {0} km utenfor nettet",
 "what was said of a place that signs point to": "det som var sagt om et mål for skilt",
-"a place that signs point to, taken off the list": "et mål for skilt, tatt av listen"
+"a place that signs point to, taken off the list": "et mål for skilt, tatt av listen",
+"{0} of the signs have more than {1} lines: a sign has no room for that": "{0} av skiltene har mer enn {1} linjer: det er det ikke plass til på et skilt"
 }

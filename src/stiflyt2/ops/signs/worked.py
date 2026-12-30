@@ -10,6 +10,7 @@ from stiflyt2 import seasons
 from stiflyt2.domain import area_names
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
+from stiflyt2.ops.signs import made
 from stiflyt2.ops.signs.common import (
     _HANGS,
     AT_THE_EDGE_M,
@@ -77,7 +78,6 @@ def _said(conn, season: str, net: _Network | None = None) -> dict:
                ST_X(geom) AS x, ST_Y(geom) AS y, arrows
         FROM ops.sign_post WHERE season = %(s)s ORDER BY updated_at DESC""", {"s": season})
     sign_rows = _rows(conn, "SELECT * FROM ops.sign WHERE season = %(s)s ORDER BY updated_at DESC", {"s": season})
-    orders = _rows(conn, "SELECT id, at, by, rows FROM ops.sign_order ORDER BY id")
     spots = {i for (i,) in conn.execute("SELECT id::text FROM ops.sign_point WHERE NOT removed")}
 
     def parts(key: str) -> tuple | None:        # of a key an order kept: a name sign's post, or a sign
@@ -92,7 +92,7 @@ def _said(conn, season: str, net: _Network | None = None) -> dict:
         except NotFound:
             return None
 
-    ordered_parts = [(order, row, parts(row["key"])) for order in orders for row in order["rows"]]
+    ordered_parts = [(order, row, parts(row["key"])) for row, order in made.ordered(conn)]
     all_signs = [(str(r["node_id"]), str(r["first_edge"]), r["to_type"], str(r["to_id"]), r["route"]) for r in sign_rows]
     all_signs += [p[1:] for _, _, p in ordered_parts if p and p[0] == "sign"]
     nodes = ({str(r["at_id"]) for r in site_rows if r["at_type"] == "node"} | {str(r["node_id"]) for r in post_rows}
@@ -192,7 +192,7 @@ def _said(conn, season: str, net: _Network | None = None) -> dict:
                 moved.append(("post", row["id"], (node, row["no"])))
     # What the latest order said of each sign, under the key the sign has now.
     ordered: dict[str, dict] = {}
-    for order, row, was in ordered_parts:
+    for _, row, was in ordered_parts:
         if was and was[0] == "name":
             node = junction(was[1])
             key = in_season(f"{node}:{was[2]}|name", season) if node else None
@@ -200,7 +200,7 @@ def _said(conn, season: str, net: _Network | None = None) -> dict:
             now = sign_now(*was[1:]) if was else None
             key = sign_key(*now, season) if isinstance(now, tuple) else None
         if key:
-            ordered[key] = {**row, "key": key, "order": order["id"], "at": order["at"], "by": order["by"]}
+            ordered[key] = {**row, "key": key}
     return {"sites": sites, "posts": posts, "signs": signs, "ordered": ordered, "adrift": adrift, "moved": moved}
 
 
@@ -355,16 +355,10 @@ def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
             # What it said when it was last ordered, whether it says the same now, and whether it is up.
             for sign in post["signs"]:
                 before, up = _the_one(said["ordered"], sign["key"], sign.pop("_alone", 0)), sign.pop("_up")
-                if before:
-                    sign["ordered"] = {"order": before["order"], "at": before["at"], "by": before["by"],
-                                       "changed": any(before.get(k) != sign[k] for k in ("text", "km", "direction", "colour")),
-                                       "up": up == before["order"]}
+                sign["ordered"] = made.as_ordered(sign, before, up)
             if post["name_sign"]:
                 before, up = said["ordered"].get(post["name_sign"]["key"]), post["name_sign"].pop("_up")
-                if before:
-                    post["name_sign"]["ordered"] = {"order": before["order"], "at": before["at"], "by": before["by"],
-                                                    "changed": before.get("text") != post["name_sign"]["text"],
-                                                    "up": up == before["order"]}
+                post["name_sign"]["ordered"] = made.as_ordered(post["name_sign"], before, up, says=("text",))
             # As they hang (the sign manual): those that point right together, those that point left together,
             # and of signs that point the same way the longest distance on top. What is taken out, last.
             post["signs"].sort(key=lambda g: (g["taken_out"], _HANGS.get(g["direction"], 3),

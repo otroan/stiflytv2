@@ -749,3 +749,33 @@ def test_the_front_door_is_operations_and_the_routes_have_an_address_of_their_ow
         finally:
             assert client.delete(f"{V1}/owned/routes/{route['id']}").status_code == 204
         assert client.post(f"{V1}/changeset/close").status_code == 204
+
+
+def test_a_sign_with_more_lines_than_one_is_ordered_and_told_as_any_other(conn):
+    """The signs near the towns have up to three places on them. What becomes of a sign once it is to be made is one code
+    for them and the mountains' (`ops/signs/made.py`)."""
+    from openpyxl import load_workbook
+
+    from stiflyt2.ops.signs import made
+
+    sign = {"key": "net:1", "site": None, "site_key": "net", "site_name": "Trangdalen", "text": "Lilloseter", "km": 1.5,
+            "more": [{"text": "Sinober", "km": 2.9}, {"text": "Snippen st.", "km": None}], "direction": "venstre", "colour": "trehvit",
+            "back_text": None, "routes": [], "send_to": "", "why": "worn"}
+    unmarked = []
+    done = made.take_out(conn, AUTHOR, "lillomarka", [sign], unmarked.extend, note=" Trial ")
+    assert done["signs"] == 1 and unmarked == [sign] and signs.orders(conn, "Lillomarka")[0]["note"] == "Trial"
+    kept, = signs.order(conn, done["id"])["rows"]
+    assert [(line["text"], line["km"]) for line in signs.lines(kept)] == [("Lilloseter", 1.5), ("Sinober", 2.9), ("Snippen st.", None)]
+    row = list(load_workbook(BytesIO(signs.as_workbook([kept], "Skilt"))).active.iter_rows(values_only=True))[1]
+    assert row[:4] == (1, "Lilloseter\nSinober\nSnippen st.", "1,5\n2,9\n", "venstre")
+    # What it said when it was ordered, against what it says now: a line under the first counts as much.
+    before = next(row for row, _ in made.ordered(conn) if row["key"] == "net:1")
+    assert made.as_ordered(sign, before, None) == {"order": done["id"], "at": before["at"], "by": AUTHOR, "changed": False, "up": False}
+    assert made.as_ordered({**sign, "more": sign["more"][:1]}, before, done["id"]) == {**made.as_ordered(sign, before, done["id"]), "changed": True}
+    assert made.as_ordered(sign, None, None) is None
+    # What cannot be made is not ordered. And the mountains' signs do not take it for one of theirs.
+    for wrong, why in (([], "nothing to order"), ([{**sign, "more": [{"text": "", "km": 1.0}]}], "a place with no name"),
+                       ([{**sign, "more": sign["more"] * 2}], "more than 3 lines")):
+        with pytest.raises(Invalid, match=why), conn.transaction():
+            made.take_out(conn, AUTHOR, "lillomarka", wrong, unmarked.extend)
+    assert "net:1" not in str(signs.listing(conn, "bre")["sites"])
