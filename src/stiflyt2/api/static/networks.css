@@ -46,3 +46,15 @@ body.networks { height: 100vh; height: 100dvh; display: flex; flex-direction: co
 #net .btn.main { background: #1565c0; border-color: #1565c0; color: #fff; }
 #net .btn.on { background: #f5c400; border-color: #f5c400; }
 #net .error { color: #b3141a; }
+/* The signs a person says: written in the box of their place. */
+#net .buttons { display: flex; flex-wrap: wrap; }
+#net .own .could { border: 1px dashed var(--line); padding: 6px 10px; margin: 8px 0; background: #fffdf5; }
+#net .own label { display: block; font-size: 14px; color: var(--muted); margin: 6px 0; }
+#net .own input:not([type=checkbox]), #net .own textarea, #net #net-orders input:not([type=checkbox]) { display: block; width: 100%; font: inherit; color: var(--ink); padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; }
+#net .sign-form { background: #fff; border: 2px solid #1565c0; border-radius: 4px; padding: 8px 10px; margin: 8px 0; }
+#net .sign-form .line { display: flex; gap: 6px; align-items: center; }
+#net .sign-form .line select { flex: 2; min-width: 0; } #net .sign-form .line input { flex: 2; min-width: 0; width: auto; } #net .sign-form .line input.km { flex: 1; }
+#net .sign-form .off { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+#net label.check { color: var(--ink); font-size: 15px; }
+#net #net-orders h3 { font-size: 16px; margin: 14px 0 2px; }
+#net li.order { padding: 6px 2px; border-bottom: 1px solid var(--line); }

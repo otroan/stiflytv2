@@ -90,11 +90,41 @@ looks after a town's trails may be given it without the mountains' signs or rout
 API: `places` and `suggested` of `GET …/signs`, and `PUT`, `DELETE` and `POST …/suggested` under
 `/api/v1/networks/{id}/sign-places`.
 
+## The signs a person says
+
+Near a town a person says where signs stand and what they point to (`stiflyt2/ops/netsigns.py`, `ops.net_site`,
+`ops.net_sign`). What follows from that is worked out each time, so that it is right when a trail, a place or its name
+is changed.
+
+- A **place for signs** is at a junction (a click within 40 m of one means it) or on a trail (within 60 m). It has a
+  name, which is on the back of its signs unless something else is said, and a post: where it stands is
+  assumed until a person says: from the arrows that hang there, which tell from which side they are read; with none, as
+  in the mountains, in the widest opening. (Without them half of Lillomarka's arrows came out the other way.)
+- A **sign** has up to three lines. Each is a place on the network's list, or words of its own. How far it is to a place
+  is the shortest way by the trails, 5 % added, to the tenth of a kilometre; a distance said by hand stands. Both are
+  settings of the network ("How far it says it is"), as nothing is decided for all towns.
+- The **arrow** is by the way to its first line and where the post stands, or said by hand. A line that is another way
+  than the first is told of.
+- A way out with no sign **could have** one: the nearest place that way, and up to two main ones within 8 km. It is a
+  suggestion only.
+- The **state** of a sign is said by a person: in order, to be renewed, to be taken down, not up yet, not known.
+
+**Taking over from the sign database.** What hangs at one place is taken over together, by whoever is to change
+something there: the signs are then ours, and the database's are not shown. A word on the list of places becomes that
+place; other words stay, with the distance they had. What hangs there is kept beside what the sign is to say (`hangs`),
+and it is told where they differ: other words, or a distance more than 0.3 km and a tenth off. Take the place away, and
+the database's signs are shown again.
+
+**From being marked to be made until it is up** a sign is as any other (`stiflyt2/ops/signs/made.py`): the order keeps
+what it says for good, the list for the maker is `/api/v1/signs/orders/{id}.xlsx`, and once it is said to be up, what
+the order said is what hangs there. An order is of the network, by its name.
+
+Changing asks for the feature `network-signs`. Each change is saved as made, and is taken back with "Undo"; an order that
+has been taken out is not. The addresses are under `/api/v1/networks/{id}`: `sites`, `sites/take-over`,
+`sites/{site}/signs`, `net-signs/{sign}`, `orders` and `up`.
+
 ## What comes next
 
-This is to take the sign database's place. Then a person chooses where signs hang, and which of the
-places on the list each points to; a rule only suggests. What becomes of a sign from
-it is marked to be made until it is up (the order, the list for the maker, its state) is one code with the mountains'
-signs, and takes up to three lines on a sign (`stiflyt2/ops/signs/made.py`). The database's areas (Lillomarka, Nordmarka S-O) are ready
-beats, each with those who may change it. Its photos of each place are not in the export. Not before those who use it
-have looked at this.
+All signs of the sign database are to be taken over at once, when it is to be put away; its photos of each place are not
+in the export. Its areas (Lillomarka, Nordmarka S-O) are ready beats, each with those who may change it. Not before
+those who use it have tried this.

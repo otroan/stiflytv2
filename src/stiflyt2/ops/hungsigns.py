@@ -17,7 +17,6 @@ To look at and to check only. What hangs where is still changed in the sign data
 from __future__ import annotations
 
 import csv
-import heapq
 import json
 import math
 import re
@@ -25,11 +24,11 @@ import statistics
 from collections import defaultdict
 from datetime import date
 from difflib import SequenceMatcher
-from itertools import pairwise
 from pathlib import Path
 from uuid import uuid4
 
-from stiflyt2.ops import events, networks, signplaces
+from stiflyt2.ops import events, netsigns, networks, signplaces
+from stiflyt2.ops.netgraph import Graph
 from stiflyt2.refusals import Invalid
 from stiflyt2.say import language, tx
 from stiflyt2.sql import rows as _rows
@@ -112,15 +111,19 @@ def take(conn, author, signs: list[dict]) -> dict:
 def of_network(conn, network_id: str) -> dict:
     """The places signs hang at in a network, each with its signs, and what is odd (`checks`)."""
     net = networks.network(conn, network_id)
-    graph = _Graph(net)
+    graph = Graph(net)
     signs = _rows(conn, """
         SELECT s.number, s.spot, s.area, s.status, s.arrow, s.put_up::text, s.checked::text, s.lines, s.read_at::date::text AS read,
                ST_X(ST_Transform(s.geom, 4326)) AS lon, ST_Y(ST_Transform(s.geom, 4326)) AS lat,
                ST_Covers(n.geom, s.geom) AS inside
         FROM ops.hung_sign s JOIN ops.trail_network n ON ST_DWithin(s.geom, n.geom, %(near)s)
-        WHERE n.id = %(id)s AND s.gone_at IS NULL ORDER BY s.number""", {"id": network_id, "near": NEAR_M})
-    sites = _sites(signs, graph)
+        WHERE n.id = %(id)s AND s.gone_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM ops.net_sign o WHERE o.hung_number = s.number)      -- taken over: ours since
+        ORDER BY s.number""", {"id": network_id, "near": NEAR_M})
     kept, names = signplaces.kept(conn, network_id), _named(conn, network_id, graph)
+    sites = _sites(signs, graph)
+    own = netsigns.listing(conn, network_id, graph, kept, first=len(sites) + 1)
+    sites += own["sites"]
     words = _Words(sites, kept)
     said = _lines(sites, words)
     places = _places(said, words, names, graph)
@@ -135,68 +138,12 @@ def of_network(conn, network_id: str) -> dict:
     return {"sites": [{k: v for k, v in s.items() if k not in ("far", "from", "start")} for s in sites], "checks": checks,
             "places": [{**p, "words": words.told(p["words"]), "signs": words.signs(p["words"])} for p in kept],
             "suggested": _suggested(said, words, places, names, graph),
-            "read": max((s["read"] for s in signs), default=None),
-            "facts": {"signs": len(signs), "sites": len(sites), "junctions_signed": len(signed),
+            "read": max((s["read"] for s in signs), default=None), "settings": own["settings"], "orders": own["orders"],
+            "facts": {"signs": sum(len(s["signs"]) for s in sites), "own": len(own["sites"]), "to_order": own["to_order"], "waiting": own["waiting"], "sites": len(sites), "junctions_signed": len(signed),
                       "words": len(words.groups), "known": len(places)}}
 
 
-class _Graph:
-    """The network to walk in: how far it is from a spot to every junction and end, by the trails."""
-
-    def __init__(self, net: dict) -> None:
-        self.junctions = {j["id"]: j for j in net["junctions"]}
-        self.wide = 111320 * math.cos(math.radians(net["junctions"][0]["lat"])) if net["junctions"] else 1.0
-        self.lines = [(s["ends"][0], s["ends"][1], s["length_m"], [self.flat(*c) for c in s["geometry"]["coordinates"]]) for s in net["stretches"]]
-        self.on: dict[int, list[tuple[int, float]]] = defaultdict(list)
-        for a, b, metres, _ in self.lines:
-            self.on[a].append((b, metres))
-            self.on[b].append((a, metres))
-        self.meeting = {j["id"]: self.flat(j["lon"], j["lat"]) for j in net["junctions"] if len(j["stretches"]) > 2}
-        self._from: dict[int, dict[int, float]] = {}
-
-    def flat(self, lon: float, lat: float) -> tuple[float, float]:
-        return lon * self.wide, lat * 111400
-
-    def far(self, start: list[tuple[int, float]]) -> dict[int, float]:
-        """How far it is to every junction and end, starting so far from each of these."""
-        known: dict[int, float] = {}
-        queue = [(m, j) for j, m in start]
-        heapq.heapify(queue)
-        while queue:
-            metres, here = heapq.heappop(queue)
-            if here in known:
-                continue
-            known[here] = metres
-            for there, step in self.on[here]:
-                if there not in known:
-                    heapq.heappush(queue, (metres + step, there))
-        return known
-
-    def between(self, junction: int) -> dict[int, float]:
-        if junction not in self._from:
-            self._from[junction] = self.far([(junction, 0.0)])
-        return self._from[junction]
-
-    def nearest(self, spot: tuple[float, float]) -> tuple[float, list[tuple[int, float]]]:
-        """How far a spot is from the nearest trail, and from there to that stretch's two ends."""
-        best = (math.inf, 0.0, None)
-        for line in self.lines:
-            walked, points = 0.0, line[3]
-            for (ax, ay), (bx, by) in pairwise(points):
-                step = math.hypot(bx - ax, by - ay)
-                share = max(0.0, min(1.0, ((spot[0] - ax) * (bx - ax) + (spot[1] - ay) * (by - ay)) / step**2)) if step else 0.0
-                off = math.hypot(spot[0] - ax - share * (bx - ax), spot[1] - ay - share * (by - ay))
-                if off < best[0]:
-                    best = (off, walked + share * step, line)
-                walked += step
-        if best[2] is None:
-            return math.inf, []
-        a, b, metres, points = best[2]
-        whole = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in pairwise(points)) or 1.0
-        return best[0], [(a, metres * best[1] / whole), (b, metres * (1 - best[1] / whole))]
-
-
-def _sites(signs: list[dict], graph: _Graph) -> list[dict]:
+def _sites(signs: list[dict], graph: Graph) -> list[dict]:
     """The places signs hang at: those near each other as one."""
     sites: list[dict] = []
     for s in signs:
@@ -229,7 +176,7 @@ class _Words:
                 for line in sign["lines"]:
                     self.where[line["text"]].add(site["id"])
         self.kept = {p["id"]: p for p in kept}
-        self.of = {w: p["id"] for p in kept for w in p["words"]}
+        self.of = {p["name"]: p["id"] for p in kept} | {w: p["id"] for p in kept for w in p["words"]}
         self.none = {w for p in kept if p["no_place"] for w in p["words"]}
         self.groups: list[list[str]] = []       # those nobody has said anything of, each led by the word most signs have
         for word in sorted(self.where, key=lambda w: (-len(self.where[w]), w)):
@@ -260,7 +207,7 @@ def _alike(a: str, b: str) -> bool:
     return x == y or (len(x) > 4 and len(y) > 4 and not re.search(r"\d", x + y) and SequenceMatcher(None, x, y).ratio() >= ALIKE)
 
 
-def _named(conn, network_id: str, graph: _Graph) -> dict[str, list[tuple[float, float]]]:
+def _named(conn, network_id: str, graph: Graph) -> dict[str, list[tuple[float, float]]]:
     """The names the map has in the network and a kilometre round it (a DNT hut, a place of ours, a farm, a lake), and
     where each is; a hut's own first."""
     by: dict[str, list[tuple[float, float]]] = defaultdict(list)
@@ -276,7 +223,7 @@ def _named(conn, network_id: str, graph: _Graph) -> dict[str, list[tuple[float, 
     return by
 
 
-def _by_name(words: list[str], names: dict[str, list[tuple[float, float]]], graph: _Graph) -> set[int] | None:
+def _by_name(words: list[str], names: dict[str, list[tuple[float, float]]], graph: Graph) -> set[int] | None:
     """The junctions and ends by what the map calls one of these words; None where it has none of them."""
     at = [graph.flat(*p) for w in words for p in names.get(_plain(w), ())]
     if not at:
@@ -311,7 +258,7 @@ def _lines(sites: list[dict], words: _Words) -> dict[str, list[tuple[dict, dict]
     return said
 
 
-def _places(said: dict[str, list[tuple[dict, dict]]], words: _Words, names: dict, graph: _Graph) -> dict[str, dict]:
+def _places(said: dict[str, list[tuple[dict, dict]]], words: _Words, names: dict, graph: Graph) -> dict[str, dict]:
     """The places whose position is known, by what `_Words.place` calls them: how far each junction is from it (`far`), and
     the lines that name it (`said`). Said by a person (`start`: where on the network), or found from the signs (`at`)."""
     known = {}
@@ -339,7 +286,7 @@ def _way(site: dict, place: dict) -> float:
     return min(ways, default=math.inf)
 
 
-def _suggested(said: dict, words: _Words, places: dict[str, dict], names: dict, graph: _Graph) -> list[dict]:
+def _suggested(said: dict, words: _Words, places: dict[str, dict], names: dict, graph: Graph) -> list[dict]:
     """What the signs suggest for the list of places: each group of words nobody has said anything of, with where it may
     be: by the signs' distances (`signs`), or where the map has the name (`map`), and how many of the distances agree with
     that. `sure`: the map and the signs agree."""
@@ -387,6 +334,8 @@ def _distances(places: dict[str, dict]) -> list[dict]:
     odd: dict[int, tuple[dict, list]] = {}
     for place in places.values():
         for site, line in place["said"]:
+            if site.get("own"):         # its distances are worked out, not said
+                continue
             if "start" in place:
                 by_trail = _way(site, place) / 1000
             else:
@@ -402,7 +351,7 @@ def _distances(places: dict[str, dict]) -> list[dict]:
         for site, found in odd.values()), key=lambda c: -c["size"])
 
 
-def _lost(sites: list[dict], words: _Words, places: dict[str, dict], graph: _Graph) -> list[dict]:
+def _lost(sites: list[dict], words: _Words, places: dict[str, dict], graph: Graph) -> list[dict]:
     """Places a sign sends one to, that the next signs on the way there do not have."""
     at_junction: dict[int, list[dict]] = defaultdict(list)
     for s in sites:
@@ -446,7 +395,7 @@ def _off(sites: list[dict]) -> list[dict]:
 def _worn(sites: list[dict]) -> list[dict]:
     """What the sign database itself says is to be done."""
     return [{"kind": "status", "sites": [site["id"]], "size": 1, "text": f"{site['name'] or '?'}: {sign['status']} ({', '.join(line['text'] for line in sign['lines']) or tx('no text')})"}
-            for site in sites for sign in site["signs"] if sign["status"] not in (None, "Ok", "Ukjent")]
+            for site in sites if not site.get("own") for sign in site["signs"] if sign["status"] not in (None, "Ok", "Ukjent")]
 
 
 def _spelt(words: _Words) -> list[dict]:

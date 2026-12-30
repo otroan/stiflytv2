@@ -113,7 +113,7 @@ def as_workbook(rows: list[dict], title: str) -> bytes:
         sheet.column_dimensions[get_column_letter(i)].width = width
     sheet.freeze_panes = "A2"
     for n, row in enumerate(rows, start=2):
-        values = {"antall": 1, "tekst": "\n".join(line["text"] or "" for line in lines(row)), "km": "\n".join(km_text(line["km"]) for line in lines(row)), "pilretning": row["direction"] or "",
+        values = {"antall": 1, "tekst": "\n".join(line["text"] or "" for line in lines(row)), "km": "\n".join(km_text(line["km"]) for line in lines(row)), "pilretning": {"begge": "venstre og høyre", "ingen": "ingen (toppskilt)"}.get(row["direction"], row["direction"] or "") + (", tosidig" if row.get("two_sided") else ""),
                   "baksidetekst": row["back_text"] or "", "skiltfarge": row["colour"], "ruter": ", ".join(row["routes"]),
                   "sendes_til": row["send_to"] or ""}
         for i, (key, _, _) in enumerate(COLUMNS, start=1):

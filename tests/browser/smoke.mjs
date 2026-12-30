@@ -1489,6 +1489,25 @@ if (await js(`(me.features || []).includes("networks")`) && !TOKEN) {
       check("and taken off it again", await until(`!side.querySelector("form.place") && !side.querySelector("#places-kept") && hung.suggested.length > 0`, 20), (await text("#net")).slice(0, 600));
       editing = false;
     }
+    if (EDIT && await until(`hung && hung.sites.length > 0`, 20)) {
+      editing = true;
+      // The signs a person says: what hangs at a place is taken over, a sign made and put on the order, and it is given back.
+      await js(`choose("site", hung.sites.find(s => !s.own).id, true)`);
+      await js(`[...side.querySelectorAll(".chosen button")].find(b => /Take them over/.test(b.textContent)).click()`);
+      check("the signs of a place can be taken over, to change them here", await until(`Boolean(side.querySelector(".chosen.own")) && /The walk hut/.test(side.querySelector(".chosen.own").textContent)`, 20), (await text("#net .chosen")).slice(0, 400));
+      await js(`[...side.querySelectorAll(".chosen.own button")].find(b => b.textContent === "A new sign").click()`);
+      await js(`signDraft.lines[0].text = "The walk view"; side.querySelector("form.sign-form").requestSubmit()`);
+      check("a new sign is said, with words of its own", await until(`!side.querySelector("form.sign-form") && /The walk view/.test(side.querySelector(".chosen.own")?.textContent || "")`, 20), (await text("#net .chosen")).slice(0, 400));
+      await js(`[...side.querySelectorAll(".chosen.own button")].filter(b => b.textContent === "To be made").at(-1).click()`);
+      check("and put on the order", await until(`/To be made \\(1\\)/.test(side.querySelector("#net-orders").textContent) && /The walk view/.test(side.querySelector("#net-orders").textContent)`, 20), (await text("#net-orders")).slice(0, 400));
+      for (let i = 0; i < 3; i++) {
+        const before = await js(`undoButton.txid`);
+        await js(`undoButton.click()`);
+        await until(`undoButton.txid !== ${before} || undoButton.hidden`, 20);
+      }
+      check("and each step is taken back with undo", await until(`hung.sites.every(s => !s.own) && hung.sites.length > 0`, 20), await js(`JSON.stringify(hung.facts)`));
+      editing = false;
+    }
     check("a search that finds nothing says so", await js(`/No stretch has those words/.test(listBox.textContent)`));
   }
   await open("");
