@@ -1715,6 +1715,25 @@ def networks_keep(
                f"{facts['ends']} ends, in {facts['parts']} parts ({facts['segments']} segments of Turrutebasen's)")
 
 
+@networks_app.command("signs")
+def networks_signs(
+    file: Annotated[Path, typer.Argument(help="An export of DNT Oslo's sign database, saved as CSV")],
+    author: Annotated[str, typer.Option(help="Whose word it is")] = "",
+) -> None:
+    """Read the signs that hang near the towns from an export of the sign database, in place of those read before. Leave
+    the columns with people's names and notes out of the file before it is put on a server."""
+    from stiflyt2.ops import hungsigns
+    from stiflyt2.refusals import Invalid
+
+    with psycopg.connect(settings.api_dsn) as conn:
+        try:
+            told = hungsigns.take(conn, author or settings.editor or "Stiflyt", hungsigns.read(file))
+        except Invalid as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from e
+    typer.echo(f"{told['signs']} signs read, {told['nowhere']} of them without a place; {told['gone']} gone since the last time")
+
+
 @digest_app.command("send")
 def digest_send(
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Say what would be sent; send nothing, move nothing on")] = False,

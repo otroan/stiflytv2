@@ -45,7 +45,38 @@ From the command line so far: the boundary is a GeoJSON file with one polygon, a
 `GET /api/v1/networks` lists them, `GET /api/v1/networks/{id}` gives one with its stretches and junctions; both for one
 with the feature. Nothing can be changed there.
 
+## The signs that hang there
+
+In the mountains what a sign says is worked out from the routes ([signs](signs.md)). Near a town it is chosen by whoever
+looks after the wood: held against Lillomarka's real signs (December 2026), the best rule tried gave 70 % of the places
+on them, and half of what it gave hangs nowhere. So the signs are taken as they are, from DNT Oslo's own sign database
+(`stiflyt2/ops/hungsigns.py`, `ops.hung_sign`), by its numbers. It is a copy, overwritten by each reading; one that is no
+longer there is kept, with since when.
+
+    stiflyt2 networks signs skilt.csv
+
+The file is the database's export to Excel, saved as CSV. **Leave out the columns with who changed a sign and what was
+noted**: they are people's names, addresses and words, are not read, and are not to lie on a server.
+
+Signs within 15 m of each other hang at one place; a place within 60 m of a junction is the junction's. The page shows
+each as it hangs, and what is odd:
+
+- **Distances that do not agree with the trails.** A sign says a word, not where that is. It is found from the signs
+  themselves: the junction or end that their distances agree on best (0.4 km at the median, most within 0.6), by the
+  name where the map has it. At least three other places must have the word, four where the map has it not. Each sign is
+  held against the others only, and told when it is 0.7 km and a quarter off.
+- **Places the next sign does not have**: on the shortest way there, the next junction with signs has no such word.
+- **Signs far from every trail**: more than 50 m, inside the boundary.
+- **To be renewed, ordered or taken down**, as the database says.
+- **Written in more than one way**: words so alike that they may be one place.
+
+None of these is sure to be wrong: a sign may mean a longer way, or the trail may be missing in Turrutebasen.
+
+`GET /api/v1/networks/{id}/signs` gives the places, their signs and the checks.
+
 ## What comes next
 
-Beats (5–15 km, each with whoever marks it), issues and a map to print; then the places signs point to, and signs. Not
-before somebody who marks the trails has looked at this.
+This is to take the sign database's place. Then a person chooses where signs hang and what they say, as they can for the
+mountains' signs, and more often here; a rule only suggests. The database's areas (Lillomarka, Nordmarka S-O) are ready
+beats, each with those who may change it. Its photos of each place are not in the export. Not before those who use it
+have looked at this.

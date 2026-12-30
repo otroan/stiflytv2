@@ -5,7 +5,7 @@ import psycopg
 import pytest
 from conftest import TEST_DB
 
-from stiflyt2.ops import networks
+from stiflyt2.ops import hungsigns, networks
 from stiflyt2.refusals import Invalid, NotFound
 
 X, Y = 262000, 6655000       # in the wood north of Oslo, where the tests' data has nothing
@@ -109,3 +109,70 @@ def test_a_boundary_is_one_sound_polygon_of_a_wood(conn):
     assert networks.network(conn, first)["stretches"] == [] and networks.listed(conn)[0]["association"] == "DNT Oslo og omegn"
     with pytest.raises(NotFound):
         networks.network(conn, "00000000-0000-0000-0000-000000000000")
+
+
+HEAD = "SkiltID,Sted,Område,Status,Skiltretning,Satt opp,Kontrollert,Koordinat Øst,Koordinat Nord,Linjetekst 1,Linje Km 1,Linje Målt Km 1,Linjetekst 2,Linje Km 2,Endret av"
+
+
+def test_the_signs_that_hang_are_read_and_what_is_odd_about_them_is_told(conn, tmp_path):
+    # A trail 4 km long with a side trail at each kilometre, and a sign at each of the four junctions.
+    trail(conn, "main", (0, 0), (4000, 0))
+    for i in range(4):
+        trail(conn, f"side{i}", (i * 1000, 0), (i * 1000, 300))
+    conn.execute("SET ROLE stiflyt2_owner")
+    conn.execute("INSERT INTO core.place (name, kind, geom, reviewed) VALUES ('Lilloseter', 'hut', ST_SetSRID(ST_MakePoint(%s, %s), 25833), true)", (X + 4000, Y + 20))
+    conn.execute("SET ROLE stiflyt2_api")
+
+    def at(x, y=2):
+        return conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 25832) AS p) q", (X + x, Y + y)).fetchone()
+
+    def sign(number, spot, x, says, km, more=",", status="Ok", y=2):
+        e, n = at(x, y)
+        return f'{number},{spot},Prøvemarka,{status},Høyre,2020-05-05 00:00:00,1016-01-01 00:00:00,{e},{n},{says},"{km}",0,{more},Somebody (somebody@example.org)'
+
+    lines = [sign(1, "Null", 0, "Lilloseter", "4"), sign(2, "En", 1000, "Lilloseter st.", "3"), sign(3, "To", 2000, "Lilloseter", "2"),
+             sign(4, "Tre", 3000, "Lilloseter", "3,5"), sign(5, "Tre", 3003, "Lillosetra", "", status="Må fornyes"),
+             sign(6, "Borte", 2500, "Nord", "", y=900), sign(7, "Halvveis", 0, "Rundtur", "5")]
+    file = tmp_path / "skilt.csv"
+    file.write_text("\n".join([HEAD, *lines]), encoding="utf-8-sig")
+    signs = hungsigns.read(file)
+    assert "example.org" not in str(signs) and signs[3]["lines"] == [{"text": "Lilloseter", "km": 3.5, "measured": None}]
+    assert (signs[0]["put_up"], signs[0]["checked"]) == ("2020-05-05", None)         # no day in the year 1016
+    assert hungsigns.take(conn, "Test Editor", signs) == {"signs": 7, "gone": 0, "nowhere": 0}
+    made = wood(conn, 5000)
+    got = hungsigns.of_network(conn, made)
+    by = {s["name"]: s for s in got["sites"]}
+    assert len(by["Tre"]["signs"]) == 2 and by["Tre"]["junction"] and by["Borte"]["junction"] is None
+    told = {k: [c for c in got["checks"] if c["kind"] == k] for k in ("distance", "off", "status", "spelt", "lost")}
+    assert [c["text"] for c in told["distance"]] == ["Tre: Lilloseter 3.5 km, by the trails about 1.0 km"]
+    assert [c["sites"] for c in told["off"]] == [[by["Borte"]["id"]]] and told["lost"] == []
+    assert [c["text"] for c in told["status"]] == ["Tre: Må fornyes (Lillosetra)"]
+    assert [c["text"] for c in told["spelt"]] == ["“Lilloseter” (3), “Lilloseter st.” (1), “Lillosetra” (1)"]
+    assert by["Tre"]["odd"] == 2 and by["Null"]["odd"] == 0
+    # The next export has other words at one, and lacks another: overwritten, and gone.
+    signs[2]["lines"] = [{"text": "Sørskogen", "km": 5.0, "measured": None}]
+    assert hungsigns.take(conn, "Test Editor", signs[:5])["gone"] == 2
+    got = hungsigns.of_network(conn, made)
+    assert {s["name"] for s in got["sites"]} == {"Null", "En", "To", "Tre"}
+
+
+def test_a_place_the_next_sign_does_not_have_is_told(conn):
+    trail(conn, "main", (0, 0), (6000, 0))
+    for i in range(6):
+        trail(conn, f"side{i}", (i * 1000, 0), (i * 1000, 300))
+    east = {i: conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), 25832) AS p) q",
+                            (X + i * 1000, Y)).fetchone() for i in range(6)}
+    hungsigns.take(conn, "Test Editor", [
+        {"number": str(i), "spot": f"P{i}", "area": None, "status": "Ok", "arrow": "Høyre", "put_up": None, "checked": None,
+         "lines": [{"text": "Enden" if i != 3 else "Noe annet", "km": 6.0 - i, "measured": None}], "east": e, "north": n} for i, (e, n) in east.items()])
+    lost = [c for c in hungsigns.of_network(conn, wood(conn, 7000))["checks"] if c["kind"] == "lost"]
+    assert [c["text"] for c in lost] == ["Enden: is on a sign at P2, and not at P3, the next on the way (3.0 km left)"]
+
+
+def test_what_is_no_export_is_refused(conn, tmp_path):
+    file = tmp_path / "x.csv"
+    file.write_text("a,b\n1,2\n")
+    with pytest.raises(Invalid, match="no column SkiltID"):
+        hungsigns.read(file)
+    with pytest.raises(Invalid, match="no sign in that"):
+        hungsigns.take(conn, "Test Editor", [])

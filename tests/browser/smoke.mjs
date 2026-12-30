@@ -1472,6 +1472,11 @@ if (await js(`(me.features || []).includes("networks")`) && !TOKEN) {
     await js(`side.querySelector(".chosen li button").click()`);
     check("and a junction, where one can go from it", await until(`side.querySelectorAll(".chosen li").length > 0 && !side.querySelector(".chosen dl")`, 10), await text("#net .chosen"));
     await js(`search.value = "no such words"; search.dispatchEvent(new Event("input"))`);
+    if (await until(`hung && hung.sites.length > 0`, 20)) {
+      check("the signs that hang there are told, with what is to be looked at", await until(`/The signs that hang there/.test(side.textContent) && /To be renewed/.test(side.textContent)`, 10), await text("#net"));
+      await js(`choose("site", hung.sites[0].id, true)`);
+      check("and a sign is shown as it hangs: its words, how far, and the way it points", await until(`/The walk hut/.test(side.querySelector(".chosen .board.left .lines")?.textContent || "") && /1.5/.test(side.querySelector(".chosen .board .lines").textContent)`, 10), await text("#net .chosen"));
+    }
     check("a search that finds nothing says so", await js(`/No stretch has those words/.test(listBox.textContent)`));
   }
   await open("");

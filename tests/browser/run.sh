@@ -58,6 +58,10 @@ with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
     c.execute(\"\"\"INSERT INTO ops.trail_network (name, association, geom, said_by)
         SELECT 'The walk wood', 'DNT Drammen og Omegn', ST_Envelope(ST_Buffer(ST_StartPoint(ST_GeometryN(geom, 1)), 6000)), 'the walk-through'
         FROM source_index.trail_segment WHERE id = 'walk-lone' ON CONFLICT DO NOTHING\"\"\")
+    # And a sign that hangs there, to be renewed.
+    c.execute(\"\"\"INSERT INTO ops.hung_sign (number, spot, area, status, arrow, checked, lines, geom)
+        SELECT 'walk-1', 'The walk post', 'The walk wood', 'Må fornyes', 'Venstre', '2024-05-05', '[{\\\"text\\\": \\\"The walk hut\\\", \\\"km\\\": 1.5}]', ST_StartPoint(ST_GeometryN(geom, 1))
+        FROM source_index.trail_segment WHERE id = 'walk-lone' ON CONFLICT DO NOTHING\"\"\")
 "
 nohup .venv/bin/uvicorn stiflyt2.api.app:app --host 127.0.0.1 --port 8101 --app-dir src > /tmp/stiflyt2-test-viewer.log 2>&1 &
 for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8101/api/v1/status && break; sleep 0.5; done

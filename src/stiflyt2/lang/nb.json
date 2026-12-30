@@ -1023,5 +1023,11 @@
 "the boundary of a network is one polygon": "grensen til et nett er ett polygon",
 "the boundary crosses itself": "grensen krysser seg selv",
 "that is {0} km²: a network is of a wood, not of a county": "det er {0} km²: et nett er for en mark, ikke et fylke",
-"no such network": "det finnes ikke noe slikt nett"
+"no such network": "det finnes ikke noe slikt nett",
+"that is no export of the sign database: it has no column {0}": "det er ingen eksport fra Skiltdatabasen: kolonnen {0} mangler",
+"there is no sign in that": "det er ingen skilt i den",
+"{0} {1} km, by the trails about {2} km": "{0} {1} km, langs stiene omtrent {2} km",
+"{0}: is on a sign at {1}, and not at {2}, the next on the way ({3} km left)": "{0}: står på skilt ved {1}, men ikke ved {2}, som er neste på veien ({3} km igjen)",
+"{0}: {1} m from the nearest trail of the network": "{0}: {1} m fra nærmeste sti i nettet",
+"no text": "ingen tekst"
 }

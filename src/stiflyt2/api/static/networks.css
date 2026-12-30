@@ -21,3 +21,17 @@ body.networks { height: 100vh; height: 100dvh; display: flex; flex-direction: co
 #net .key i.dot.end { width: 7px; height: 7px; border-color: #7a8691; }
 #net .close { float: right; font: 500 14px var(--tight); color: var(--path); background: none; border: 0; cursor: pointer; padding: 2px; }
 @media (max-width: 46rem) { #nets { flex-direction: column-reverse; } #nets #map { flex: none; height: 48vh; } #net { width: auto; flex: 1; border-right: 0; border-top: 1px solid var(--line); } }
+/* A sign as it hangs: DNT's boards near the towns, the arrow on the side it points to. */
+.board { margin: 8px 0; }
+.board .face { display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid #16242e; padding: 4px 10px; font-weight: 500; clip-path: none; border-radius: 3px; }
+.board .face { flex-direction: row-reverse; }
+.board.left .face { flex-direction: row; }
+.board .arrow { font-size: 20px; line-height: 1; min-width: 20px; text-align: center; }
+.board .lines { flex: 1; min-width: 0; }
+.board .lines > div { display: flex; justify-content: space-between; gap: 12px; }
+.board .lines small { font-weight: 400; color: var(--muted); }
+.board.worn .face { border-color: #d3161b; border-style: dashed; }
+.board .quiet { font-size: 13px; }
+#net .chosen h3 { font-size: 15px; margin: 12px 0 0; }
+#net ul.odd { margin: 8px 0; padding-left: 18px; list-style: disc; font-size: 14px; }
+#net label.check { display: flex; align-items: center; gap: 8px; }

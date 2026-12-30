@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI
 from psycopg_pool import ConnectionPool
 
 from stiflyt2.api import auth, kept
-from stiflyt2.ops import networks
+from stiflyt2.ops import hungsigns, networks
 
 V1 = "/api/v1/networks"
 May = Annotated[auth.Author, Depends(auth.may("networks"))]
@@ -28,3 +28,10 @@ def register(app: FastAPI, read: ConnectionPool) -> None:
         now. The numbers of the stretches and the junctions hold for this answer only."""
         with read.connection() as conn:
             return kept.answer(conn, "network", (str(network_id),), lambda: networks.network(conn, str(network_id)))
+
+    @app.get(f"{V1}/{{network_id}}/signs")
+    def signs(network_id: UUID, _: May) -> dict:
+        """The signs that hang in the network, by the places they hang at, as DNT Oslo's sign database had them when it
+        was last read; and what is odd about them. `junction` is of the network's answer from the same data."""
+        with read.connection() as conn:
+            return kept.answer(conn, "network-signs", (str(network_id),), lambda: hungsigns.of_network(conn, str(network_id)))
