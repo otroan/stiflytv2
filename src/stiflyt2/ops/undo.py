@@ -72,6 +72,8 @@ _WHAT = {
     "trail.near": later("trails said to be near routes"),
     "trail.not_ours": later("trails said not to be ours"),
     "trail.open": later("trails put back on the list of those without a number"),
+    "sign_place.kept": later("what was said of a place that signs point to"),
+    "sign_place.dropped": later("a place that signs point to, taken off the list"),
     "winter.said": later("when a winter route is staked and open"),
     "winter.track_tied": later("a track tied to a winter route as its staking"),
     "winter.track_untied": later("a track untied from a winter route"),

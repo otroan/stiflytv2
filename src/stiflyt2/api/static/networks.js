@@ -4,12 +4,12 @@
 "use strict";
 translatePage();
 const side = document.getElementById("net"), nothing = { type: "FeatureCollection", features: [] };
-const BLUE = "#1565c0", NUMBERED = "#7a1e2c", SIGN = "#f2a900", ODD = "#d3161b", MOST_LISTED = 60;
-let me = {}, nets = [], net = null, hung = null, chosen = null, words = "", signsShown = localStorage.getItem("stiflyt2.hung") !== "off";
+const BLUE = "#1565c0", NUMBERED = "#7a1e2c", SIGN = "#f2a900", ODD = "#d3161b", PLACE = "#0b5d2a", MOST_LISTED = 60;
+let me = {}, nets = [], net = null, hung = null, chosen = null, draft = null, placing = false, words = "", signsShown = localStorage.getItem("stiflyt2.hung") !== "off";
 const map = new maplibregl.Map({
   container: "map", hash: true, center: [10.85, 60], zoom: 10, maxZoom: 18,
   style: { version: 8, glyphs: `${location.origin}/static/vendor/glyphs-1/{fontstack}/{range}.pbf`,
-    sources: { ...baseSources(), boundary: { type: "geojson", data: nothing }, stretches: { type: "geojson", data: nothing }, junctions: { type: "geojson", data: nothing }, hung: { type: "geojson", data: nothing } },
+    sources: { ...baseSources(), boundary: { type: "geojson", data: nothing }, stretches: { type: "geojson", data: nothing }, junctions: { type: "geojson", data: nothing }, places: { type: "geojson", data: nothing }, hung: { type: "geojson", data: nothing } },
     layers: [...baseLayers(),
       { id: "boundary", type: "line", source: "boundary", paint: { "line-color": "#16242e", "line-width": 1.6, "line-dasharray": [4, 3], "line-opacity": 0.6 } },
       { id: "chosen", type: "line", source: "stretches", filter: ["==", ["get", "id"], 0], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#f5c400", "line-width": 11 } },
@@ -23,6 +23,11 @@ const map = new maplibregl.Map({
       { id: "hung", type: "circle", source: "hung", layout: { visibility: signsShown ? "visible" : "none" },
         paint: { "circle-color": SIGN, "circle-stroke-color": ["case", [">", ["get", "odd"], 0], ODD, "#fff"], "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, 1.2, 15, 2.6],
                  "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 3, 15, 6] } },
+      // The places signs point to: those on the list, and the one being placed.
+      { id: "place-spots", type: "circle", source: "places", paint: { "circle-color": ["case", ["get", "draft"], ODD, PLACE], "circle-radius": ["case", ["get", "main"], 5, 3.5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } },
+      { id: "places", type: "symbol", source: "places", layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": ["case", ["get", "main"], 15, 12], "text-anchor": "left", "text-offset": [0.6, 0],
+          "symbol-sort-key": ["case", ["get", "main"], 0, 1] },
+        paint: { "text-color": ["case", ["get", "draft"], ODD, PLACE], "text-halo-color": "#fff", "text-halo-width": 2 } },
       { id: "junction-names", type: "symbol", source: "junctions", minzoom: 12.5, filter: ["==", ["get", "at"], true],
         layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.6], "text-optional": true },
         paint: { "text-color": "#16242e", "text-halo-color": "#fff", "text-halo-width": 1.6 } }] } });
@@ -38,7 +43,7 @@ const far = m => m >= 1000 ? km(m / 1000) : `${m} m`;
 const row = (words_, far_, onclick) => el("li", {}, el("button", { type: "button", onclick }, el("span", { class: "grow" }, words_), el("span", { class: "far" }, far_)));
 
 function choose(what, id, move) {
-  chosen = what ? { what, id } : null;
+  chosen = what ? { what, id } : null; draft = null; placing = false; drawPlaces();
   const ids = !chosen || what === "site" ? [] : what === "stretch" ? [id] : junction(id).stretches;
   map.setFilter("hung-chosen", ["==", ["get", "id"], what === "site" ? id : 0]);
   map.setFilter("chosen", ["in", ["get", "id"], ["literal", ids]]);
@@ -91,18 +96,77 @@ function hungBox() {
       return !found.length ? "" : el("details", {}, el("summary", {}, `${title} (${found.length})`), el("div", { class: "quiet" }, says),
         el("ul", {}, ...found.map(c => row(c.text, "", () => choose("site", c.sites[0], true))))); }));
 }
-async function loadHung(of) {
-  hung = null;
+// ---- The places signs point to: what a person has said, and what the signs suggest. ----
+const mayChange = () => (me.features || []).includes("network-signs");
+function drawPlaces() {
+  if (!hung || !map.getSource("places")) return;
+  const shown = (hung.places || []).filter(p => p.lon !== null && !p.no_place && !(draft && draft.id === p.id)).map(p => ({ ...p, draft: false }));
+  if (draft && draft.lon !== null && !draft.no_place) shown.push({ ...draft, draft: true });
+  map.getSource("places").setData({ type: "FeatureCollection", features: shown.map(p => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { name: p.name, main: p.main, draft: p.draft } })) });
+}
+function edit(p) {
+  chosen = null; placing = false;
+  map.setFilter("chosen", ["==", ["get", "id"], 0]); map.setFilter("hung-chosen", ["==", ["get", "id"], 0]);
+  draft = { id: p.id || null, name: p.name, main: Boolean(p.main), no_place: false, lon: p.lon, lat: p.lat, words: p.words.map(w => w.text), of: p.of, agree: p.agree, by: p.by };
+  if (p.lon !== null) map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 13), animate: !calm });
+  drawPlaces(); draw(); side.scrollTop = 0;
+}
+async function said(doing) {
+  const at = side.scrollTop;
+  try { await doing(); } catch (err) { const e = side.querySelector(".place-error"); if (e) e.textContent = err.message; else alert(err.message); return; }
+  draft = null; placing = false;
+  await loadHung(net, true);
+  side.scrollTop = at;
+}
+const keepDraft = more => said(() => send("PUT", `networks/${net.id}/sign-places`, { id: draft.id, name: draft.name, words: draft.words, main: draft.main, no_place: false, lon: draft.lon, lat: draft.lat, ...more }));
+function placeBox() {
+  const counts = new Map([...hung.places, ...hung.suggested].flatMap(p => p.words.map(w => [w.text, w.places])));
+  const others = [...counts.keys()].filter(w => !draft.words.includes(w)).sort((a, b) => a.localeCompare(b, "nb"));
+  return el("form", { class: "chosen place", onsubmit: e => { e.preventDefault(); keepDraft(); } },
+    el("button", { class: "close", type: "button", onclick: () => { draft = null; placing = false; drawPlaces(); draw(); } }, tx("Cancel")),
+    el("label", {}, tx("The name, as it is to stand on the signs"), el("input", { value: draft.name, maxlength: 80, required: "", oninput: e => { draft.name = e.target.value; drawPlaces(); } })),
+    el("div", {}, el("strong", {}, tx("Signs have it as")), el("ul", { class: "words" }, ...draft.words.map(w => el("li", {}, `${w} (${counts.get(w) ?? 0})`,
+      el("button", { type: "button", class: "off", title: tx("Not this place"), "aria-label": tx`Not this place: ${w}`, onclick: () => { draft.words = draft.words.filter(x => x !== w); draw(); } }, "×"))))),
+    el("select", { "aria-label": tx("Add a word that is the same place"), onchange: e => { if (e.target.value) { draft.words.push(e.target.value); draw(); } } },
+      el("option", { value: "" }, tx("Add a word that is the same place…")), ...others.map(w => el("option", { value: w }, `${w} (${counts.get(w)})`))),
+    el("div", { class: "quiet" }, draft.lon === null ? tx("Not placed on the map yet.") : draft.by === "map" ? tx("Placed where the map has the name.") : draft.by === "signs" ? tx("Placed where the distances on the signs agree.") : tx("Placed on the map."),
+      draft.of ? ` ${tx`${draft.agree} of ${draft.of} distances on the signs agree with that.`}` : ""),
+    el("button", { type: "button", class: "btn" + (placing ? " on" : ""), onclick: () => { placing = !placing; draw(); } }, placing ? tx("Now click in the map…") : draft.lon === null ? tx("Place it on the map") : tx("Place it elsewhere")),
+    el("label", { class: "check" }, el("input", { type: "checkbox", checked: draft.main ? "" : false, onchange: e => { draft.main = e.target.checked; drawPlaces(); } }), tx("A main place: signed from further off")),
+    el("div", { class: "place-error error", role: "alert" }),
+    el("div", { class: "buttons" }, el("button", { type: "submit", class: "btn main" }, tx("Save")),
+      draft.id ? el("button", { type: "button", class: "btn", onclick: () => said(() => send("DELETE", `networks/${net.id}/sign-places/${draft.id}`)) }, tx("Take it off the list"))
+        : el("button", { type: "button", class: "btn", title: tx("Words like Rundtur: they are left out of the checks"), onclick: () => keepDraft({ no_place: true, main: false, lon: null, lat: null }) }, tx("Not a place"))));
+}
+const placeRow = p => row(el("span", {}, p.main ? "★ " : "", p.name, p.words.length > 1 ? el("span", { class: "quiet" }, ` ${tx`written in ${p.words.length} ways`}`) : "", p.lon === null && !p.no_place ? el("span", { class: "quiet" }, ` · ${tx("not placed")}`) : "",
+    p.of && p.lon !== null ? el("span", { class: "quiet" }, ` · ${tx`${p.agree} of ${p.of} distances agree`}`) : ""),
+  many(p.signs, "place", "places"), () => { if (mayChange()) edit(p); else if (p.lon !== null) map.easeTo({ center: [p.lon, p.lat], zoom: 14, animate: !calm }); });
+let suggestedOpen = true;
+function placesBox() {
+  if (!hung || hung.problem || !(hung.places.length + hung.suggested.length)) return "";
+  const on = hung.places.filter(p => !p.no_place).sort((a, b) => b.main - a.main || b.signs - a.signs || a.name.localeCompare(b.name, "nb")), none = hung.places.filter(p => p.no_place), sure = hung.suggested.filter(s => s.sure);
+  return el("div", {}, el("h2", {}, tx("The places signs point to")),
+    el("p", { class: "quiet" }, tx("One name and one position for each. The signs are held against them, and new signs are to be made from them.")),
+    on.length ? el("ul", { id: "places-kept" }, ...on.map(placeRow)) : el("p", {}, tx("None is on the list yet.")),
+    hung.suggested.length ? el("details", { id: "places-suggested", open: suggestedOpen ? "" : false, ontoggle: e => { suggestedOpen = e.target.open; } }, el("summary", {}, tx`Suggested from the signs (${hung.suggested.length})`),
+      mayChange() && sure.length ? el("div", {}, el("button", { type: "button", class: "btn", onclick: e => { e.target.disabled = true; said(() => send("POST", `networks/${net.id}/sign-places/suggested`)); } }, tx`Keep the ${sure.length} where the map and the signs agree`)) : "",
+      el("ul", {}, ...hung.suggested.map(placeRow))) : "",
+    none.length ? el("details", {}, el("summary", {}, tx`Not places (${none.length})`), el("ul", {}, ...none.map(p => row(p.words.map(w => w.text).join(", ") || p.name, mayChange() ? tx("Put back") : "", () => { if (mayChange()) said(() => send("DELETE", `networks/${net.id}/sign-places/${p.id}`)); })))) : "");
+}
+async function loadHung(of, again = false) {
+  if (!again) hung = null;
   let got;
-  try { got = await get(`networks/${of.id}/signs`); } catch (err) { got = { problem: err.message, sites: [], checks: [] }; }
+  try { got = await get(`networks/${of.id}/signs`); } catch (err) { got = { problem: err.message, sites: [], checks: [], places: [], suggested: [] }; }
   if (net !== of) return;
   hung = got;
   await drawn;
   map.getSource("hung").setData({ type: "FeatureCollection", features: hung.sites.map(s => ({ type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { id: s.id, odd: s.odd } })) });
+  drawPlaces();
   draw();
 }
 
 function chosenBox() {
+  if (draft) return placeBox();
   if (!chosen) return "";
   const close = el("button", { class: "close", type: "button", onclick: () => choose(null) }, tx("Close"));
   if (chosen.what === "site") return siteBox(site(chosen.id), close);
@@ -148,7 +212,7 @@ function draw() {
     loose.length ? el("details", {}, el("summary", {}, tx`Not joined to the rest (${loose.length})`),
       el("div", { class: "quiet" }, tx("Trails that hang together with nothing else in the network: a gap in Turrutebasen, or a trail by itself.")),
       el("ul", {}, ...loose.map(s => row(whole(s), far(s.length_m), () => choose("stretch", s.id, true))))) : "",
-    hungBox(),
+    placesBox(), hungBox(),
     el("h2", {}, tx("Stretches, from junction to junction")), search, listBox,
     el("p", { class: "quiet" }, tx("Every trail DNT looks after inside the dashed line, as Turrutebasen has it. The names are those nearest on the map: they are not checked.")));
   drawList();
@@ -157,7 +221,7 @@ async function open(name) {
   const which = nets.find(n => n.name === name) || nets[0];
   side.replaceChildren(el("p", { class: "quiet" }, tx("Loading…")));
   try { net = await get(`networks/${which.id}`); } catch (err) { side.replaceChildren(el("p", { class: "error" }, err.message)); return; }
-  chosen = null; words = search.value = "";
+  chosen = null; draft = null; placing = false; words = search.value = "";
   loadHung(net);
   history.replaceState(null, "", `/nett?n=${encodeURIComponent(net.name)}${location.hash}`);
   document.title = `Stiflyt v2: ${net.name}`;
@@ -173,13 +237,15 @@ async function open(name) {
 }
 map.on("click", e => {
   if (!net) return;
+  if (placing) { draft.lon = Math.round(e.lngLat.lng * 1e6) / 1e6; draft.lat = Math.round(e.lngLat.lat * 1e6) / 1e6; draft.by = draft.of = null; placing = false; drawPlaces(); draw(); return; }
+  if (draft) return;      // what is being written is not lost by a click beside it
   const near = r => [[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]];
   const post = map.queryRenderedFeatures(near(4), { layers: ["hung"] })[0];
   if (post) { choose("site", post.properties.id); return; }
   const hit = map.queryRenderedFeatures(near(6), { layers: ["junctions"] })[0], line = hit || map.queryRenderedFeatures(near(5), { layers: ["stretches"] })[0];
   if (line) choose(hit ? "junction" : "stretch", line.properties.id); else if (chosen) choose(null);
 });
-map.on("mousemove", e => { map.getCanvas().style.cursor = map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers: ["hung", "junctions", "stretches"] }).length ? "pointer" : ""; });
+map.on("mousemove", e => { map.getCanvas().style.cursor = placing ? "crosshair" : map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers: ["hung", "junctions", "stretches"] }).length ? "pointer" : ""; });
 (async () => {
   try {
     me = await get("auth/me");

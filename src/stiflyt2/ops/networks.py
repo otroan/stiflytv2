@@ -75,8 +75,24 @@ def keep(conn, author, name: str, association: str, boundary: dict) -> str:
     return made
 
 
+_worked_out: dict[str, tuple[tuple, dict]] = {}      # the networks as last worked out, each with what it was made from
+
+
 def network(conn, network_id: str) -> dict:
-    """A network with its stretches and its junctions, as Turrutebasen has the trails now."""
+    """A network with its stretches and its junctions, as Turrutebasen has the trails now. Worked out in a few seconds and
+    then kept, until the trails, its boundary or the names it is told by are others. Not to be changed by who asks."""
+    made_from = conn.execute("""
+        SELECT n.said_at, n.name, (SELECT max(built_at) FROM source_index.index_state), (SELECT count(*) FROM source_index.trail_segment),
+               (SELECT max(updated_at) FROM core.place), (SELECT count(*) FROM core.place), (SELECT max(listed_at) FROM ops.utno_hut)
+        FROM ops.trail_network n WHERE n.id = %s""", (network_id,)).fetchone()
+    if made_from and (last := _worked_out.get(str(network_id))) and last[0] == made_from:
+        return last[1]
+    made = _work_out(conn, network_id)
+    _worked_out[str(network_id)] = (made_from, made)
+    return made
+
+
+def _work_out(conn, network_id: str) -> dict:
     found = [n for n in listed(conn) if n["id"] == str(network_id)]
     if not found:
         raise NotFound(tx("no such network"))

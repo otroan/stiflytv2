@@ -5,8 +5,8 @@ import psycopg
 import pytest
 from conftest import TEST_DB
 
-from stiflyt2.ops import hungsigns, networks
-from stiflyt2.refusals import Invalid, NotFound
+from stiflyt2.ops import hungsigns, networks, signplaces
+from stiflyt2.refusals import Conflict, Invalid, NotFound
 
 X, Y = 262000, 6655000       # in the wood north of Oslo, where the tests' data has nothing
 WHO = ["DNT | DNT Oslo og omegn"]
@@ -176,3 +176,68 @@ def test_what_is_no_export_is_refused(conn, tmp_path):
         hungsigns.read(file)
     with pytest.raises(Invalid, match="no sign in that"):
         hungsigns.take(conn, "Test Editor", [])
+
+
+def test_the_places_signs_point_to_are_suggested_by_the_signs_and_kept_by_a_person(conn):
+    # A trail 6 km long, a junction at each kilometre with a sign to its end, and one that is written otherwise.
+    trail(conn, "main", (0, 0), (6000, 0))
+    for i in range(6):
+        trail(conn, f"side{i}", (i * 1000, 0), (i * 1000, 300))
+    conn.execute("SET ROLE stiflyt2_owner")
+    conn.execute("INSERT INTO core.place (name, kind, geom, reviewed) VALUES ('Enden', 'hut', ST_SetSRID(ST_MakePoint(%s, %s), 25833), true)", (X + 6000, Y + 30))
+    conn.execute("SET ROLE stiflyt2_api")
+
+    def lonlat(x, y=0, srid=4326):
+        return conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 25833), %s::int) AS p) q", (X + x, Y + y, srid)).fetchone()
+
+    said = {0: [("Enden", 6.0), ("Rundtur", 9.0)], 1: [("Enden", 5.0)], 2: [("Enden (buss)", 4.0), ("Myra", 2.0)], 3: [("Enden", 3.0)], 4: [("Enden", 5.0), ("Myra", 0.5)]}
+    hungsigns.take(conn, "Test Editor", [
+        {"number": str(i), "spot": f"P{i}", "area": None, "status": "Ok", "arrow": "Høyre", "put_up": None, "checked": None,
+         "lines": [{"text": t, "km": km, "measured": None} for t, km in lines], "east": lonlat(i * 1000, 0, 25832)[0], "north": lonlat(i * 1000, 0, 25832)[1]}
+        for i, lines in said.items()])
+    made = wood(conn, 7000)
+    got = hungsigns.of_network(conn, made)
+    by = {s["name"]: s for s in got["suggested"]}
+    assert got["places"] == [] and list(by) == ["Enden", "Myra", "Rundtur"]
+    end = by["Enden"]
+    assert (end["signs"], end["by"], end["agree"], end["of"], end["sure"]) == (5, "signs", 4, 5, True)
+    assert end["words"] == [{"text": "Enden", "places": 4}, {"text": "Enden (buss)", "places": 1}]
+    assert by["Rundtur"]["no_place"] and by["Myra"]["by"] is None and not by["Myra"]["sure"]
+    # Those that are sure are kept in one go; the rest a person places, or says are none.
+    assert hungsigns.keep_suggested(conn, "Test Editor", made) == 1
+    signplaces.keep(conn, "Test Editor", made, None, "Myra", ["Myra"], main=True, at=lonlat(4500))
+    signplaces.keep(conn, "Test Editor", made, None, "Rundtur", ["Rundtur"], no_place=True, at=lonlat(0))
+    got = hungsigns.of_network(conn, made)
+    assert got["suggested"] == [] and [(p["name"], p["main"], p["no_place"], p["signs"]) for p in got["places"]] == [
+        ("Enden", False, False, 5), ("Myra", True, False, 2), ("Rundtur", False, True, 1)]
+    # Every sign is held against where the place is, on the middle of a stretch too: P4 is 2 km from the end, 0.5 from Myra.
+    assert [c["text"] for c in got["checks"] if c["kind"] == "distance"] == ["P4: Enden 5.0 km, by the trails about 2.0 km"]
+    assert [c["text"] for c in got["checks"] if c["kind"] == "lost"] == ["Myra: is on a sign at P2, and not at P3, the next on the way (1.5 km left)"]
+    assert not [c for c in got["checks"] if c["kind"] == "spelt"]
+    # A word goes to the place that is said to have it last; a name is one place's; what is dropped is suggested again.
+    myra = next(p for p in got["places"] if p["name"] == "Myra")["id"]
+    assert signplaces.keep(conn, "Test Editor", made, myra, "Store Myra", ["Myra", "Enden (buss)"], at=lonlat(4500)) == myra
+    assert {p["name"]: p["words"] for p in signplaces.kept(conn, made)} == {"Enden": ["Enden"], "Rundtur": ["Rundtur"], "Store Myra": ["Myra", "Enden (buss)"]}
+    with pytest.raises(Conflict, match="on the list already"):
+        signplaces.keep(conn, "Test Editor", made, None, "store myra", [])
+    with pytest.raises(Invalid, match="outside the network"):
+        signplaces.keep(conn, "Test Editor", made, None, "Langt borte", [], at=(5.0, 60.0))
+    signplaces.drop(conn, "Test Editor", made, myra)
+    assert {s["name"] for s in hungsigns.of_network(conn, made)["suggested"]} == {"Myra", "Enden (buss)"}
+    with pytest.raises(NotFound):
+        signplaces.drop(conn, "Test Editor", made, myra)
+
+
+def test_to_look_is_one_feature_and_to_say_what_signs_point_to_another(loaded, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from stiflyt2 import access
+    from stiflyt2.api import auth
+    from stiflyt2.api.app import create_app
+
+    nowhere = "/api/v1/networks/00000000-0000-0000-0000-000000000000/sign-places"
+    with TestClient(create_app()) as client:
+        for has, listed, kept in (((), 403, 403), (("networks",), 200, 403), (("networks", "network-signs"), 200, 404), (("networks", "signs", "routes"), 200, 403)):
+            monkeypatch.setattr(auth, "person_of", lambda request, has=has: access.Person("Somebody", "observer", features=frozenset(has)))
+            assert client.get("/api/v1/networks").status_code == listed, has
+            assert client.put(nowhere, json={"name": "Lilloseter"}).status_code == kept, has

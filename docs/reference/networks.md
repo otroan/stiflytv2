@@ -43,7 +43,7 @@ From the command line so far: the boundary is a GeoJSON file with one polygon, a
 ## Over the API
 
 `GET /api/v1/networks` lists them, `GET /api/v1/networks/{id}` gives one with its stretches and junctions; both for one
-with the feature. Nothing can be changed there.
+with the feature.
 
 ## The signs that hang there
 
@@ -74,9 +74,25 @@ None of these is sure to be wrong: a sign may mean a longer way, or the trail ma
 
 `GET /api/v1/networks/{id}/signs` gives the places, their signs and the checks.
 
+## The places the signs point to
+
+One list for each network (`stiflyt2/ops/signplaces.py`, `ops.sign_place`): a place has one name, one position, the words
+signs have for it now ("Rødtvet", "Rødtvedt (T-bane)"), and may be a **main** one, signed from further off. Words that
+are no place to come to (Rundtur) are said to be none, and are left out of the checks. A word is of one place only.
+
+A person keeps it; what the signs suggest is a draft. Words that are alike are put together, and placed where the
+distances on the signs agree, or where the map has the name. Each suggestion says how many of the distances agree with
+its position. Those where the map and most of the distances agree can be kept in one go; the rest are looked at one by
+one. A place on the list is where it is said to be, and every sign is held against that.
+
+One with the feature `networks` looks. To keep and change the list is a feature of its own, `network-signs`: one who
+looks after a town's trails may be given it without the mountains' signs or routes. Over the
+API: `places` and `suggested` of `GET …/signs`, and `PUT`, `DELETE` and `POST …/suggested` under
+`/api/v1/networks/{id}/sign-places`.
+
 ## What comes next
 
-This is to take the sign database's place. Then a person chooses where signs hang and what they say, as they can for the
-mountains' signs, and more often here; a rule only suggests. The database's areas (Lillomarka, Nordmarka S-O) are ready
+This is to take the sign database's place. Then a person chooses where signs hang, and which of the
+places on the list each points to; a rule only suggests. The database's areas (Lillomarka, Nordmarka S-O) are ready
 beats, each with those who may change it. Its photos of each place are not in the export. Not before those who use it
 have looked at this.

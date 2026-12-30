@@ -35,3 +35,14 @@ body.networks { height: 100vh; height: 100dvh; display: flex; flex-direction: co
 #net .chosen h3 { font-size: 15px; margin: 12px 0 0; }
 #net ul.odd { margin: 8px 0; padding-left: 18px; list-style: disc; font-size: 14px; }
 #net label.check { display: flex; align-items: center; gap: 8px; }
+/* The places signs point to: one being written. */
+#net .place label { display: block; font-size: 14px; color: var(--muted); }
+#net .place input:not([type=checkbox]) { display: block; width: 100%; font: 500 17px var(--tight); color: var(--ink); padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; margin: 2px 0 8px; }
+#net .place label.check { color: var(--ink); margin: 8px 0; font-size: 15px; }
+#net .place .words { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 6px; }
+#net .place .words li { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1px 4px 1px 10px; font-size: 14px; }
+#net .words button.off { display: inline; width: auto; border: 0; padding: 0 5px; color: var(--muted); }
+#net .btn { font: 500 15px var(--tight); padding: 6px 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; margin: 6px 6px 0 0; }
+#net .btn.main { background: #1565c0; border-color: #1565c0; color: #fff; }
+#net .btn.on { background: #f5c400; border-color: #f5c400; }
+#net .error { color: #b3141a; }

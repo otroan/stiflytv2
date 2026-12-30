@@ -1477,6 +1477,18 @@ if (await js(`(me.features || []).includes("networks")`) && !TOKEN) {
       await js(`choose("site", hung.sites[0].id, true)`);
       check("and a sign is shown as it hangs: its words, how far, and the way it points", await until(`/The walk hut/.test(side.querySelector(".chosen .board.left .lines")?.textContent || "") && /1.5/.test(side.querySelector(".chosen .board .lines").textContent)`, 10), await text("#net .chosen"));
     }
+    if (EDIT && await until(`hung && hung.suggested.length > 0`, 20)) {
+      await js(`side.querySelector("#places-suggested li button").click()`);
+      check("a place the signs suggest can be named, placed and kept", await until(`Boolean(side.querySelector("form.place input")) && /Signs have it as/.test(side.textContent)`, 10), await text("#net form.place"));
+      editing = true;
+      await js(`draft.lon = hung.sites[0].lon; draft.lat = hung.sites[0].lat; draft.main = true; side.querySelector("form.place").requestSubmit()`);
+      check("and is then on the list", await until(`side.querySelectorAll("#places-kept li").length === 1 && /The walk hut/.test(side.querySelector("#places-kept").textContent)`, 20), (await text("#net")).slice(0, 600));
+      await js(`side.querySelector("#places-kept li button").click()`);
+      await until(`Boolean(side.querySelector("form.place"))`, 10);
+      await js(`[...side.querySelectorAll("form.place button")].find(b => b.textContent === "Take it off the list").click()`);
+      check("and taken off it again", await until(`!side.querySelector("form.place") && !side.querySelector("#places-kept") && hung.suggested.length > 0`, 20), (await text("#net")).slice(0, 600));
+      editing = false;
+    }
     check("a search that finds nothing says so", await js(`/No stretch has those words/.test(listBox.textContent)`));
   }
   await open("");

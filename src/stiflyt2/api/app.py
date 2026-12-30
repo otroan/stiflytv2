@@ -306,7 +306,7 @@ def create_app() -> FastAPI:
     trailbase_api.register(app)
     winter_api.register(app, pool, writes)
     unnumbered_api.register(app, pool, writes)
-    networks_api.register(app, pool)
+    networks_api.register(app, pool, writes)
     huts_api.register(app, pool, writes)
     return app
 

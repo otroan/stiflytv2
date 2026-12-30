@@ -36,7 +36,7 @@ export STIFLYT2_API_DSN="dbname=stiflyt2_test user=stiflyt2_api $conn" STIFLYT2_
 import psycopg
 with psycopg.connect(dbname='stiflyt2_test', autocommit=True) as c:
     c.execute('SET ROLE stiflyt2_owner')
-    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field', 'authorities', 'admin', 'unnumbered', 'networks'):
+    for key in ('trips', 'presence', 'issues', 'photos', 'reports', 'landowners', 'planner', 'tracks', 'field', 'authorities', 'admin', 'unnumbered', 'networks', 'network-signs'):
         c.execute(\"INSERT INTO access.feature (key, state, by) VALUES (%s, 'all', 'the walk-through') ON CONFLICT (key) DO UPDATE SET state = 'all'\", (key,))
     # A trail of DNT's with no route number, beside the area's routes: one of their segments, moved 300 m.
     c.execute('RESET ROLE')
