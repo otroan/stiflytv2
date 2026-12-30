@@ -43,7 +43,20 @@ winter route's follows, and both are checked.
 - **Odd things to look at** says where a route of ours has a number
   Turrutebasen has for another line, or a code that is no number.
 
+## Every number of the country
+
+**Route numbers** in the person menu (`/rutenumre`, `domain/numberlist.py`), for everybody let in: every number and what
+has it, chosen among by words, area, association, state, season and whether it is gone through. What is asked for is in
+the address. **Download as Excel** gives every row of it, with a filter on each column: number, name, from, to, km,
+area, who looks after it, season, state, gone through, note, page on UT.no.
+
+A row is a route of ours, in use or withdrawn, or a number none of them has: one a route had before (and what that is
+now), one kept back, one only Turrutebasen has. An association is called as on DNT's own list, however it is spelt.
+The km are on foot; what is over water is left out.
+
 ## Over HTTP and for an assistant
+
+- `GET /api/v1/numbers?q=&area=&who=&state=&season=&done=&limit=`: the list; `GET /api/v1/numbers.xlsx` with the same.
 
 - `GET /api/v1/numbers/{area}`: the register of the area.
 - `GET /api/v1/numbers/{area}/next`: the next free number.

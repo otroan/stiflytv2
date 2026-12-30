@@ -311,7 +311,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
       register.replaceChildren(el("details", { open: opened.has(tx("Route numbers")) },
         el("summary", {}, tx`Route numbers (${reg.numbers.length})`),
         el("div", { class: "sub" }, tx`The next free number is ${reg.next}. A number is given once: not one a route of ours has or had, nor one Turrutebasen has for another line.`,
-          strays.length ? " " + tx`Turrutebasen has ${reg.not_numbers.length} routes here under a code that is no number: ${strays.join(", ")}.` : ""),
+          strays.length ? " " + tx`Turrutebasen has ${reg.not_numbers.length} routes here under a code that is no number: ${strays.join(", ")}.` : "", " ", el("a", { href: `/rutenumre?area=${area.toLowerCase()}`, target: "_blank", rel: "noopener" }, tx("As a list, and as Excel"))),
         keep,
         el("ul", {}, ...reg.numbers.map(n => el("li", { title: told(n) },
           el("span", { class: "code" }, n.code), el("span", { class: "grow", style: "white-space:normal" }, n.twice ? tx`${told(n)}: two routes of ours have it` : told(n)), letGo(n))))));

@@ -161,3 +161,45 @@ def test_a_route_of_ours_under_a_code_that_is_no_number_is_listed_last(conn):
     conn.execute("UPDATE core.route SET code = 'bre03', status = 'retired' WHERE id = %s", (made,))
     listed = numbers.register(conn, "bre")["numbers"]
     assert listed[-1]["code"] == "bre03" and listed[-1]["state"] == "withdrawn"
+
+
+def test_every_number_is_in_one_list_with_what_has_it(conn):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from stiflyt2 import say
+    from stiflyt2.domain import numberlist
+
+    a = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    b = routes.make(conn, candidate(conn, "bre22"), AUTHOR)
+    routes.update(conn, a, routes.detail(conn, a)["version"], AUTHOR, name="=Trial", maintainers=["DNT | DNT Oslo og Omegn"], utno_id=1234)
+    routes.update(conn, b, routes.detail(conn, b)["version"], AUTHOR, code=numbers.next_free(conn, "bre"))
+    now = routes.detail(conn, b)["code"]
+    kept = numbers.keep_back(conn, "bre", AUTHOR, "til en rute som kommer")["code"]
+    rows = numberlist.listed(conn)
+    by = {r["code"]: r for r in rows}
+    assert len(by) == len(rows)
+    first = by["bre18"]
+    assert (first["state"], first["name"], first["who"], first["utno"], first["open"], first["area_name"]) == ("in use", "=Trial", ["DNT Oslo og Omegn"], 1234, "bre18", "Breheimen")
+    assert first["metres"] == routes.detail(conn, a)["length"]["on_foot_m"]
+    assert (by["bre22"]["state"], by["bre22"]["note"], by["bre22"]["open"]) == ("before", f"now {now}", now)
+    assert by[kept]["state"] == "kept back" and "til en rute som kommer" in by[kept]["note"]
+    assert by["bre8v"]["season"] == "winter" and by["bre8v"]["state"] == "turrutebasen"
+    order = [r["code"] for r in rows if r["area"] == "bre" and r["season"] == "summer" and numbers.parse(r["code"]) and not numbers.parse(r["code"])[2]]
+    assert order == sorted(order, key=lambda c: numbers.parse(c)[1])           # by the number: bre9 before bre18
+    routes.retire(conn, a, AUTHOR)
+    # Withdrawn, made again and withdrawn again: one number, once.
+    routes.retire(conn, routes.make(conn, candidate(conn, "bre18"), AUTHOR), AUTHOR)
+    assert [r["state"] for r in numberlist.listed(conn) if r["code"] == "bre18"] == ["withdrawn"]
+    # Chosen among, by everything at once; every word is to be there.
+    def ask(**k):
+        return [r["code"] for r in numberlist.chosen(rows, **k)]
+
+    assert ask(words="trial OSLO") == ["bre18"] and ask(words="trial bergen") == [] and ask(state="kept back", area="BRE") == [kept]
+    assert "bre18" in ask(who="DNT Oslo og Omegn", state="in use") and "bre8v" in ask(season="winter") and "bre18" in ask(done=False)
+    with say.speaking("nb"):
+        sheet = load_workbook(BytesIO(numberlist.workbook([first, by["bre22"]]))).active
+    table = list(sheet.iter_rows(values_only=True))
+    assert table[0][:5] == ("Nummer", "Navn", "Fra", "Til", "Km") and table[1][0] == "bre18" and table[1][1] == "'=Trial"      # no formula
+    assert table[1][8:10] == ("I bruk", "Nei") and table[1][11].endswith("/1234") and table[2][9] is None and sheet.auto_filter.ref == "A1:L3"

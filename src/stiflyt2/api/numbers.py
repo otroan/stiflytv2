@@ -6,19 +6,33 @@ or its code changed (`domain/numbers.py`), for whoever does it.
 """
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Path, Query, Response
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from stiflyt2.api import auth, mcp
+from stiflyt2 import seasons
+from stiflyt2.api import auth, kept, mcp
 from stiflyt2.api.params import AreaPath
-from stiflyt2.domain import numbers
+from stiflyt2.domain import numberlist, numbers
 
 V1 = "/api/v1/numbers"
 May = Annotated[str, Depends(auth.may("numbers"))]
 Code = Annotated[str, Path(max_length=40)]
+
+
+State = Literal["in use", "discontinued", "unpublished", "sketch", "withdrawn", "before", "kept back", "turrutebasen"]
+
+
+class Asked:
+    """What of the list a person has asked for: the same for the page and for the workbook."""
+
+    def __init__(self, q: Annotated[str | None, Query(max_length=200, description="Words: of a number, a name, a place, an association")] = None,
+                 area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None, who: Annotated[str | None, Query(max_length=200)] = None,
+                 state: State | None = None, season: seasons.Season | None = None, done: bool | None = None) -> None:
+        self.by = {"words": q, "area": area, "who": who, "state": state, "season": season, "done": done}
 
 
 class KeepBack(BaseModel):
@@ -27,6 +41,31 @@ class KeepBack(BaseModel):
 
 
 def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
+    def of_all(conn) -> list[dict]:
+        return kept.answer(conn, "numberlist", (), lambda: numberlist.listed(conn))
+
+    @app.get(V1)
+    def every_number(asked: Annotated[Asked, Depends()], limit: Annotated[int, Query(ge=1, le=5000)] = 300) -> dict:
+        """Every route number of the country, by what has it: the first of those asked for, how many there are and how far
+        they go. `choices`: the areas, associations and states there are to choose among. With an area: its next free number."""
+        with read.connection() as conn:
+            rows = of_all(conn)
+            free = numbers.next_free(conn, asked.by["area"]) if asked.by["area"] else None
+        found = numberlist.chosen(rows, **asked.by)
+        states = {s: sum(r["state"] == s for r in rows) for s in numberlist.STATES}
+        return {"count": len(found), "metres": sum(r["metres"] or 0 for r in found if r["state"] == "in use"), "next": free, "rows": found[:limit], "choices": {
+            "areas": [{"area": a, "name": n} for a, n in sorted({(r["area"], r["area_name"] or "") for r in rows})],
+            "who": sorted({w for r in rows for w in r["who"]}), "states": {s: n for s, n in states.items() if n}}}
+
+    @app.get("/api/v1/numbers.xlsx")
+    def as_workbook(asked: Annotated[Asked, Depends()]) -> Response:
+        """The same as an Excel list, every row of it."""
+        with read.connection() as conn:
+            found = numberlist.chosen(of_all(conn), **asked.by)
+        name = "-".join(filter(None, ("rutenumre", asked.by["area"], date.today().isoformat())))
+        return Response(numberlist.workbook(found), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
+
     @app.get(f"{V1}/{{area}}")
     def area_register(area: AreaPath) -> dict:
         """The numbers of an area: what has each, numbers that are none, and the next free one."""

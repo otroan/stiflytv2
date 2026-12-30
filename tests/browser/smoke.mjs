@@ -1469,6 +1469,19 @@ if (await until(`typeof over !== "undefined" && Boolean(over) && Boolean(documen
   check("and English is chosen again", await until(`typeof TEXTS !== "undefined" && TEXTS === null && document.documentElement.lang === "en" && document.getElementById("tab-routes").textContent === "Routes"`, 30));
 }
 
+// Every route number of the country: chosen among, and the same as an Excel list.
+if (!TOKEN) {
+  await open("rutenumre");
+  check("the route numbers are listed, those in use first asked for", await until(`document.querySelectorAll("#numbers tbody tr").length > 0 && /numbers?/.test(document.getElementById("said").textContent) && location.search === "?state=in+use"`, 30), (await text("#numbers")).slice(0, 200));
+  const every = await js(`document.querySelectorAll("#numbers tbody tr").length`);
+  await js(`(() => { const s = [...document.querySelectorAll("#numbers .ask select")][2]; s.value = ""; s.dispatchEvent(new Event("change")); })()`);
+  check("and all of them, with those only Turrutebasen has", await until(`document.querySelectorAll("#numbers tbody tr").length > ${every} && /Only in Turrutebasen/.test(document.querySelector("#numbers table").textContent)`, 20), (await text("#said")));
+  await js(`(() => { const b = document.querySelector("#numbers input[type=search]"); b.value = "no such number"; b.dispatchEvent(new Event("input")); })()`);
+  check("words choose among them, in the address too", await until(`document.querySelectorAll("#numbers tbody tr").length === 0 && /q=no\\+such/.test(location.search)`, 15), await js("location.search"));
+  check("the Excel list is of the same", await js(`/numbers\\.xlsx\\?q=no/.test(document.getElementById("xlsx").href)`) && await js(`fetch(document.getElementById("xlsx").href).then(r => r.ok && /spreadsheetml/.test(r.headers.get("content-type")))`));
+  await open("");
+}
+
 // The trail networks (the feature `networks`): a wood's trails from junction to junction, in a list and on the map.
 await until(`typeof me !== "undefined" && Array.isArray(me.features)`, 20);
 if (await js(`(me.features || []).includes("networks")`) && !TOKEN) {

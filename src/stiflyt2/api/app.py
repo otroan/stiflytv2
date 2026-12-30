@@ -163,6 +163,11 @@ def create_app() -> FastAPI:
         """The trail networks near the towns, on a map (the feature `networks`): /nett?n=Lillomarka."""
         return pages.page(request, "networks.html")      # one page: its words are put into the language chosen as it loads
 
+    @app.get("/rutenumre", include_in_schema=False)
+    def numbers_page(request: Request) -> Response:
+        """Every route number of the country, to look among and to take out as an Excel list."""
+        return pages.page(request, "numbers.html")       # one page: its words are put into the language chosen as it loads
+
     @app.get("/kom-i-gang", include_in_schema=False)
     def getting_started(request: Request) -> Response:
         """Getting started: what an area contact or a route inspector does on the front page."""

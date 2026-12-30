@@ -61,7 +61,7 @@ def test_the_pages_load_what_is_kept_and_answer_unchanged(client):
 
 def test_the_logo_of_every_page_leads_to_the_front_page_and_no_link_of_its_own_does(client):
     """The way back to the front page is the logo, on every page and in both languages: no link of its own for it."""
-    for at in ("/", "/ruter", "/om", "/hjelp", "/kom-i-gang", "/guide", "/bok", "/admin", "/nett"):
+    for at in ("/", "/ruter", "/om", "/hjelp", "/kom-i-gang", "/guide", "/bok", "/admin", "/nett", "/rutenumre"):
         for lang in ("en", "nb"):
             html = client.get(at, headers={**PAGE, "X-Stiflyt-Lang": lang}).text
             assert re.search(r'<a class="(plate|home)" href="/"', html), (at, lang)

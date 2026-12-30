@@ -76,3 +76,18 @@ body.admin tr.editing td { background: #f5f7f8; }
 body.admin .add-person { margin: 6px 0 10px; }
 body.admin .said { margin-top: 6px; font-size: 14px; }
 
+
+/* Every route number (/rutenumre). */
+body.numbers .ask { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 14px 0; }
+body.numbers .ask label { display: flex; flex-direction: column; font-size: 14px; color: var(--muted); }
+body.numbers .ask label.wide { flex: 1 1 18rem; }
+body.numbers .ask select, body.numbers .ask input { font: 16px var(--body); color: var(--ink); padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; max-width: 17rem; background: #fff; }
+body.numbers .ask input { max-width: none; }
+body.numbers .result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+body.numbers .btn { display: inline-block; font: 500 16px var(--tight); padding: 7px 14px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); text-decoration: none; cursor: pointer; }
+body.numbers .btn.main { background: var(--path); border-color: var(--path); color: #fff; }
+body.numbers td.code { font: 600 16px var(--tight); white-space: nowrap; }
+body.numbers tr.aside td { color: var(--muted); }
+body.numbers thead th { position: sticky; top: 0; background: #fff; }
+body.numbers .error { color: #b3141a; }
+body.numbers td:nth-child(4) { min-width: 13rem; }
