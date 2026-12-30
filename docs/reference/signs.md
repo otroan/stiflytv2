@@ -118,6 +118,17 @@ on paths.
   panel and a line over the map say which way each would point from there
   (`POST /api/v1/signs/posts/{key}/arrows`). On the other side of the path
   they turn.
+- A post is **verified** when a person says that somebody has looked at
+  where it stands and that its arrows are right from there. Until then its
+  arrows have a question mark, in the panel, on the map (the post is dashed)
+  and on the field sheet, which asks for it with boxes to tick. Placing a
+  post does not verify it, and moving one that was verified undoes it. An
+  arrow said by hand is not in doubt. It stops nothing: an order says how
+  many of its arrows are not verified. (December 2026: held against 122
+  arrows that hang in Rondane and Breheimen, 59 of those worked out from an
+  assumed post were right. The other way round is as likely.) The list can
+  show the sites that are verified, or those that are not. The posts of a
+  trail network's signs are the same.
 - A post that a person has placed **remembers** which way its signs point.
   An arrow is worked out from the routes each time, so a route that is
   mended (a stretch laid on a path, a junction moved) can turn one. The

@@ -99,6 +99,14 @@ def _status(sign: dict) -> str:
         ", endret siden" if before["changed"] else "")
 
 
+def _verify(post: dict) -> str:
+    """What to look at by a post nobody has verified, with boxes to tick."""
+    if post["verified"] or not any(g["unsure"] for g in post["signs"] if not g["taken_out"]):
+        return ""
+    return ('<p class="verify"><b>Ikke verifisert.</b> Pilene med ? er regnet ut fra hvor stolpen antas å stå. Stå i krysset og se på stolpen: '
+            '<span class="box"></span> pilene stemmer <span class="box"></span> stolpen står på den andre siden, og pilene skal være motsatt</p>')
+
+
 def _site(conn, site: dict) -> str:
     said = escape
     label = site["name"] or ("Skiltsted på " if site["free"] else "Kryss ") + ", ".join(site["routes"]) + (
@@ -117,10 +125,11 @@ def _site(conn, site: dict) -> str:
             rows.append(
                 f'<tr><td class="tick"></td><td class="text">{"<br>".join(said(line["text"] or "(uten navn)") for line in signs.lines(sign))}</td>'
                 f'<td class="km">{"<br>".join(said(signs.km_text(line["km"])) for line in signs.lines(sign))}</td>'
-                f'<td class="arrow">{ARROW.get(sign["direction"], "")} {said(sign["direction"] or "")}</td>'
+                f'<td class="arrow">{ARROW.get(sign["direction"], "")} {said(sign["direction"] or "")}{"?" if sign["unsure"] else ""}</td>'
                 f'<td>{said(sign["colour"])}</td><td>{said(", ".join(sign["routes"]))}</td><td>{said(_status(sign))}</td></tr>')
         tables.append(
-            f'<h2>Stolpe {n}<span> {said(post["utm"])}{"" if not post["assumed"] else ", antatt plassering"}</span></h2>'
+            f'<h2>Stolpe {n}<span> {said(post["utm"])}{", verifisert" if post["verified"] else ", antatt plassering" if post["assumed"] else ", plassert, ikke verifisert"}</span></h2>'
+            f'{_verify(post)}'
             '<table><thead><tr><th>Oppe</th><th>Tekst på skiltet</th><th>Km</th><th>Pil</th><th>Farge</th><th>Ruter</th>'
             f'<th>Status</th></tr></thead><tbody>{"".join(rows) or "<tr><td colspan=7>Ingen skilt.</td></tr>"}</tbody></table>')
     back = "<br>".join(said(line) for line in site["back_text"].splitlines())
@@ -183,6 +192,7 @@ def page(conn, area: str, site: str | None = None, order: int | None = None,
   th, td {{ border: 1px solid #9aa5ad; padding: 4px 6px; text-align: left; vertical-align: top; }}
   th {{ font-weight: 600; background: #f1f4f6; }}
   td.tick {{ width: 34px; }} td.text {{ font-weight: 600; }} td.km {{ white-space: nowrap; text-align: right; }} td.arrow {{ white-space: nowrap; }}
+  .verify {{ margin: 2px 0 6px; padding: 5px 8px; border: 1.5px dashed #16242e; }} .box {{ display: inline-block; width: 12px; height: 12px; border: 1.5px solid #16242e; margin: 0 3px 0 10px; vertical-align: -1px; }}
   .notes {{ height: 70px; border: 1px solid #9aa5ad; }}
   @media print {{ .tools {{ display: none; }} .sheet {{ margin: 0 auto; }} th {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }} }}
 </style></head>

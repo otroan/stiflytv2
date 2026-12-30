@@ -50,6 +50,7 @@ class Post(BaseModel):
     name_sign: bool | None = None               # a sign with the place's name on top of the post
     name_text: Annotated[str, Field(max_length=120)] | None = None      # what it says, if not the site's name
     name_to_order: bool | None = None
+    verified: bool | None = None                # true: somebody has looked at where it stands, and its arrows are right
     arrows_right: bool | None = None            # true: its arrows are right as they are now, though one has turned
 
 

@@ -159,6 +159,23 @@ def test_the_arrows_that_hang_there_tell_where_the_post_stands(net):
             (hangs, hangs), ({"høyre": "venstre", "venstre": "høyre"}[hangs],) * 2]
 
 
+def test_a_post_is_verified_as_in_the_mountains(net):
+    c, n, ids = net
+    own = netsigns.add_site(c, BY, n, graph(c, n), *lonlat(c, 2000), "Krysset")
+    netsigns.add_sign(c, BY, n, own, [{"place": ids["Enden"]}])
+    netsigns.add_sign(c, BY, n, own, [{"place": ids["Starten"]}], direction="venstre")
+    s = site_of(c, n, own)
+    assert s["post"]["verified"] is None and [g["unsure"] for g in s["signs"]] == [True, False]      # said by hand: no doubt
+    with pytest.raises(Invalid, match="only then"):
+        netsigns.set_site(c, BY, n, own, graph(c, n), verified=True)
+    at = (s["post"]["lon"], s["post"]["lat"])
+    netsigns.set_site(c, BY, n, own, graph(c, n), post=at, verified=True)
+    s = site_of(c, n, own)
+    assert s["post"]["verified"]["by"] == BY and not any(g["unsure"] for g in s["signs"])
+    netsigns.set_site(c, BY, n, own, graph(c, n), post=at)
+    assert site_of(c, n, own)["post"]["verified"] is None
+
+
 def test_what_cannot_be_said_is_refused(net):
     c, n, _ = net
     with pytest.raises(Invalid, match="no trail of the network"):

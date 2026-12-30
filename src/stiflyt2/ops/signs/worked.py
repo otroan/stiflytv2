@@ -75,7 +75,7 @@ def _said(conn, season: str, net: _Network | None = None) -> dict:
     site_rows = _rows(conn, "SELECT * FROM ops.sign_site WHERE season = %(s)s ORDER BY updated_at DESC", {"s": season})
     post_rows = _rows(conn, """
         SELECT id, node_id, no, taken_out, name_sign, name_text, name_to_order, name_up_order, updated_at,
-               ST_X(geom) AS x, ST_Y(geom) AS y, arrows
+               ST_X(geom) AS x, ST_Y(geom) AS y, arrows, verified_at, verified_by
         FROM ops.sign_post WHERE season = %(s)s ORDER BY updated_at DESC""", {"s": season})
     sign_rows = _rows(conn, "SELECT * FROM ops.sign WHERE season = %(s)s ORDER BY updated_at DESC", {"s": season})
     spots = {i for (i,) in conn.execute("SELECT id::text FROM ops.sign_point WHERE NOT removed")}
@@ -286,7 +286,7 @@ def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
                 if no > 1 and row.get("x") is None:
                     at = (at[0] + 2.0 * (no - 1), at[1])
                 by_no[no] = {"key": in_season(f"{post['node']}:{no}", season), "node": in_season(post["node"], season), "no": no, "at": at,
-                             "assumed": row.get("x") is None, "taken_out": bool(row.get("taken_out")), "signs": [],
+                             "assumed": row.get("x") is None, "verified": made.verified(row), "taken_out": bool(row.get("taken_out")), "signs": [],
                              "_arrows": row.get("arrows") if row.get("x") is not None else None,
                              # A sign with the place's name and no arrow, where a person has said the post has one.
                              "name_sign": {"key": in_season(f"{post['node']}:{no}|name", season), "text": row.get("name_text") or name,
@@ -347,6 +347,9 @@ def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
                     "unnamed": not (own.get("text") or sign["name"]), "taken_out": bool(own.get("taken_out")),
                     "ordered": None, "_alone": alone})
             posts.extend(by_no.values())
+        for post in posts:
+            for sign in post["signs"]:
+                sign["unsure"] = made.unsure(sign["direction"], by_hand="direction" in sign["by_hand"], verified=post["verified"])
         for post in posts:          # two signs on a post that say the same are told apart by their routes
             texts = [s["text"] for s in post["signs"] if not s["taken_out"]]
             for sign in post["signs"]:
@@ -394,6 +397,7 @@ def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
                            for s in out for p in s["posts"]),
                        "name_signs": sum(bool(p["name_sign"]) and not p["taken_out"] for s in out for p in s["posts"]),
                        "unnamed": sum(s["unnamed"] for s in signs),
+                       "verified": sum(bool(p["verified"]) and not p["taken_out"] for s in out for p in s["posts"]),
                        "turned": sum(bool(s.get("turned")) for s in signs),
                        "changed_since_ordered": sum(bool(s["ordered"] and s["ordered"]["changed"]) for s in signs)}},
             said, found - {None})

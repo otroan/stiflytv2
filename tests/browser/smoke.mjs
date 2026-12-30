@@ -1418,6 +1418,16 @@ if (EDIT) {
     check("and saved, the site is left without a question", await until(`!open && !document.getElementById("leave").open`, 10));
     await clickOn(`document.querySelector("#undo button.link")`);
     check("Undo still takes a saved decision back: the trial leaves the order as it was", await until(`Boolean(found)`, 5) && await (async () => { for (let i = 0; i < 40; i++) { if (await onOrder() === before) return true; await sleep(250); } return false; })());
+    // A post nobody has verified: its arrows have a question mark, till a person says that they are right.
+    const doubtful = await js(`(found.sites.find(s => s.posts.some(q => !q.taken_out && !q.verified && q.signs.some(g => g.unsure))) || {}).key || null`);
+    if (doubtful) {
+      await js(`openSite(${JSON.stringify(doubtful)})`);
+      check("an arrow from a post nobody has verified is in doubt, in the panel and on the map", await until(`document.querySelectorAll("#panel .plate .doubt").length > 0 && Boolean(document.querySelector(".stake.unverified"))`, 20), await text("#panel .post"));
+      await clickOn(`[...document.querySelectorAll("#panel .post button")].find(x => x.textContent === "Verified: the arrows are right")`);
+      check("said to be verified, it no longer is, and the site says by whom", await until(`Boolean(document.querySelector(".stake.verified")) && /verified by/.test(document.querySelector("#panel .post h3").textContent)`, 20), await text("#panel .post"));
+      await clickOn(`[...document.querySelectorAll("#undo .unsaved button")].find(x => x.textContent === "Discard")`);
+      check("and taken back, it is in doubt again", await until(`pending.changes.length === 0 && Boolean(document.querySelector(".stake.unverified"))`, 20), await text("#undo"));
+    }
   } else console.log("    (no sign that can be chosen at the first sign site: the item of work among the signs is not tried)");
   editing = false;
 } else console.log("    (not asked to change anything: undo, redo, dragging, places, saving, changing route and signs are not tried)");

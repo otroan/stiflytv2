@@ -779,3 +779,37 @@ def test_a_sign_with_more_lines_than_one_is_ordered_and_told_as_any_other(conn):
         with pytest.raises(Invalid, match=why), conn.transaction():
             made.take_out(conn, AUTHOR, "lillomarka", wrong, unmarked.extend)
     assert "net:1" not in str(signs.listing(conn, "bre")["sites"])
+
+
+def test_a_post_is_verified_by_a_person_and_until_then_its_arrows_are_in_doubt(conn):
+    """Held against signs that hang there, half the arrows of posts that were only assumed to stand came out wrong."""
+    from stiflyt2.ops import sheet
+
+    routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+
+    def first():
+        found = signs.listing(conn, "bre")
+        site = next(s for s in found["sites"] if any(g["direction"] for p in s["posts"] for g in p["signs"]))
+        return found["totals"], site, site["posts"][0]
+
+    totals, site, post = first()
+    assert totals["verified"] == 0 and post["verified"] is None and all(g["unsure"] == bool(g["direction"]) for g in post["signs"])
+    page = sheet.page(conn, "bre", site["key"])
+    assert "Ikke verifisert" in page and "høyre?" in page or "venstre?" in page
+    # Only one that is said to stand somewhere can be verified: as the page does, both at once.
+    with pytest.raises(Invalid, match="only then"), conn.transaction():
+        signs.set_post(conn, post["key"], AUTHOR, verified=True)
+    signs.set_post(conn, post["key"], AUTHOR, lon=post["lon"], lat=post["lat"], verified=True)
+    totals, _, now = first()
+    assert totals["verified"] == 1 and now["verified"]["by"] == AUTHOR and not any(g["unsure"] for g in now["signs"])
+    assert [g["direction"] for g in now["signs"]] == [g["direction"] for g in post["signs"]]
+    assert "Ikke verifisert" not in sheet.page(conn, "bre", site["key"])
+    # Moved, it is in doubt again; so is one put back to where it is assumed to stand. An arrow said by hand is not.
+    signs.set_post(conn, post["key"], AUTHOR, lon=post["lon"], lat=post["lat"])
+    now = first()[2]
+    assert now["verified"] is None and not now["assumed"]
+    signs.set_sign(conn, now["signs"][0]["key"], AUTHOR, direction="venstre")
+    assert first()[2]["signs"][0]["unsure"] is False
+    signs.set_post(conn, post["key"], AUTHOR, lon=post["lon"], lat=post["lat"], verified=True)
+    signs.set_post(conn, post["key"], AUTHOR, verified=False)
+    assert first()[2]["verified"] is None and not first()[2]["assumed"]

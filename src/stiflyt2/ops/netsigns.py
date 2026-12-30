@@ -52,7 +52,7 @@ def listing(conn, network_id: str, graph: Graph, places: list[dict], first: int 
     sites = []
     for n, s in enumerate(_rows(conn, """
             SELECT s.id::text AS own, s.name, s.back_text, ST_X(ST_Transform(s.at, 4326)) AS lon, ST_Y(ST_Transform(s.at, 4326)) AS lat,
-                   ST_X(ST_Transform(s.post, 4326)) AS post_lon, ST_Y(ST_Transform(s.post, 4326)) AS post_lat, ST_Covers(n.geom, s.at) AS inside
+                   ST_X(ST_Transform(s.post, 4326)) AS post_lon, ST_Y(ST_Transform(s.post, 4326)) AS post_lat, ST_Covers(n.geom, s.at) AS inside, s.verified_at, s.verified_by
             FROM ops.net_site s JOIN ops.trail_network n ON n.id = s.network_id WHERE n.id = %s ORDER BY lower(s.name), s.id""", (network_id,)), start=first):
         spot, ways = graph.ways(s["lon"], s["lat"])
         off, start = graph.nearest(graph.flat(s["lon"], s["lat"]))
@@ -61,9 +61,11 @@ def listing(conn, network_id: str, graph: Graph, places: list[dict], first: int 
         lon, lat = graph.lonlat(post)
         near = min(((math.dist(graph.flat(s["lon"], s["lat"]), p), j) for j, p in graph.meeting.items()), default=(math.inf, None))
         site = {**{k: s[k] for k in ("own", "name", "back_text", "inside")}, "id": n, "area": None, "lon": s["lon"], "lat": s["lat"],
-                "post": {"lon": lon, "lat": lat, "assumed": assumed}, "off_m": round(off) if off < math.inf else None,
+                "post": {"lon": lon, "lat": lat, "assumed": assumed, "verified": made.verified(s)}, "off_m": round(off) if off < math.inf else None,
                 "junction": near[1] if near[0] <= FROM_JUNCTION_M else None, "from": spot, "start": start, "far": graph.far(start)}
         site["signs"] = [_as_it_is(g, known, away, ways, spot, post, settings, before) for g in signs[s["own"]]]
+        for g in site["signs"]:
+            g["unsure"] = made.unsure(g["direction"], by_hand=g["arrow_by_hand"], verified=site["post"]["verified"])
         site["could"] = _could(known, away, ways, site["signs"], settings)
         sites.append(site)
     all_signs = [g for s in sites for g in s["signs"]]
@@ -208,9 +210,10 @@ def add_site(conn, author, network_id: str, graph: Graph, lon: float, lat: float
 
 
 def set_site(conn, author, network_id: str, site_id: str, graph: Graph, *, name: str | None = None, back_text: str | None = None,
-             at: tuple[float, float] | None = None, post: tuple[float, float] | None = None, assumed: bool = False) -> None:
+             at: tuple[float, float] | None = None, post: tuple[float, float] | None = None, assumed: bool = False,
+             verified: bool | None = None) -> None:
     """Say something else of a sign place: its name, what is on the back of its signs (empty: its name), where it is, and
-    where its post stands (or that nobody has said: `assumed`)."""
+    where its post stands (or that nobody has said: `assumed`), and that somebody has looked (`verified`)."""
     _site(conn, network_id, site_id)
     said: dict = {}
     if name is not None:
@@ -229,6 +232,14 @@ def set_site(conn, author, network_id: str, site_id: str, graph: Graph, *, name:
         said.setdefault("post", None)
         if said["post"] is None:
             conn.execute("UPDATE ops.net_site SET post = NULL WHERE id = %s", (site_id,))
+    if post or assumed or at:       # as for the mountains' posts: moved, it is not verified until that is said again
+        conn.execute("UPDATE ops.net_site SET verified_at = NULL, verified_by = NULL WHERE id = %s", (site_id,))
+    if verified is not None:
+        if verified and not conn.execute("SELECT 1 FROM ops.net_site WHERE id = %s AND post IS NOT NULL", (site_id,)).fetchone():
+            raise Invalid(tx("say where the post stands: only then can it be verified"))
+        said["verified"] = verified
+        conn.execute("UPDATE ops.net_site SET verified_at = CASE WHEN %(v)s THEN now() END, verified_by = CASE WHEN %(v)s THEN %(who)s END WHERE id = %(id)s",
+                     {"v": verified, "who": str(author), "id": site_id})
     if said:
         conn.execute("UPDATE ops.net_site SET said_at = now(), said_by = %s WHERE id = %s", (str(author), site_id))
         _site_event(conn, author, site_id, "net_site.changed", said)

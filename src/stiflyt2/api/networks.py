@@ -54,6 +54,7 @@ class Site(BaseModel):
     at: Spot | None = Field(None, description="Where it is on the trails")
     post: Spot | None = Field(None, description="Where the post stands: the arrows follow")
     assumed: bool = Field(False, description="Nobody has said where the post stands")
+    verified: bool | None = Field(None, description="Somebody has looked at where the post stands, and its arrows are right")
 
 
 class Line(BaseModel):
@@ -167,7 +168,7 @@ def register(app: FastAPI, read: ConnectionPool, write: ConnectionPool) -> None:
         """Say something else of a sign place: its name, the back of its signs, where it is, where its post stands."""
         return change(author, lambda conn: netsigns.set_site(
             conn, author, str(network_id), str(site_id), graph(conn, network_id), name=body.name, back_text=body.back_text,
-            at=body.at and (body.at.lon, body.at.lat), post=body.post and (body.post.lon, body.post.lat), assumed=body.assumed))
+            at=body.at and (body.at.lon, body.at.lat), post=body.post and (body.post.lon, body.post.lat), assumed=body.assumed, verified=body.verified))
 
     @app.delete(f"{V1}/{{network_id}}/sites/{{site_id}}")
     def drop_site(network_id: UUID, site_id: UUID, author: Says) -> dict:

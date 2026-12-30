@@ -211,6 +211,13 @@ form.edit .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
          font: 700 12px/16px var(--tight); text-align: center; }
 .stake.assumed { background: #fff; color: #3c3226; border-color: #6b5a43; }
 .stake.fixed { cursor: default; }
+.stake.unverified { border-style: dashed; }
+.stake.verified { background: #0b7a3b; border-color: #fff; color: #fff; }
+/* An arrow from a post nobody has verified: it may be the other way. */
+.plate .doubt { flex: none; font: 700 17px/1 var(--tight); font-style: normal; color: #b3141a; }
+.plate.grønn .doubt { color: #ffe08a; }
+.unverified { margin: 4px 0 8px; font-size: 14px; }
+.tag.ok { background: #d9f0e1; color: #0b5d2a; }
 /* Issues and notices (the feature `issues`): amber is work on a route, red a notice to walkers, grey what is done. */
 .notice-box { margin: 8px 0 10px; padding: 8px 10px; border-left: 4px solid #c62828; background: #fdf0f0; border-radius: 2px; }
 .notice-box.warning { border-left-color: #ef8f00; background: #fff6e6; }

@@ -148,9 +148,9 @@ function drawMap() {
     for (const post of site ? site.posts : []) {
       if (post.taken_out) continue;
       const number = site.posts.indexOf(post) + 1;
-      const stake = el("div", { class: `stake${post.assumed ? " assumed" : ""}${me.operates ? "" : " fixed"}`,
-        title: tx`Post ${number}${post.assumed ? tx(", where it is assumed to stand") : ""}${me.operates ? tx(". Drag it to where it stands: the arrows follow.") : ""}` },
-        site.posts.length > 1 ? String(number) : "");
+      const stake = el("div", { class: `stake${post.assumed ? " assumed" : ""}${post.verified ? " verified" : " unverified"}${me.operates ? "" : " fixed"}`,
+        title: tx`Post ${number}${post.verified ? tx(", verified") : post.assumed ? tx(", where it is assumed to stand") : tx(", not verified")}${me.operates ? tx(". Drag it to where it stands: the arrows follow.") : ""}` },
+        `${site.posts.length > 1 ? number : ""}${post.verified ? "" : "?"}`);
       const marker = new maplibregl.Marker({ element: stake, draggable: me.operates }).setLngLat([post.lon, post.lat]).addTo(map);
       marker.on("drag", () => arrowsAhead(site, post, marker.getLngLat()));       // the arrows follow while it is held
       marker.on("dragend", () => { aheadDone(); const at = marker.getLngLat(); change(() => send("PATCH", `signs/posts/${post.key}`, { lon: at.lng, lat: at.lat })); });

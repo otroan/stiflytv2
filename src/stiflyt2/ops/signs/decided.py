@@ -282,7 +282,7 @@ def remember_arrows(conn) -> int:
 def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | None = None,
              assumed: bool = False, taken_out: bool | None = None, further: bool = False,
              name_sign: bool | None = None, name_text: str | None = None, name_to_order: bool | None = None,
-             arrows_right: bool | None = None) -> None:
+             arrows_right: bool | None = None, verified: bool | None = None) -> None:
     """Say where a post stands (which turns its arrows), put it back where it is assumed to stand, take it out,
     or say that it carries a sign with the place's name on top (and what that says, if not the site's name).
     A post that is placed remembers which way its signs point; `arrows_right` says that they are right as they
@@ -307,12 +307,12 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
             raise Invalid(tx("a post stands by its junction: that is {0} m from it. For a post at another junction, use "
                             "the post there", round(far[0])))
         conn.execute("""UPDATE ops.sign_post SET geom = ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25833),
-                            updated_at = now(), updated_by = %s WHERE season = %s AND node_id = %s AND no = %s""",
+                            verified_at = NULL, verified_by = NULL, updated_at = now(), updated_by = %s WHERE season = %s AND node_id = %s AND no = %s""",
                      (lon, lat, str(author), *which))
         _remember_arrows(conn, *which)
         _event(conn, author, "post", key, "post.moved", {"lon": lon, "lat": lat})
     elif assumed:
-        conn.execute("""UPDATE ops.sign_post SET geom = NULL, arrows = NULL, updated_at = now(), updated_by = %s
+        conn.execute("""UPDATE ops.sign_post SET geom = NULL, arrows = NULL, verified_at = NULL, verified_by = NULL, updated_at = now(), updated_by = %s
                         WHERE season = %s AND node_id = %s AND no = %s""", (str(author), *which))
         _event(conn, author, "post", key, "post.put_back", {})
     elif arrows_right:
@@ -320,6 +320,15 @@ def set_post(conn, key: str, author, *, lon: float | None = None, lat: float | N
         conn.execute("UPDATE ops.sign_post SET updated_at = now(), updated_by = %s WHERE season = %s AND node_id = %s AND no = %s",
                      (str(author), *which))
         _event(conn, author, "post", key, "post.arrows_right", {})
+    if verified is not None:
+        if verified and not conn.execute("SELECT 1 FROM ops.sign_post WHERE season = %s AND node_id = %s AND no = %s AND geom IS NOT NULL", which).fetchone():
+            raise Invalid(tx("say where the post stands: only then can it be verified"))
+        conn.execute("""UPDATE ops.sign_post SET verified_at = CASE WHEN %(v)s THEN now() END, verified_by = CASE WHEN %(v)s THEN %(who)s END,
+                            updated_at = now(), updated_by = %(who)s WHERE season = %(season)s AND node_id = %(node)s AND no = %(no)s""",
+                     {"v": verified, "who": str(author), "season": season, "node": node, "no": no})
+        if verified:
+            _remember_arrows(conn, *which)
+        _event(conn, author, "post", key, "post.verified" if verified else "post.not_verified", {})
     if taken_out is not None:
         conn.execute("""UPDATE ops.sign_post SET taken_out = %s, updated_at = now(), updated_by = %s
                         WHERE season = %s AND node_id = %s AND no = %s""", (taken_out, str(author), *which))

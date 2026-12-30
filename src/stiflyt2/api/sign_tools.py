@@ -94,6 +94,8 @@ class SignPost(Args):
     name_sign: bool | None = Field(None, description="Whether the post carries a sign with the place's name on top "
                                                      "(no arrow), where nothing else says where one is")
     name_text: str | None = Field(None, max_length=120, description="What the name sign says, if not the site's name")
+    verified: bool | None = Field(None, description="True only when the person says that somebody has looked at where the "
+                                                    "post stands and that its arrows are right. It must be placed first")
     arrows_right: bool | None = Field(None, description="True: the post's arrows are right as they are now, though "
                                                         "one has turned since it was placed (`turned` of a sign)")
     dry_run: DryRun = True
@@ -107,14 +109,15 @@ def sign_post(c: Call, a: SignPost) -> dict:
     or put a further post at a junction (`junction`, `lon`, `lat`), for a place with several. Signs are moved
     onto a further post with `sign`. A post that a person has placed remembers which way its signs pointed: where
     the routes have been mended since and an arrow comes out the other way, the sign says so (`turned`: the way it
-    pointed), for the person to look at; `arrows_right` says they are right as they are. Gives the site after."""
+    pointed), for the person to look at; `arrows_right` says they are right as they are. A post nobody has verified
+    (`verified`) may stand on the other side, and its arrows (`unsure`) then point the wrong way. Gives the site after."""
     if a.post is None:
         if a.junction is None or a.lon is None or a.lat is None:
             raise refusals.Invalid("name a post, or give a junction and where the further post stands")
         made = sign_ops.add_post(c.conn, a.junction, c.author, a.lon, a.lat)
         return _site_after(c.conn, a.area, post=made)
     sign_ops.set_post(c.conn, a.post, c.author, lon=a.lon, lat=a.lat, assumed=a.assumed, taken_out=a.taken_out,
-                      name_sign=a.name_sign, name_text=a.name_text, arrows_right=a.arrows_right)
+                      name_sign=a.name_sign, name_text=a.name_text, arrows_right=a.arrows_right, verified=a.verified)
     return _site_after(c.conn, a.area, post=a.post)
 
 

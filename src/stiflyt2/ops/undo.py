@@ -37,6 +37,8 @@ _WHAT = {
     "site.taken_away": later("a sign site taken away"),
     "site.forgotten": later("what was kept about a sign site that is gone, forgotten"),
     "post.moved": later("a post moved"),
+    "post.verified": later("a post verified"),
+    "post.not_verified": later("a post said not to be verified after all"),
     "post.put_back": later("a post put back where it is assumed to stand"),
     "post.taken_out": later("a post taken out"),
     "post.back_in": later("a post put back"),

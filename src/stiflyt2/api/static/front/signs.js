@@ -32,24 +32,29 @@ function siteBy(lon, lat, within = 60) {
 const every = () => !found ? [] : found.sites.flatMap(s => s.posts.filter(p => !p.taken_out).flatMap(p => [...(p.name_sign ? [{ ...p.name_sign, site: s }] : []), ...p.signs.filter(g => !g.taken_out).map(g => ({ ...g, site: s }))]));
 const markedNow = () => every().filter(g => g.to_order);
 // How many of a site's signs have had their arrow turned by a route that was changed after their post was placed.
+// The posts of a site that hang something, and those of them somebody has verified: on the others an arrow is worked out
+// from where the post is assumed to stand, and may well point the wrong way.
+const standing = s => s.posts.filter(p => !p.taken_out && p.signs.some(g => !g.taken_out));
+const verifiedAt = s => standing(s).length > 0 && standing(s).every(p => p.verified);
+const unverifiedAt = s => !s.no_signs && standing(s).some(p => p.signs.some(g => g.unsure && !g.taken_out));
 const turnedAt = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : p.signs.filter(g => g.turned && !g.taken_out).length), 0);
 // The sites the list shows: of the state chosen, and with what is typed in their name, code, routes or what they lie by.
 function listed() {
   const words = sought.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return found.sites.filter(s => (shown === "all" || (shown === "order" ? onOrder(s) : shown === "waiting" ? waiting(s) : s.no_signs))
+  return found.sites.filter(s => (shown === "all" || (shown === "order" ? onOrder(s) : shown === "waiting" ? waiting(s) : shown === "unverified" ? unverifiedAt(s) : shown === "verified" ? verifiedAt(s) : s.no_signs))
     && words.every(w => [siteLabel(s), s.code || "", ...s.routes].join(" ").toLowerCase().includes(w)));
 }
 // The signs on the order, each with the way to its site and the way off the order.
 function orderItems(marked) {
   return el("ul", {}, ...marked.map(g => el("li", { style: "display:flex;gap:8px;align-items:baseline;padding:2px 0" },
-    el("span", { class: "grow" }, el("button", { class: "link", onclick: () => openSite(g.site.key) }, siteLabel(g.site)), `: ${g.text || tx("no name")}${g.km === undefined || g.km === null ? "" : `, ${kmText(g.km)}`}`),
+    el("span", { class: "grow" }, el("button", { class: "link", onclick: () => openSite(g.site.key) }, siteLabel(g.site)), `: ${g.text || tx("no name")}${g.km === undefined || g.km === null ? "" : `, ${kmText(g.km)}`}`, g.unsure ? el("span", { class: "tag warn", style: "margin-left:6px" }, tx("arrow not verified")) : ""),
     me.operates ? el("button", { class: "link", title: tx("Take it off the order"), onclick: () => change(() => send("POST", "signs/to-order", { keys: [g.key], to_order: false })) }, tx("off")) : "")));
 }
 // Taking the order out: it is kept as it is now, and the list for whoever makes the signs is downloaded.
 function takeOut() {
-  const n = markedNow().length;
+  const n = markedNow().length, unsure = markedNow().filter(g => g.unsure).length;
   change(async () => {
-    const note = prompt(tx`Take out the order for ${count(n)}? What each sign says now is kept with the order, and the list for the maker is downloaded.\n\nA note for the order, if you like:`, "");
+    const note = prompt(tx`Take out the order for ${count(n)}? What each sign says now is kept with the order, and the list for the maker is downloaded.\n\nA note for the order, if you like:` + (unsure ? tx`\n\n${unsure} of them have an arrow that is not verified.` : ""), "");
     if (note === null) return;
     const done = await send("POST", "signs/orders", { area, season, note });
     location.href = new URL(`signs/orders/${done.id}.xlsx`, API).href;
@@ -114,10 +119,12 @@ function renderList() {
     el("div", { class: "sub", style: "margin-top:8px" }, tx`${T.sites} sign sites with ${count(T.signs)}, worked out from the routes as they are now. `
       + tx("A sign points to the next hut or parking place on its route, or to where the route ends.")
       + (season === "winter" ? tx(" The winter's signs hang on posts of their own, also at a hut. The end of a route that is at no place has no post.") : "")),
+    el("div", { class: "sub", style: "margin-top:4px" }, tx`${T.verified} of ${many(T.posts, "post", "posts")} are verified. Where one is not, its arrows are worked out from where it is taken to stand, and about half may point the wrong way: look before they are ordered.`),
     T.onward ? el("div", { class: "sub", style: "margin-top:4px" }, tx`${count(T.onward)} point on past a place under ${found.near_km} km off, to where its signs point, up to ${found.onward_km} km in all.`) : "",
     T.unnamed ? el("div", { style: "margin-top:6px" }, el("span", { class: "tag warn" }, tx`${T.unnamed} without a name`), el("span", { class: "sub" }, tx(" point to the end of a route that is at no place. Name the place under Routes."))) : "",
     el("div", { class: "filter" }, chip("all", tx`All ${T.sites}`),
       marked.length ? chip("order", tx`On the order ${marked.length}`) : "", T.waiting ? chip("waiting", tx`Ordered, not up ${T.waiting}`) : "",
+      chip("unverified", tx`Not verified ${found.sites.filter(unverifiedAt).length}`), T.verified ? chip("verified", tx`Verified ${found.sites.filter(verifiedAt).length}`) : "",
       T.no_signs ? chip("none", tx`No signs ${T.no_signs}`) : ""),
     el("input", { id: "find", type: "text", value: sought, placeholder: tx("Find a site: name, code or route"), "aria-label": tx("Find a sign site"),
       oninput: e => { sought = e.target.value; const at = e.target.selectionStart; renderList(); const box = document.getElementById("find"); box.focus(); box.setSelectionRange(at, at); } }),
@@ -126,6 +133,7 @@ function renderList() {
         el("span", { class: "grow" }, siteLabel(s), s.code ? el("span", { class: "sub" }, ` ${s.code}`) : ""),
         el("span", { class: "sub" }, count(n)), onOrder(s) ? el("span", { class: "tag warn" }, tx`${onOrder(s)} to order`) : "",
         waiting(s) ? el("span", { class: "tag" }, tx`${waiting(s)} not up`) : "",
+        verifiedAt(s) ? el("span", { class: "tag ok", title: tx("The posts here are verified") }, "✓") : "",
         turnedAt(s) ? el("span", { class: "tag warn" }, tx`${turnedAt(s)} turned`) : "",
         s.no_signs ? el("span", { class: "tag" }, tx("no signs")) : ""); })),
     sites.length ? "" : el("div", { class: "sub" }, tx("None.")),
@@ -242,7 +250,10 @@ function renderSite(site) {
     const doubles = post.taken_out ? [] : post.signs.filter(g => !g.taken_out && elsewhere.has(g.to.id));
     return el("div", { class: `post${post.taken_out ? " out" : ""}` },
       el("h3", {}, (site.posts.length > 1 ? tx`Post ${site.posts.indexOf(post) + 1}` : tx("Post")),
-        el("span", { class: "sub", style: "font-weight:400" }, post.taken_out ? tx(", taken out") : post.assumed ? tx(", where it is assumed to stand") : tx(", placed by hand"))),
+        el("span", { class: "sub", style: "font-weight:400" }, post.taken_out ? tx(", taken out") : post.verified ? tx`, verified by ${post.verified.by} on ${new Date(post.verified.at).toLocaleDateString(DATES, { day: "numeric", month: "short", year: "numeric" })}` : post.assumed ? tx(", where it is assumed to stand") : tx(", placed by hand"))),
+      !post.taken_out && !post.verified && post.signs.length ? el("div", { class: "unverified" }, el("span", { class: "tag warn" }, tx("not verified")), " ",
+        tx("The arrows with a question mark are worked out from where the post is taken to stand, and may point the wrong way."),
+        can ? el("div", { class: "actions" }, el("button", { class: "btn", title: tx("Somebody has looked: the post stands where it does on the map, and the arrows are right"), onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { lon: post.lon, lat: post.lat, verified: true })) }, tx("Verified: the arrows are right"))) : "") : "",
       post.name_sign ? el("div", {}, el("button", { class: "plate top trehvit", "aria-pressed": String(chosen.has(post.name_sign.key)), disabled: !can, title: tx("Click to choose it for the order"),
             "aria-label": tx`Name sign: ${post.name_sign.text || tx("no name")}`, onclick: () => choose(post.name_sign.key) }, tMark(), el("span", { class: "name" }, post.name_sign.text || tx("No name"))),
         el("div", { class: "sub below" }, tx("the name of the place, on top"), post.name_sign.ordered ? (post.name_sign.ordered.changed ? tx`; says something else than in order ${post.name_sign.ordered.order}` : tx`; in order ${post.name_sign.ordered.order}`) : "",
@@ -254,6 +265,7 @@ function renderSite(site) {
         can ? el("div", { class: "actions" }, el("button", { class: "btn", onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { arrows_right: true })) }, tx("The arrows are right as they are"))) : "") : "",
       can ? el("div", { class: "actions" },
         post.taken_out ? el("button", { class: "btn", onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { taken_out: false })) }, tx("Put the post back")) : "",
+        !post.taken_out && post.verified ? el("button", { class: "btn", onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { verified: false })) }, tx("Not verified after all")) : "",
         !post.taken_out && !post.assumed ? el("button", { class: "btn", title: tx("Back to where a post is assumed to stand: beside the junction, in the widest opening between the paths"), onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { assumed: true })) }, tx("Where it is assumed to stand")) : "",
         !post.taken_out ? el("button", { class: "btn", title: tx("A sign with the name of the place and no arrow, on top of the post: for where nothing else says where one is"), onclick: () => change(() => send("PATCH", `signs/posts/${post.key}`, { name_sign: !post.name_sign })) }, post.name_sign ? tx("No name sign") : tx("A name sign on top")) : "",
         !post.taken_out ? el("button", { class: "btn", title: tx("A sign to somewhere the routes do not give this post: a place nearer than the next hut, or further on. Click the place on the map, or a spot on a route."), onclick: () => place({ to: post.key }) }, tx("Another destination")) : "",
@@ -320,13 +332,14 @@ const onTheOrder = key => el("span", {}, " ", el("span", { class: "tag warn" }, 
 // One sign, drawn as it hangs. A click chooses it for the order; "Change" says something else of it than what is worked out.
 function signRow(sign, posts, post) {
   const can = me.operates, green = sign.colour === "grønn";
+  const doubt = sign.unsure && !sign.taken_out ? el("span", { class: "doubt", title: tx("The arrow is not verified") }, "?") : "";
   const words = [el("span", { class: "km" }, kmText(sign.km)), el("span", { class: "name" }, sign.text || tx("No name"))];
   const plate = el("button", { class: `plate ${sign.colour} ${sign.direction === "høyre" ? "høyre" : ""}${sign.taken_out ? " out" : ""}`, "aria-pressed": String(chosen.has(sign.key)), disabled: !can || sign.taken_out,
       "aria-label": tx`${sign.text || tx("No name")}${sign.km === null ? "" : `, ${kmText(sign.km)}`}, arrow ${sign.direction || "none"}, ${sign.colour}`,
       "data-post": post.key, "data-bearing": sign.bearing, onmouseenter: () => point(post.key, sign.bearing), onmouseleave: () => point(null, null),
       onfocus: () => point(post.key, sign.bearing), onblur: () => point(null, null),
       title: tx`${sign.direction || tx("no arrow")}, ${sign.colour}, ${sign.routes.join(", ")}. Click to choose it for the order.`, onclick: () => choose(sign.key) },
-    ...(green ? [arrowMark(sign.direction, "#fff"), ...words, walkerMark()] : [tMark(), arrowMark(sign.direction, "#17191a"), ...words]));
+    ...(green ? [arrowMark(sign.direction, "#fff"), doubt, ...words, walkerMark()] : [tMark(), arrowMark(sign.direction, "#17191a"), doubt, ...words]));
   const notes = [sign.added ? tx`added by hand${sign.routes.length ? tx`, by ${sign.routes.join(", ")}` : ""}` : sign.onward ? tx`on past ${sign.onward}, by ${sign.routes.join(", ")}` : sign.routes.join(", "),
     sign.no_way ? tx("no way leads there over the routes") : "", sign.by_hand.length ? tx`by hand: ${sign.by_hand.map(f => txOf({ distance_m: "distance", post_no: "post" }[f] || f)).join(", ")}` : "",
     sign.unnamed ? tx("points to the end of a route at no place") : "",

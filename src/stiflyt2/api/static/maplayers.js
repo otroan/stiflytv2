@@ -45,7 +45,7 @@ const waiting = s => s.posts.reduce((n, p) => n + (p.taken_out ? 0 : (p.name_sig
 // A sign post, among the routes and what one looks at them through: a post with a board, standing on its spot and
 // tall enough to show over the photos taken there and the issues reported there. Drawn here, as the map has no
 // such sign. The board is coloured by what goes on at the site, as the circles among the signs are.
-const POST_BOARDS = { "": "#fff", order: "#e65100", waiting: "#00796b", none: "#b9c1c7" };
+const POST_BOARDS = { "": "#fff", verified: "#bfe6cc", order: "#e65100", waiting: "#00796b", none: "#b9c1c7" };
 function postImage(fill) {
   const k = document.createElement("canvas"), g = k.getContext("2d");
   k.width = 64; k.height = 80;
@@ -78,7 +78,7 @@ const postLayer = () => ({ id: "site-posts", type: "symbol", source: "sites", mi
               "text-field": ["step", ["zoom"], "", 11, ["get", "name"]], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 0.3], "text-optional": true },
     paint: { "text-color": css("--ink"), "text-halo-color": "#fff", "text-halo-width": 1.5 } });
 const sitePoints = (sites, open) => ({ type: "FeatureCollection", features: sites.map(s => ({ type: "Feature",
-  properties: { key: s.key, name: s.name || (s.near ? tx`by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : "", open: s.key === open },
+  properties: { key: s.key, name: s.name || (s.near ? tx`by ${s.near.name}` : ""), state: s.no_signs ? "none" : onOrder(s) ? "order" : waiting(s) ? "waiting" : s.posts.some(p => !p.taken_out && p.signs.length) && s.posts.every(p => p.taken_out || p.verified || !p.signs.length) ? "verified" : "", open: s.key === open },
   geometry: { type: "Point", coordinates: [s.lon, s.lat] } })) });
 
 // ---- The huts (the feature `huts`): the symbols DNT and UT.no use for what kind a hut is, drawn here: red DNT's, blue

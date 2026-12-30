@@ -1054,5 +1054,8 @@
 "a sign place taken over from the sign database": "et skiltsted overtatt fra Skiltdatabasen",
 "a sign made": "et skilt laget",
 "a sign put on the order, or taken off it": "et skilt satt på bestillingen, eller tatt av",
-"a sign taken away": "et skilt fjernet"
+"a sign taken away": "et skilt fjernet",
+"say where the post stands: only then can it be verified": "si hvor stolpen står: først da kan den verifiseres",
+"a post verified": "en stolpe verifisert",
+"a post said not to be verified after all": "en stolpe meldt ikke verifisert likevel"
 }

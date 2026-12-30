@@ -15,7 +15,7 @@ const netUrl = rest => `networks/${net.id}/${rest}`;
 function ownBoard(g) {
   const bad = g.state === "renew" || g.state === "remove", left = g.direction === "venstre";
   return el("div", { class: "board" + (left ? " left" : "") + (bad ? " worn" : "") },
-    el("div", { class: "face" }, el("span", { class: "arrow", title: g.direction || "" }, ARROW_OF[g.direction] ?? "?"),
+    el("div", { class: "face" }, el("span", { class: "arrow", title: g.direction || "" }, `${ARROW_OF[g.direction] ?? ""}${g.unsure || !g.direction ? "?" : ""}`),
       el("div", { class: "lines" }, ...g.lines.map(l => el("div", {}, el("span", {}, l.text), el("span", {}, kmSaid(l.km)))))),
     el("div", { class: "quiet" }, [STATES[g.state], g.two_sided ? tx("two-sided") : "", g.direction === "ingen" ? tx("at the top") : "", g.number ? tx`No. ${g.number}` : "",
       g.checked ? tx`checked ${day(g.checked)}` : ""].filter(Boolean).join(" · ")));
@@ -36,7 +36,7 @@ const change = (method, rest, body, own) => said(() => send(method, netUrl(rest)
 function ownBox(s, close) {
   const may = mayChange(), open = signDraft && signDraft.own === s.own;
   return el("div", { class: "chosen own" }, close, el("h2", {}, s.name),
-    el("div", { class: "quiet" }, [many(s.signs.length, "sign", "signs"), s.post.assumed ? tx("where the post stands is assumed") : tx("the post is placed")].join(" · ")),
+    el("div", { class: "quiet" }, [many(s.signs.length, "sign", "signs"), s.post.verified ? tx`the post is verified by ${s.post.verified.by}` : s.post.assumed ? tx("where the post stands is assumed") : tx("the post is placed, not verified")].join(" · ")),
     el("div", { class: "place-error error", role: "alert" }),
     spotFor && spotFor.own === s.own ? el("p", {}, el("strong", {}, tx("Now click in the map…")), " ", btn(tx("Cancel"), () => { spotFor = null; draw(); })) : "",
     ...s.signs.flatMap(g => open && signDraft.id === g.id ? [signForm(s)] : [ownBoard(g), signSays(g),
@@ -46,7 +46,10 @@ function ownBox(s, close) {
         g.ordered && !g.ordered.up ? btn(tx("It is up"), () => change("POST", "up", { signs: [g.id] }, s.own)) : "",
         btn(tx("Looked at today"), () => change("PATCH", `net-signs/${g.id}`, { checked: localDay() }, s.own))) : ""]),
     open && !signDraft.id ? signForm(s) : "",
+    !s.post.verified && s.signs.some(g => g.unsure) ? el("p", { class: "quiet" }, tx("An arrow with a question mark is worked out from where the post is taken to stand, and may point the wrong way.")) : "",
     may && !open ? el("div", {},
+      !s.signs.length ? "" : s.post.verified ? btn(tx("Not verified after all"), () => change("PATCH", `sites/${s.own}`, { verified: false }, s.own))
+        : btn(tx("Verified: the arrows are right"), () => change("PATCH", `sites/${s.own}`, { post: { lon: s.post.lon, lat: s.post.lat }, verified: true }, s.own)),
       ...s.could.map(c => el("div", { class: "could" }, el("div", { class: "quiet" }, tx("There is a way here with no sign. It could say:")), el("div", {}, c.lines.map(lineSaid).join(" · ")),
         btn(tx("Make it so"), () => change("POST", `sites/${s.own}/signs`, { lines: c.lines.map(l => ({ place: l.place })) }, s.own)))),
       btn(tx("A new sign"), () => { signDraft = { own: s.own, id: null, lines: [{ place: null, text: "", km: null }], direction: null, two_sided: false, state: "new" }; draw(); }),

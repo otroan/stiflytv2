@@ -36,6 +36,17 @@ def lines(sign: dict) -> list[dict]:
     return [{"text": sign.get("text"), "km": sign.get("km")}, *(sign.get("more") or [])]
 
 
+def verified(row: dict) -> dict | None:
+    """When and by whom a post was verified: somebody has looked at where it stands, and its arrows are right from there."""
+    return {"at": row["verified_at"], "by": row["verified_by"]} if row.get("verified_at") else None
+
+
+def unsure(direction: str | None, *, by_hand: bool, verified: dict | None) -> bool:
+    """Whether an arrow is worked out from a post nobody has verified. It may well point the wrong way: of the arrows held
+    against signs that hang there, half did."""
+    return direction in ("venstre", "høyre") and not by_hand and not verified
+
+
 def as_ordered(sign: dict, before: dict | None, up: int | None, says: tuple[str, ...] = _SAYS) -> dict | None:
     """What is told of a sign that has been ordered: in which order, when and by whom, whether it says something else now
     (`changed`), and whether it is up (`up`: the order a person has said is up). None for one that never was: it hangs."""
