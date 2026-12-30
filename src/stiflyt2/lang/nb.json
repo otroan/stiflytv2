@@ -1029,7 +1029,7 @@
 "{0} {1} km, by the trails about {2} km": "{0} {1} km, langs stiene omtrent {2} km",
 "{0}: is on a sign at {1}, and not at {2}, the next on the way ({3} km left)": "{0}: står på skilt ved {1}, men ikke ved {2}, som er neste på veien ({3} km igjen)",
 "{0}: {1} m from the nearest trail of the network": "{0}: {1} m fra nærmeste sti i nettet",
-"no text": "ingen tekst",
+"no text in the export": "ingen tekst i eksporten",
 "{0} is on the list already: add the words to that one": "{0} står på listen allerede: legg skrivemåtene til der",
 "that is more than {0} km outside the network": "det er mer enn {0} km utenfor nettet",
 "what was said of a place that signs point to": "det som var sagt om et mål for skilt",

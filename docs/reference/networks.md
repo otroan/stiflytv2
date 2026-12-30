@@ -58,6 +58,10 @@ longer there is kept, with since when.
 The file is the database's export to Excel, saved as CSV. **Leave out the columns with who changed a sign and what was
 noted**: they are people's names, addresses and words, are not read, and are not to lie on a server.
 
+**The export leaves lines out.** The sign database exports a line only where it was given a number, so a sign may have
+more on it than the export says: of 6,420, 165 came with no text at all (December 2026). They are said to have no text
+in the export. A copy of the database itself would have them.
+
 Signs within 15 m of each other hang at one place; a place within 60 m of a junction is the junction's. The page shows
 each as it hangs, and what is odd:
 

@@ -2390,7 +2390,7 @@ const NB = {
 "You may not see the trail networks. Ask to be given the feature “networks”.": "Du har ikke tilgang til stinettene. Be om å få funksjonen «networks».",
 "There is no trail network yet.": "Det finnes ikke noe stinett ennå.",
 "A place with no name": "Et sted uten navn",
-"no text": "ingen tekst",
+"no text in the export": "ingen tekst i eksporten",
 "Measured": "Målt",
 "No. {0}": "Nr. {0}",
 "two-sided": "tosidig",

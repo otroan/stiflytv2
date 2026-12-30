@@ -394,7 +394,7 @@ def _off(sites: list[dict]) -> list[dict]:
 
 def _worn(sites: list[dict]) -> list[dict]:
     """What the sign database itself says is to be done."""
-    return [{"kind": "status", "sites": [site["id"]], "size": 1, "text": f"{site['name'] or '?'}: {sign['status']} ({', '.join(line['text'] for line in sign['lines']) or tx('no text')})"}
+    return [{"kind": "status", "sites": [site["id"]], "size": 1, "text": f"{site['name'] or '?'}: {sign['status']} ({', '.join(line['text'] for line in sign['lines']) or tx('no text in the export')})"}
             for site in sites if not site.get("own") for sign in site["signs"] if sign["status"] not in (None, "Ok", "Ukjent")]
 
 

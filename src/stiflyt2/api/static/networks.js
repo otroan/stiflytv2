@@ -67,7 +67,7 @@ function board(s) {
   return el("div", { class: "board" + (left ? " left" : "") + (s.status && s.status !== "Ok" ? " worn" : "") },
     el("div", { class: "face" }, el("span", { class: "arrow", title: s.arrow || "" }, arrow),
       el("div", { class: "lines" }, ...(s.lines.length ? s.lines.map(l => el("div", {}, el("span", {}, l.text), el("span", {}, l.km ? l.km.toLocaleString(NUMBERS) : "",
-        l.measured && l.measured !== l.km ? el("small", { title: tx("Measured") }, ` (${l.measured.toLocaleString(NUMBERS)})`) : ""))) : [el("div", {}, tx("no text"))]))),
+        l.measured && l.measured !== l.km ? el("small", { title: tx("Measured") }, ` (${l.measured.toLocaleString(NUMBERS)})`) : ""))) : [el("div", {}, tx("no text in the export"))]))),
     el("div", { class: "quiet" }, [tx`No. ${s.number}`, s.status && s.status !== "Ok" ? s.status : "", /^Dobbel/.test(s.arrow || "") ? tx("two-sided") : s.arrow === "Toppskilt" ? tx("at the top") : "",
       s.checked ? tx`checked ${day(s.checked)}` : s.put_up ? tx`put up ${day(s.put_up)}` : tx("never checked")].filter(Boolean).join(" · ")));
 }
