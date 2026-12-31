@@ -42,6 +42,7 @@ LAYER = "ms:traktorveg_sti"
 TRANSFORM = "fkb-wfs-1"
 TILE_M = 25_000
 MIN_TILE_M = 500
+MAY_LOSE = 25       # paths a box may lose in one delivery, though it is a large share of a small box
 MOST = 9_999        # the most features the server sends in one response
 SCHEMA_FILE = "schema.xsd"
 HEAD = 4000  # the root element with its counts fits well inside this
@@ -58,7 +59,7 @@ SPECS = [
         "'vegkategori', nullif(s.vegkategori, ''), "
         "'klasselandbruksveg', nullif(s.klasselandbruksveg, ''), "
         "'kommunenummer', s.kommunenummer)",
-        min_rows=1, distinct=True,
+        min_rows=1, distinct=True, may_lose=MAY_LOSE,
     )
 ]
 

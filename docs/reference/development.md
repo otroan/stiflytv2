@@ -139,7 +139,7 @@ tests and the walk-through pass.
 A source, municipality or box is added by importing it once. After that
 `refresh` keeps it current: it asks the source for the file's date and size
 and downloads only when they differ from the active snapshot. A delivery that
-fails to load, loses more than 20 % of a layer or changes more than half of
+fails to load, loses more than 20 % of a layer (a box of `fkb_wfs`: and more than 25 paths) or changes more than half of
 one is refused and changes nothing; `refresh` then exits with status 1.
 
 `refresh` ends by bringing `source_index` up to date. That index is what

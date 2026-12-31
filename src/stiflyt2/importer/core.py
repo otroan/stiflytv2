@@ -46,6 +46,9 @@ class LayerSpec:
     # Some sources deliver one object as several rows: same id, same attributes,
     # one geometry part each. Merge them into one feature.
     collect: bool = False
+    # Losing this many rows or fewer is an edit, whatever share of the layer it is: for a source fetched in
+    # boxes, where a small one holds so little that a real edit is more than the share a delivery may lose.
+    may_lose: int = 0
 
 
 @dataclass
@@ -215,9 +218,10 @@ def _previous(conn, source_key: str, scope: str) -> str | None:
 
 def _shrink_check(conn, d: Delivery, prev: str, counts: dict, max_shrink: float) -> None:
     old = conn.execute("SELECT counts FROM source_raw.snapshot WHERE id = %s", (prev,)).fetchone()[0]
+    may_lose = {spec.layer: spec.may_lose for spec in d.layers}
     for layer, n in counts.items():
         before = (old or {}).get(layer)
-        if before and n < before * (1 - max_shrink):
+        if before and n < before * (1 - max_shrink) and before - n > may_lose.get(layer, 0):
             raise ImportRejected(
                 f"layer {layer} shrank from {before} to {n} rows "
                 f"(more than {max_shrink:.0%}); refusing to treat this as deletions"

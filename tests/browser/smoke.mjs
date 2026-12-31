@@ -1425,6 +1425,7 @@ if (EDIT) {
       check("an arrow from a post nobody has verified is in doubt, in the panel and on the map", await until(`document.querySelectorAll("#panel .plate .doubt").length > 0 && Boolean(document.querySelector(".stake.unverified"))`, 20), await text("#panel .post"));
       await clickOn(`[...document.querySelectorAll("#panel .post button")].find(x => x.textContent === "Verified: the arrows are right")`);
       check("said to be verified, it no longer is, and the site says by whom", await until(`Boolean(document.querySelector(".stake.verified")) && /verified by/.test(document.querySelector("#panel .post h3").textContent)`, 20), await text("#panel .post"));
+      await until(`pending.changes.length === 1 && [...document.querySelectorAll("#undo .unsaved button")].some(x => x.textContent === "Discard" && !x.disabled)`, 10);
       await clickOn(`[...document.querySelectorAll("#undo .unsaved button")].find(x => x.textContent === "Discard")`);
       check("and taken back, it is in doubt again", await until(`pending.changes.length === 0 && Boolean(document.querySelector(".stake.unverified"))`, 20), await text("#undo"));
     }

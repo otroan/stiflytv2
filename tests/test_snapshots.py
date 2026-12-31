@@ -125,3 +125,12 @@ def test_delivery_that_changes_most_features_is_refused(tmp_path, monkeypatch):
     assert deliver(tmp_path, rows(2), key="churn").diff["updated"] == 2
     monkeypatch.setattr(settings, "max_churn", 1.0)
     assert deliver(tmp_path, rows(10), key="churn").diff["updated"] == 8
+
+
+def test_a_small_layer_may_lose_a_few_rows_where_its_source_says_so(tmp_path):
+    """A box of 50 paths that lost 14 was refused two nights running, though the paths were gone in the source too."""
+    deliver(tmp_path, [A, B, C, D], key="few")
+    with pytest.raises(core.ImportRejected, match="shrank from 4 to 2"):
+        deliver(tmp_path, [A, B], key="few", may_lose=1)
+    r = deliver(tmp_path, [A, B], key="few", may_lose=2)
+    assert r.diff["missing"] == 2 and active("few") == r.snapshot_id

@@ -120,7 +120,7 @@ def later_delivery(fixture: Path, tmp_path: Path, *statements: str) -> Path:
     return Path(shutil.make_archive(str(tmp_path / "later"), "zip", unpacked))
 
 
-def deliver(tmp_path, features, *, key="fixture", scope="T", collect=False, **kw):
+def deliver(tmp_path, features, *, key="fixture", scope="T", collect=False, may_lose=0, **kw):
     """Import a list of GeoJSON features as one delivery of a synthetic source."""
     import hashlib
     import json
@@ -138,7 +138,7 @@ def deliver(tmp_path, features, *, key="fixture", scope="T", collect=False, **kw
     }))
     table = f"fx_{key}"
     spec = [core.LayerSpec("line", table, "s.lokalid", "to_jsonb(s) - 'ogc_fid' - 'geom'",
-                           collect=collect)]
+                           collect=collect, may_lose=may_lose)]
     with psycopg.connect(settings.import_dsn) as conn:
         core.register_source(conn, key, key, "test", "test", "allowed")
     try:

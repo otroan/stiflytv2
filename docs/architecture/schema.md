@@ -100,7 +100,8 @@ when the import ends.
 | `job` (not built) | id, kind, source_key, area_id (value), params JSONB, state (`queued`, `running`, `succeeded`, `failed`, `cancelled`), idempotency_key (unique), lease_owner, lease_until, attempts, progress JSONB, error, cancel_requested |
 
 `missing` is only produced from a `complete` snapshot, and a delivery in which
-a layer shrinks by more than 20 % is refused instead. So is one in which more
+a layer shrinks by more than 20 % is refused instead (for the paths of
+`fkb_wfs`, fetched in boxes, only where a box lost more than 25). So is one in which more
 than half of a layer's features changed, which normally means the export
 changed rather than the data. The kinds `split`,
 `merged` and `ambiguous` from the proposal are not built: a feature without a
