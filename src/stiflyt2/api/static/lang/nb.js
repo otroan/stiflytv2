@@ -2569,5 +2569,13 @@ const NB = {
 "Sees to, as: marking": "Har ansvar for, f.eks. merking",
 "For": "For",
 "only {0}": "bare {0}",
-"all of the association": "hele foreningen"
+"all of the association": "hele foreningen",
+"The line hangs together wrongly": "Linja henger ikke riktig sammen",
+"Something in it is noted as in doubt": "Noe er notert som usikkert",
+"Nobody has gone through it": "Ingen har gått gjennom den",
+"The line": "Linja",
+"Has to be confirmed": "Må bekreftes",
+"Order": "Rekkefølge",
+"By number": "Etter nummer",
+"What has to be confirmed first": "Det som må bekreftes først"
 };

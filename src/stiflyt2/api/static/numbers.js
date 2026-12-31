@@ -5,8 +5,9 @@ translatePage();
 const out = document.getElementById("numbers"), FIRST = 300;
 const STATES = { "in use": tx("In use"), discontinued: tx("Discontinued"), unpublished: tx("Not published"), sketch: tx("A sketch"), withdrawn: tx("Withdrawn"),
   before: tx("An earlier number"), "kept back": tx("Kept back"), turrutebasen: tx("Only in Turrutebasen") };
+const LOOKS = { broken: tx("The line hangs together wrongly"), noted: tx("Something in it is noted as in doubt"), new: tx("Nobody has gone through it") };
 const SEASON_WORD = { summer: tx("Summer"), winter: tx("Winter") };
-const asked = Object.fromEntries(["q", "area", "who", "state", "season", "done", "unnamed"].map(k => [k, new URLSearchParams(location.search).get(k) || ""]));
+const asked = Object.fromEntries(["q", "area", "who", "state", "season", "done", "unnamed", "look", "order"].map(k => [k, new URLSearchParams(location.search).get(k) || ""]));
 if (!location.search) asked.state = "in use";
 const params = more => new URLSearchParams([...Object.entries(asked).filter(([, v]) => v), ...Object.entries(more || {})]);
 let seq = 0, limit = FIRST;
@@ -24,7 +25,10 @@ function form(C) {
     choice("state", tx("State"), Object.entries(C.states).map(([s, n]) => [s, `${STATES[s]} (${n})`])),
     choice("season", tx("Season"), Object.entries(SEASON_WORD)),
     choice("done", tx("Gone through"), [["true", tx("Yes")], ["false", tx("No")]]),
-    choice("unnamed", tx("From and to"), [["true", tx("One is missing")], ["false", tx("Both are there")]]));
+    choice("unnamed", tx("From and to"), [["true", tx("One is missing")], ["false", tx("Both are there")]]),
+    choice("look", tx("The line"), [["any", tx("Has to be confirmed")], ...Object.entries(LOOKS)]),
+    el("label", {}, tx("Order"), el("select", { id: "order", onchange: e => { asked.order = e.target.value; limit = FIRST; ask(); } },
+      el("option", { value: "" }, tx("By number")), el("option", { value: "look", selected: asked.order === "look" }, tx("What has to be confirmed first")))));
 }
 function row(r) {
   const code = r.open ? el("a", { href: `/?${new URLSearchParams({ area: r.open.slice(0, 3).toLowerCase(), route: r.open, season: r.season })}`, title: tx("Open it on the front page") }, r.code) : r.code;
@@ -32,7 +36,7 @@ function row(r) {
   return el("tr", { class: r.state === "in use" ? "" : "aside" }, el("td", { class: "code" }, code),
     el("td", {}, r.name || between || el("span", { class: "quiet" }, tx("no name")), r.name && between && r.name.replace(/[^\p{L}]/gu, "") !== between.replace(/[^\p{L}]/gu, "") ? el("div", { class: "quiet" }, between) : ""),
     el("td", { class: "n" }, r.metres ? km(r.metres / 1000) : ""), el("td", {}, r.who.join(", ")),
-    el("td", {}, STATES[r.state], r.done ? ` · ${tx("gone through")}` : "", r.season === "winter" ? ` · ${SEASON_WORD.winter}` : "", r.note ? el("div", { class: "quiet" }, r.note) : ""),
+    el("td", {}, STATES[r.state], r.done ? ` · ${tx("gone through")}` : "", r.season === "winter" ? ` · ${SEASON_WORD.winter}` : "", r.look ? el("div", { class: `look ${r.look}` }, r.doubt || LOOKS[r.look]) : "", r.note ? el("div", { class: "quiet" }, r.note) : ""),
     el("td", {}, r.utno ? el("a", { href: `https://ut.no/rutebeskrivelse/${r.utno}`, target: "_blank", rel: "noopener" }, "UT.no") : ""));
 }
 async function ask() {

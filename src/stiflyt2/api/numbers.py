@@ -32,8 +32,11 @@ class Asked:
     def __init__(self, q: Annotated[str | None, Query(max_length=200, description="Words: of a number, a name, a place, an association")] = None,
                  area: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None, who: Annotated[str | None, Query(max_length=200)] = None,
                  state: State | None = None, season: seasons.Season | None = None, done: bool | None = None,
-                 unnamed: Annotated[bool | None, Query(description="Routes with an end that is at no place")] = None) -> None:
-        self.by = {"words": q, "area": area, "who": who, "state": state, "season": season, "done": done, "unnamed": unnamed}
+                 unnamed: Annotated[bool | None, Query(description="Routes with an end that is at no place")] = None,
+                 look: Annotated[Literal["any", "broken", "noted", "new"] | None, Query(description="Routes in use whose line a person has yet to confirm: "
+                     "any; broken: it hangs together wrongly; noted: what is in doubt is noted; new: nobody has gone through it")] = None,
+                 order: Annotated[Literal["number", "look"], Query(description="look: what has to be confirmed first")] = "number") -> None:
+        self.by = {"words": q, "area": area, "who": who, "state": state, "season": season, "done": done, "unnamed": unnamed, "look": look, "order": order}
 
 
 class KeepBack(BaseModel):

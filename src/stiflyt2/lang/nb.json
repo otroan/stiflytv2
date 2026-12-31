@@ -1087,5 +1087,10 @@
 "that is not an e-mail address": "det er ikke en e-postadresse",
 "that is not a telephone number": "det er ikke et telefonnummer",
 "you may write down contacts only for {0}": "du kan bare skrive opp kontakter for {0}",
-"no such contact": "finner ikke kontakten"
+"no such contact": "finner ikke kontakten",
+"What to look at in the line": "Hva som må ses på i linja",
+"It is in pieces that do not meet": "Den er i biter som ikke møtes",
+"It goes a stretch twice, or has two ways between the same points": "Den går en strekning to ganger, eller har to veier mellom de samme punktene",
+"It branches": "Den deler seg",
+"Nobody has gone through it": "Ingen har gått gjennom den"
 }

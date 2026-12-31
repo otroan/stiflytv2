@@ -91,3 +91,7 @@ body.numbers tr.aside td { color: var(--muted); }
 body.numbers thead th { position: sticky; top: 0; background: #fff; }
 body.numbers .error { color: #b3141a; }
 body.numbers td:nth-child(4) { min-width: 13rem; }
+/* What a person has yet to confirm in a route's line, in the list of route numbers. */
+.look { font-size: 14px; color: #8a5a00; }
+.look.broken { color: #b3261e; }
+.look.new { color: var(--muted); }

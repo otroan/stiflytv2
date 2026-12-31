@@ -206,4 +206,29 @@ def test_every_number_is_in_one_list_with_what_has_it(conn):
         sheet = load_workbook(BytesIO(numberlist.workbook([first, by["bre22"]]))).active
     table = list(sheet.iter_rows(values_only=True))
     assert table[0][:5] == ("Nummer", "Navn", "Fra", "Til", "Km") and table[1][0] == "bre18" and table[1][1] == "'=Trial"      # no formula
-    assert table[1][8:10] == ("I bruk", "Nei") and table[1][11].endswith("/1234") and table[2][9] is None and sheet.auto_filter.ref == "A1:L3"
+    assert table[1][8:10] == ("I bruk", "Nei") and table[1][12].endswith("/1234") and table[2][9] is None and sheet.auto_filter.ref == "A1:M3"
+    assert table[1][10] == "Ingen har gått gjennom den" and table[2][10] is None
+
+
+def test_the_list_says_whose_line_is_yet_to_be_confirmed_and_puts_the_most_pressing_first(conn):
+    from stiflyt2.domain import numberlist
+
+    seen, noted, _, twice = (routes.make(conn, candidate(conn, c), AUTHOR) for c in ("bre18", "bre17", "bre14", "bre22"))
+    version = lambda i: routes.detail(conn, i)["version"]
+    routes.review(conn, seen, version(seen), AUTHOR)
+    routes.to_manual(conn, noted, version(noted), AUTHOR, "Which side of the lake?")
+    # One that goes a stretch twice: a second way beside one of its own, between the same points.
+    edge = conn.execute("INSERT INTO core.edge DEFAULT VALUES RETURNING id").fetchone()[0]
+    revision = conn.execute("""INSERT INTO core.edge_revision (edge_id, rev_no, kind, geom, a_node, b_node, origin, changeset_id, author)
+                               SELECT %s, 1, v.kind, v.geom, v.a_node, v.b_node, v.origin, v.changeset_id, v.author
+                               FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id
+                               WHERE l.route_id = %s AND v.a_node <> v.b_node LIMIT 1 RETURNING id""", (edge, twice)).fetchone()[0]
+    conn.execute("UPDATE core.edge SET current_revision_id = %s WHERE id = %s", (revision, edge))
+    conn.execute("INSERT INTO core.route_leg (route_id, seq, edge_id) SELECT %s, max(seq) + 1, %s FROM core.route_leg WHERE route_id = %s", (twice, edge, twice))
+    rows = numberlist.listed(conn)
+    by = {r["code"]: r for r in rows}
+    assert [by[c]["look"] for c in ("bre18", "bre17", "bre14", "bre22")] == [None, "noted", "new", "broken"]
+    assert by["bre17"]["doubt"] == "Which side of the lake?" and "twice" in by["bre22"]["doubt"] and by["bre14"]["doubt"] is None
+    found = [r["code"] for r in numberlist.chosen(rows, look="any", order="look")]
+    assert found.index("bre22") < found.index("bre17") < found.index("bre14") and "bre18" not in found
+    assert [r["code"] for r in numberlist.chosen(rows, look="noted")] == ["bre17"]

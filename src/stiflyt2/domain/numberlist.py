@@ -19,7 +19,13 @@ STATES = {"in use": later("In use"), "discontinued": later("Discontinued"), "unp
           "withdrawn": later("Withdrawn"), "before": later("An earlier number"), "kept back": later("Kept back"), "turrutebasen": later("Only in Turrutebasen")}
 COLUMNS = (("code", later("Number"), 10), ("name", later("Name"), 38), ("from", later("From"), 26), ("to", later("To"), 26), ("km", later("Km"), 8),
            ("area_name", later("Area"), 28), ("who", later("Looked after by"), 36), ("season", later("Season"), 10), ("state", later("State"), 20),
-           ("done", later("Gone through"), 13), ("note", later("Note"), 44), ("utno", later("Page on UT.no"), 42))
+           ("done", later("Gone through"), 13), ("look", later("What to look at in the line"), 48), ("note", later("Note"), 44), ("utno", later("Page on UT.no"), 42))
+# Whether a person has yet to say that a route in use goes where its line does, the most pressing first: its line hangs
+# together wrongly, somebody or a script has noted what is in doubt, or nobody has gone through it. A route gone through
+# is none of these: whoever said so has seen its line.
+LOOKS = ("broken", "noted", "new")
+BROKEN = {"pieces": later("It is in pieces that do not meet"), "doubled": later("It goes a stretch twice, or has two ways between the same points"),
+          "branched": later("It branches")}
 SEASONS = {seasons.SUMMER: later("Summer"), seasons.WINTER: later("Winter")}
 
 
@@ -27,7 +33,7 @@ def listed(conn) -> list[dict]:
     """Every row, by number."""
     ours = _rows(conn, """
         SELECT r.id::text, r.code, r.name, r.status, r.reviewed AS done, r.season, r.maintainers, r.utno_id, r.discontinued_since AS since,
-               r.discontinued_why AS why, r.unpublished_why, r.sketch IS NOT NULL AS sketch, r.updated_at::date AS changed,
+               r.discontinued_why AS why, r.unpublished_why, r.manual, r.sketch IS NOT NULL AS sketch, r.updated_at::date AS changed,
                (SELECT round(sum(v.length_m)) FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id
                 JOIN core.edge_revision v ON v.id = e.current_revision_id WHERE l.route_id = r.id AND v.kind <> 'water')::int AS metres
         FROM core.route r WHERE r.status = 'active' OR (r.status = 'retired' AND r.code NOT LIKE '%%/%%')
@@ -49,11 +55,14 @@ def listed(conn) -> list[dict]:
         unnamed = r["id"] in graphs and shape != "loop" and not (len(ends) == 2 and all(ends))
         state = ("withdrawn" if r["status"] == "retired" else "sketch" if r["sketch"] else "discontinued" if r["since"]
                  else "unpublished" if r["unpublished_why"] else "in use")
+        done = r["done"] and state == "in use"
+        look = None if state != "in use" or done else "broken" if shape in BROKEN else "noted" if r["manual"] else "new"
+        doubt = ". ".join(filter(None, (tx(BROKEN[shape]) if look == "broken" else None, r["manual"]))) if look else None
         note = r["why"] if r["since"] else r["unpublished_why"] if r["unpublished_why"] else None
         if "/" in r["code"]:
             note = tx("a piece, with no number of its own yet") + (f": {note}" if note else "")
         told.append(_row(r["code"], state, name=r["name"] or routes.named_after(shape, ends), ends=ends if shape == "line" and len(ends) == 2 else [], metres=r["metres"],
-                         who=[who.get(m, m) for m in r["maintainers"]], season=r["season"], done=r["done"] and state == "in use", note=note, since=r["since"], utno=r["utno_id"], unnamed=unnamed,
+                         who=[who.get(m, m) for m in r["maintainers"]], season=r["season"], done=done, note=note, look=look, doubt=doubt or None, since=r["since"], utno=r["utno_id"], unnamed=unnamed,
                          open=r["code"] if r["status"] == "active" else None))
     known = {t["code"].lower() for t in told}
     for code, now in conn.execute("""
@@ -86,7 +95,7 @@ def _order(code: str) -> tuple:
 
 def _row(code: str, state: str, *, name: str | None = None, ends: list | None = None, metres: int | None = None, who: list[str] | None = None,
          season: str | None = None, done: bool = False, note: str | None = None, since: date | None = None, utno: int | None = None,
-         unnamed: bool = False, open: str | None = None) -> dict:
+         unnamed: bool = False, open: str | None = None, look: str | None = None, doubt: str | None = None) -> dict:
     area = code[:3].lower()
     start, end = (*(ends or []), None, None)[:2]
     if name and start and end and name.find(end) >= 0 and name.find(end) < name.find(start):
@@ -94,7 +103,7 @@ def _row(code: str, state: str, *, name: str | None = None, ends: list | None = 
     who = set(who or [])
     return {"code": code, "area": area, "area_name": area_names.name(area), "name": name, "from": start, "to": end, "metres": metres,
             "who": sorted(who - {"DNT"} or who), "season": season or (seasons.of_code(code) if numbers.parse(code) else seasons.SUMMER), "state": state, "done": done,
-            "note": note, "since": since and since.isoformat(), "utno": utno, "unnamed": unnamed, "open": open}
+            "note": note, "since": since and since.isoformat(), "utno": utno, "unnamed": unnamed, "open": open, "look": look, "doubt": doubt}
 
 
 def _associations(conn) -> dict[str, str]:
@@ -109,20 +118,24 @@ def _associations(conn) -> dict[str, str]:
 
 
 def chosen(rows: list[dict], *, words: str | None = None, area: str | None = None, who: str | None = None, state: str | None = None,
-           season: str | None = None, done: bool | None = None, unnamed: bool | None = None) -> list[dict]:
+           season: str | None = None, done: bool | None = None, unnamed: bool | None = None,
+           look: str | None = None, order: str = "number") -> list[dict]:
     """The rows a person has asked for: those with every one of the words, in a number, a name, a place or an association.
-    `unnamed`: a route of ours with an end that is at no place, so that it is not said from where or to where it goes."""
+    `unnamed`: a route of ours with an end that is at no place, so that it is not said from where or to where it goes.
+    `look`: routes whose line a person has yet to confirm, of one of LOOKS or of any. `order`: "look" has the most
+    pressing of these first, each kind by number."""
     wanted = (words or "").lower().split()
 
     def fits(r: dict) -> bool:
         if (area and r["area"] != area.lower()) or (who and who not in r["who"]) or (state and r["state"] != state) \
                 or (season and r["season"] != season) or (done is not None and r["done"] != done) \
-                or (unnamed is not None and r["unnamed"] != unnamed):
+                or (unnamed is not None and r["unnamed"] != unnamed) or (look and (r["look"] is None if look == "any" else r["look"] != look)):
             return False
-        said = " ".join(filter(None, (r["code"], r["name"], r["from"], r["to"], r["area_name"], *r["who"], r["note"]))).lower()
+        said = " ".join(filter(None, (r["code"], r["name"], r["from"], r["to"], r["area_name"], *r["who"], r["note"], r["doubt"]))).lower()
         return all(w in said for w in wanted)
 
-    return [r for r in rows if fits(r)]
+    found = [r for r in rows if fits(r)]
+    return sorted(found, key=lambda r: LOOKS.index(r["look"]) if r["look"] else len(LOOKS)) if order == "look" else found
 
 
 def workbook(rows: list[dict]) -> bytes:
@@ -144,7 +157,8 @@ def workbook(rows: list[dict]) -> bytes:
         utno = f"https://ut.no/rutebeskrivelse/{r['utno']}" if r["utno"] else None
         sheet.append([_plain(x) for x in (r["code"], r["name"], r["from"], r["to"])] + [round(r["metres"] / 1000, 1) if r["metres"] else None]
                      + [_plain(x) for x in (r["area_name"] or r["area"], "; ".join(r["who"]), tx(SEASONS[r["season"]]), tx(STATES[r["state"]]),
-                                            (tx("Yes") if r["done"] else tx("No")) if r["state"] == "in use" else None, note, utno)])
+                                            (tx("Yes") if r["done"] else tx("No")) if r["state"] == "in use" else None,
+                                            _plain(r["doubt"] or (tx("Nobody has gone through it") if r["look"] else None)), note, utno)])
         if utno:
             sheet.cell(row=sheet.max_row, column=len(COLUMNS)).hyperlink = utno
     sheet.freeze_panes = "B2"

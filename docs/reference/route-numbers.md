@@ -48,8 +48,11 @@ winter route's follows, and both are checked.
 **Route numbers** in the person menu (`/rutenumre`, `domain/numberlist.py`), for everybody let in: every number and what
 has it, chosen among by words, area, association, state, season, whether it is gone through, and
 whether an end is at no place (so that it is not said from where or to where it goes; a round trip has no such end). What is asked for is in
-the address. **Download as Excel** gives every row of it, with a filter on each column: number, name, from, to, km,
-area, who looks after it, season, state, gone through, note, page on UT.no.
+the address. **The line** chooses the routes in use whose line a person has yet to confirm: one that hangs together
+wrongly (in pieces, branching, or going a stretch twice), one where what is in doubt is noted (the manual list), and
+one nobody has gone through. **Order** puts them in that order, first in the list; what is in doubt is said on the row.
+A route that is gone through is none of them. **Download as Excel** gives every row of it, with a filter on each column: number, name, from, to, km,
+area, who looks after it, season, state, gone through, what to look at in the line, note, page on UT.no.
 
 A row is a route of ours, in use or withdrawn, or a number none of them has: one a route had before (and what that is
 now), one kept back, one only Turrutebasen has. An association is called as on DNT's own list, however it is spelt.
@@ -57,7 +60,7 @@ The km are on foot; what is over water is left out.
 
 ## Over HTTP and for an assistant
 
-- `GET /api/v1/numbers?q=&area=&who=&state=&season=&done=&unnamed=&limit=`: the list; `GET /api/v1/numbers.xlsx` with the same.
+- `GET /api/v1/numbers?q=&area=&who=&state=&season=&done=&unnamed=&look=&order=&limit=`: the list; `GET /api/v1/numbers.xlsx` with the same.
 
 - `GET /api/v1/numbers/{area}`: the register of the area.
 - `GET /api/v1/numbers/{area}/next`: the next free number.

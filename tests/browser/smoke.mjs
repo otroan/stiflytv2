@@ -1475,6 +1475,8 @@ if (!TOKEN) {
   await open("rutenumre");
   check("the route numbers are listed, those in use first asked for", await until(`document.querySelectorAll("#numbers tbody tr").length > 0 && /numbers?/.test(document.getElementById("said").textContent) && location.search === "?state=in+use"`, 30), (await text("#numbers")).slice(0, 200));
   const every = await js(`document.querySelectorAll("#numbers tbody tr").length`);
+  await js(`(() => { const o = document.getElementById("order"); o.value = "look"; o.dispatchEvent(new Event("change")); })()`);
+  check("those whose line has yet to be confirmed come first, and say why", await until(`Boolean(document.querySelector("#numbers tbody tr:first-child .look"))`, 15), await text("#numbers tbody tr"));
   // A number clicked opens the route on the front page, and the map goes to it (not to where it stands of itself).
   await js(`document.querySelector("#numbers tbody a").click()`);
   check("a number leads to its route, and the map to where it is", await until(`typeof route !== "undefined" && Boolean(route) && Boolean(over) && Boolean(routeCalled(route)) && !map.isMoving() && map.getZoom() > 9.5`, 30)
