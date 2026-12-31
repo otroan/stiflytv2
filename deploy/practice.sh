@@ -109,7 +109,8 @@ make() {
     done
     rm -rf "$dir/from-real" "$dir/before"
 
-    # In practice: nothing to plan with or to ask the property register; the real one's feedback is not practice's;
+    # In practice: nothing to plan with or to ask the property register; the real one's feedback is not practice's, nor the
+    # people to ask in the associations;
     # and those who are to practise as editors are editors.
     touch "$dir/editors"
     sql -v editors="$(grep -v '^ *#' "$dir/editors" | tr -d ' ' | grep . | paste -sd, -)" <<'SQL'
@@ -119,6 +120,7 @@ SELECT k, 'off', 'the practice copy' FROM unnest(ARRAY['planner', 'trips', 'land
 ON CONFLICT (key) DO UPDATE SET state = 'off', by = 'the practice copy';
 DELETE FROM access.person_feature WHERE feature IN ('planner', 'trips', 'landowners');
 DELETE FROM feedback.entry;
+DELETE FROM ops.association_contact;
 UPDATE access.person SET role = 'editor' WHERE email = ANY(string_to_array(lower(:'editors'), ','));
 SELECT 'practising as editors: ' || coalesce(string_agg(name, ', ' ORDER BY name), 'nobody named in var/practice/editors')
 FROM access.person WHERE email = ANY(string_to_array(lower(:'editors'), ','));

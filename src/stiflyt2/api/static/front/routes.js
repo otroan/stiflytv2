@@ -191,6 +191,7 @@ function renderArea() {
   const fact = (name, ...said) => [el("dt", {}, name), el("dd", {}, ...said)];
   const onRoute = at => [tx`${whole(at.metres)} m, on `, el("button", { class: "link", onclick: () => showRoute(at.route) }, at.route)];
   const ungraded = (S.gradings.I || 0) + (S.gradings.none || 0), byNumbers = over.routes.filter(r => r.grading_from === "length and climb").length;
+  const whose = ((areas.find(a => a.area === area) || {}).associations || []).filter(a => a.route_m >= 500);
   const passed = Object.entries(S.places).map(([kind, n]) => many(n, ...(PLACES[kind] || PLACES.other)));
   panel.replaceChildren(back,
     el("h2", { class: "area" }, ...[areaTitle(area)].flat()),
@@ -211,6 +212,7 @@ function renderArea() {
         ungraded ? el("span", { class: "graded" }, grade(null), tx`${ungraded} not graded`) : "",
         byNumbers ? el("div", { class: "sub" }, (byNumbers === S.routes ? tx("All by length and climb alone: nobody has set them.") : byNumbers === 1 ? tx("1 by length and climb alone: nobody has set it.") : tx`${byNumbers} by length and climb alone: nobody has set them.`)) : ""),
       ...(passed.length ? fact(tx("Places"), passed.join(", ")) : []),
+      ...(whose.length ? fact(tx("Maintained by"), ...whose.map(a => el("div", {}, whoLink(a.name), el("span", { class: "sub" }, `, ${far(a.route_m)}`)))) : []),
       ...fact(tx("Signs"), T ? el("button", { class: "link", title: tx("The signs of the area"), onclick: () => visit({ view: "signs", route: null, site: null }) }, tx`${many(T.sites, "sign site", "sign sites")} with ${count(T.signs)}`)
         : el("span", { class: "sub" }, foundProblem ? tx("could not be worked out") : tx("being worked out…")))) : "",
     S.routes ? el("input", { id: "seek", type: "text", value: seek, placeholder: tx("Find a route: code or name"), "aria-label": tx("Find a route"),
@@ -224,6 +226,7 @@ function renderArea() {
       el("span", { class: "far" }, km(r.on_foot_m / 1000)), grade(r.grading)))),
     S.routes && !rows.length ? el("div", { class: "sub" }, tx("None.")) : "",
     problem ? el("div", { class: "error" }, problem) : "",
+    contactBox(whose.map(a => a.name), area),
     winterFold(),
     manualFold(),
     goneFold(),
@@ -292,6 +295,9 @@ function renderRoute() {
       el("dt", {}, tx("Climbs")), el("dd", {}, ...(D ? climbs(D, H || D.height) : [el("span", { class: "sub" }, "…")])),
       r.grading ? el("dt", {}, tx("Grading")) : "", r.grading ? el("dd", {}, grade(r.grading), GRADING[r.grading] || r.grading,
         r.grading_from === "set" ? "" : el("div", { class: "sub" }, tx("By its length and climb: nobody has set a grading. The ground can make it harder."))) : "",
+      ...(D && (D.maintainers || []).length ? [el("dt", {}, tx("Maintained by")), el("dd", {},
+        ...D.maintainers.map(m => el("div", {}, whoLink(m.name), D.maintainers.length > 1 ? el("span", { class: "sub" }, `, ${km(m.length_m / 1000)}`) : "")),
+        whoToAsk(D.maintainers.map(m => m.name), r.code.slice(0, 3).toLowerCase()))] : []),
       // The route of the other season with its number: jot11v goes with jot11.
       ...(D && D.twin ? [el("dt", {}, D.twin.season === "winter" ? tx("In the winter") : tx("In the summer")),
         el("dd", {}, el("button", { class: "link", title: tx("The same number in the other season"), onclick: () => visit({ season: D.twin.season, route: D.twin.code, site: null, entry: null, report: null, track: null }) }, D.twin.code),

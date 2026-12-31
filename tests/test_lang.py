@@ -10,7 +10,7 @@ from html import unescape
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "src/stiflyt2/api/static"
-SCRIPTS = [STATIC / "common.js", STATIC / "basemap.js", STATIC / "maplayers.js", STATIC / "profile.js", *sorted((STATIC / "front").glob("*.js")),
+SCRIPTS = [STATIC / "common.js", STATIC / "basemap.js", STATIC / "maplayers.js", STATIC / "profile.js", STATIC / "associations.js", *sorted((STATIC / "front").glob("*.js")),
            *sorted((STATIC / "editor").glob("*.js")), STATIC / "felt" / "felt.js", STATIC / "about.js", STATIC / "book.js", STATIC / "admin.js", STATIC / "networks.js", STATIC / "networks-signs.js", STATIC / "numbers.js"]
 PAGES = [STATIC / "drift.html", STATIC / "index.html", STATIC / "felt" / "felt.html", STATIC / "about.html", STATIC / "book.html", STATIC / "admin.html", STATIC / "networks.html", STATIC / "numbers.html"]
 # Words that come from the server and are shown as they are (`txOf`), and the two forms of nouns that the code

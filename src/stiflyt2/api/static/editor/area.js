@@ -94,7 +94,7 @@ async function loadArea(quiet, again) {      // again: what was fetched last is 
       L.water_m ? el("dt", {}, tx("Over water")) : "", L.water_m ? el("dd", {}, km(L.water_m / 1000)) : "",
       L.glacier_m ? el("dt", {}, tx("Over glacier")) : "", L.glacier_m ? el("dd", {}, km(L.glacier_m / 1000)) : "",
       el("dt", {}, tx("Not marked")), el("dd", {}, (L.unmarked_m ? km(L.unmarked_m / 1000) : tx("none")) + (L.marking_unknown_m ? tx`, ${km(L.marking_unknown_m / 1000)} not known` : "")),
-      el("dt", {}, tx("Maintained by")), el("dd", {}, ...report.maintainers.filter(m => m.metres >= 50).flatMap((m, i) => [i ? el("br") : "", `${m.name}, ${km(m.metres / 1000).replace(" ", "\u00a0")}`])),
+      el("dt", {}, tx("Maintained by")), el("dd", {}, ...report.maintainers.filter(m => m.metres >= 50).flatMap((m, i) => [i ? el("br") : "", whoLink(m.name), `, ${km(m.metres / 1000).replace(" ", "\u00a0")}`])),
       el("dt", {}, tx("Places")), el("dd", {}, tx`${report.places.places}, ${report.places.reviewed} reviewed`),
       el("dt", {}, tx("Network")), el("dd", {}, N.parts === 1 ? tx("Hangs together as one") : tx`In ${N.parts} parts that are not joined; the largest holds ${Math.round(N.largest_share * 100)} % of the length`))
       : el("div", { class: "sub" }, tx("None of this area's routes are yours yet."));

@@ -26,6 +26,7 @@ from stiflyt2.api import admin as admin_api
 from stiflyt2.api import auth as auth_api
 from stiflyt2.api import authorities as authorities_api
 from stiflyt2.api import books as books_api
+from stiflyt2.api import contacts as contacts_api
 from stiflyt2.api import feedback as feedback_api
 from stiflyt2.api import field as field_api
 from stiflyt2.api import huts as huts_api
@@ -311,6 +312,7 @@ def create_app() -> FastAPI:
     trailbase_api.register(app)
     winter_api.register(app, pool, writes)
     unnumbered_api.register(app, pool, writes)
+    contacts_api.register(app, pool, writes)
     networks_api.register(app, pool, writes)
     huts_api.register(app, pool, writes)
     return app

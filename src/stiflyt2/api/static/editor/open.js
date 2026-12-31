@@ -72,7 +72,7 @@ function renderOwnedRoute(route, problem, note) {
     route.onward ? el("dd", {}, tx`From ${route.onward.place} to ${route.onward.to}, ${km(route.onward.metres / 1000)} more`) : "",
     el("dt", {}, tx("Not marked")), el("dd", {}, L.unmarked_m ? km(L.unmarked_m / 1000) : tx("none")),
     L.legs ? el("dt", {}, tx("Climbs")) : "", L.legs ? climbing : "",
-    el("dt", {}, tx("Maintained by")), el("dd", {}, ...whoMaintains(route.maintainers),
+    el("dt", {}, tx("Maintained by")), el("dd", {}, ...whoMaintains(route.maintainers), whoToAsk((route.maintainers || []).map(m => m.name), (route.code || "").slice(0, 3).toLowerCase()),
       (route.exceptions || []).length ? el("div", { class: "sub" }, tx`The route says ${(route.maintained_by || []).join("; ") || tx("nothing")}; ${route.exceptions.length === 1 ? tx("one stretch says") : tx`${route.exceptions.length} stretches say`} otherwise.`) : ""),
     grade ? el("dt", {}, tx("Grading")) : "", grade ? el("dd", {}, GRADING[grade] || grade,
       set ? "" : el("div", { class: "sub" }, tx("By its length and climb: nobody has set a grading. The ground can make it harder."))) : "",

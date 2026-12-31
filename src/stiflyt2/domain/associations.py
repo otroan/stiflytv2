@@ -107,7 +107,7 @@ ALSO = {
     "DNT Engerdal og Trysil": (r"trysil og engerdal",),
     "DNT Åmot og Storelvdal": (r"åmot og stor-elvdal",),
     "DNT Vansjø": (r"dnt vannsjø",),
-    "DNT Nord-Trøndelag": (r"nord-trøndelag t",),
+    "DNT Nord-Trøndelag": (r"nord-trøndelag t", r"dnt nord trøndelag"),
 }
 _MAY_BE = r"dnt|turl|turistf|\mtf\M|utferd|krets|hht|pot"        # what every pattern below has: the rest need not be tried
 _KIND = r"(?:turlag|turistf|tf\M|utferdslag|lokallag)"

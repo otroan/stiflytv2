@@ -276,6 +276,7 @@ owned data back: [development and setup](docs/reference/development.md).
 [who owns the ground](docs/reference/landowners.md) ·
 [who manages the land](docs/reference/authorities.md) ·
 [DNT's trails without a route number](docs/reference/unnumbered.md) ·
+[who maintains, and who to ask there](docs/reference/contacts.md) ·
 [the huts](docs/reference/huts.md) ·
 [the trail networks near the towns](docs/reference/networks.md) ·
 [the route card](docs/reference/route-card.md) ·

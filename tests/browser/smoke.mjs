@@ -1479,6 +1479,23 @@ if (!TOKEN) {
   await js(`document.querySelector("#numbers tbody a").click()`);
   check("a number leads to its route, and the map to where it is", await until(`typeof route !== "undefined" && Boolean(route) && Boolean(over) && Boolean(routeCalled(route)) && !map.isMoving() && map.getZoom() > 9.5`, 30)
     && await js(`get("owned/bounds", { season, route: routeCalled(route).id }).then(({ bbox }) => { const c = map.getCenter(); return Math.abs(c.lng - (bbox[0] + bbox[2]) / 2) < 0.02 && Math.abs(c.lat - (bbox[1] + bbox[3]) / 2) < 0.02; })`), await js("location.href"));
+  // Who maintains it is a link to the association's page; and in the area's overview one writes down who to ask there.
+  check("who maintains a route is said, and leads to the association's page", await until(`[...document.querySelectorAll(".who-link a")].some(a => a.href.startsWith("https://www.dnt.no/dnt-der-du-er/"))`, 20), await text("#panel"));
+  await js(`visit({ route: null })`);
+  if (await until(`Boolean(document.getElementById("contacts"))`, 20)) {
+    editing = true;
+    await js(`document.querySelector("#contacts summary").click()`);
+    await until(`Boolean(document.querySelector("#contacts button.add"))`, 10);
+    await js(`document.querySelector("#contacts button.add").click()`);
+    await until(`Boolean(document.querySelector("#contacts form"))`, 10);
+    await js(`(() => { const f = document.querySelector("#contacts form"); for (const [k, v] of [["name", "Kari Prøve"], ["phone", "900 00 000"]]) { f.elements[k].value = v; f.elements[k].dispatchEvent(new Event("input")); } f.requestSubmit(); })()`);
+    // The panel drawn anew while it is being saved: the one on the page is what says so.
+    await js(`renderArea()`);
+    check("who to ask in an association is written down", await until(`/Kari Prøve/.test((document.querySelector("#contacts .contact") || {}).textContent || "")`, 15), await text("#contacts"));
+    await js(`window.confirm = () => true; [...document.querySelectorAll("#contacts .contact button")].pop().click()`);
+    check("and the one written down is taken out again", await until(`!document.querySelector("#contacts .contact")`, 15), await text("#contacts"));
+    editing = false;
+  } else check("the area's overview says who to ask", false, await text("#panel"));
   await open("rutenumre");
   await until(`document.querySelectorAll("#numbers tbody tr").length > 0`, 20);
   await js(`(() => { const s = [...document.querySelectorAll("#numbers .ask select")][2]; s.value = ""; s.dispatchEvent(new Event("change")); })()`);

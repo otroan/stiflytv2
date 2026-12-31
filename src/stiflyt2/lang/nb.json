@@ -1081,5 +1081,11 @@
 "Yes": "Ja",
 "No": "Nei",
 "now {0}": "nå {0}",
-"a piece, with no number of its own yet": "et stykke, uten eget nummer ennå"
+"a piece, with no number of its own yet": "et stykke, uten eget nummer ennå",
+"{0} is not one of DNT's associations": "{0} er ikke en av DNTs foreninger",
+"a contact needs a name": "en kontakt må ha et navn",
+"that is not an e-mail address": "det er ikke en e-postadresse",
+"that is not a telephone number": "det er ikke et telefonnummer",
+"you may write down contacts only for {0}": "du kan bare skrive opp kontakter for {0}",
+"no such contact": "finner ikke kontakten"
 }

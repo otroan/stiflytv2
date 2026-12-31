@@ -22,8 +22,8 @@ function ownRow(r) {
 // Responsibility belongs to the stretch, so a route can have several maintainers.
 function whoMaintains(list) {
   if (!list || !list.length) return [tx("not stated")];
-  if (list.length === 1) return [list[0].name];
-  return list.map(m => el("div", {}, m.name, el("span", { class: "sub" }, `, ${km(m.length_m / 1000)}`)));
+  if (list.length === 1) return [whoLink(list[0].name)];
+  return list.map(m => el("div", {}, whoLink(m.name), el("span", { class: "sub" }, `, ${km(m.length_m / 1000)}`)));
 }
 function shapeText(sh) {
   if (!sh || !sh.shape) return null;
