@@ -61,6 +61,7 @@ OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes
 # Below this one, where the whole country shows, stretches that are no more than a dot are left out. Not further in: a
 # route has many short ones in a row, and left out they were gaps in it with only its white edge to see.
 DOTS_BELOW = 5
+DRAWN = 2       # how the tiles are made: one more when that is changed, so that no browser keeps those made before
 
 
 WINTER_RANK = {"open": 4, "staked": 3, "coming": 2, "closed": 1}      # a stretch says the best of its routes
@@ -130,7 +131,7 @@ def lines_version(conn) -> str:
     asks for its tiles with it, so that the browser may keep them until it changes."""
     core = conn.execute("SELECT coalesce(max(id), 0), coalesce(max(undone_at)::text, '') FROM core.undo_log").fetchone()
     ops = conn.execute("SELECT coalesce(max(id), 0) FROM ops.undo_log WHERE tbl IN ('area_route', 'winter_period')").fetchone()
-    return hashlib.md5(f"{core[0]}|{core[1]}|{ops[0]}".encode()).hexdigest()[:12]
+    return hashlib.md5(f"{DRAWN}|{core[0]}|{core[1]}|{ops[0]}".encode()).hexdigest()[:12]
 
 
 def bounds(conn, *, season: str = seasons.SUMMER, area: str | None = None, route: str | None = None) -> list[float] | None:
