@@ -140,7 +140,8 @@ A source, municipality or box is added by importing it once. After that
 `refresh` keeps it current: it asks the source for the file's date and size
 and downloads only when they differ from the active snapshot. A delivery that
 fails to load, loses more than 20 % of a layer (a box of `fkb_wfs`: and more than 25 paths) or changes more than half of
-one is refused and changes nothing; `refresh` then exits with status 1.
+one is refused and changes nothing; `refresh` then exits with status 1. The path service (`fkb_wfs`) is asked
+three times, some seconds apart, before a box of it is given up for the night.
 
 `refresh` ends by bringing `source_index` up to date. That index is what
 search and, later, the API and map read. It is derived data: `stiflyt2 index

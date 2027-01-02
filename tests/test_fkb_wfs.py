@@ -96,10 +96,15 @@ class Server:
         self.cap = 10_000  # most features sent in one response
         self.lost = 0      # features the response claims to hold but does not
         self.links = True  # a response that is cut short links to the next page
+        self.first_row = 1
+        self.away = 0      # times it answers that it cannot just now
         self.says_all = False  # a response cut short says it holds all there is, as the service has since 2026-11-20
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         query = request.url.params
+        if self.away:
+            self.away -= 1
+            return httpx.Response(503)
         if query["request"] == "DescribeFeatureType":
             return httpx.Response(200, content=SCHEMA)
         box = [int(v) for v in query["bbox"].split(",")[:4]]
@@ -111,7 +116,7 @@ class Server:
                              matched=len(sent) if cut and self.says_all else "unknown" if cut or not matched else len(matched),
                              more='\n   next="https://wfs.example/next"' if cut and self.links and not self.says_all else "")
         body += "".join(MEMBER.format(n=n, coords=coords, typeveg=typeveg)
-                        for n, (coords, typeveg) in enumerate(sent[: len(sent) - self.lost], 1))
+                        for n, (coords, typeveg) in enumerate(sent[: len(sent) - self.lost], self.first_row))
         return httpx.Response(200, content=(body + "</wfs:FeatureCollection>\n").encode())
 
 
@@ -167,9 +172,20 @@ def test_import_stores_each_path_once(server):
 def test_fetching_unchanged_data_again_is_the_same_snapshot(server):
     r1 = fkb_wfs.run("again", BOX)
     server.stamp = "2026-11-14T11:22:54"
+    server.first_row = 5001         # the server's table loaded anew: its rows have other numbers
     r2 = fkb_wfs.run("again", BOX)
     assert r2.reused and r2.snapshot_id == r1.snapshot_id
     assert q("SELECT count(*) FROM source_raw.snapshot WHERE scope = 'bbox:again'") == [(1,)]
+
+
+def test_a_server_away_for_a_moment_is_asked_again(server, monkeypatch):
+    waited = []
+    monkeypatch.setattr(fkb_wfs.time, "sleep", waited.append)
+    server.away = 2
+    assert fkb_wfs.run("busy", BOX).counts == {"veglenke": 4} and waited == [5, 20]
+    server.away = 3
+    with pytest.raises(httpx.HTTPStatusError, match="503"):
+        fkb_wfs.run("busy", BOX)
 
 
 def test_moved_path_is_one_missing_and_one_created(server):

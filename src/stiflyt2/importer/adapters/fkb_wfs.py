@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -50,6 +51,11 @@ HEAD = 4000  # the root element with its counts fits well inside this
 # The root element states when the response was generated. Left in, unchanged
 # data would get a new checksum, and a new snapshot, on every fetch.
 _TIMESTAMP = re.compile(rb'\s+timeStamp="[^"]*"')
+# Each feature's id is its row in the server's table, numbered anew when the table is loaded again: the first two
+# nights of 2027 every box was stored anew with not one path changed. It tells nothing of the path.
+_ROW = re.compile(rb'\bgml:id="traktorveg_sti\.[^"]*"')
+# A server that is busy or away for a moment is asked again after these many seconds, before the box is given up.
+WAITS = (5, 20)
 
 SPECS = [
     core.LayerSpec(
@@ -76,16 +82,30 @@ def tiles(bbox: Bbox, size: int = TILE_M) -> list[Bbox]:
 
 
 def content_sha256(body: bytes) -> bytes:
-    """Digest of a tile response, ignoring the generation time in its root element."""
-    return hashlib.sha256(_TIMESTAMP.sub(b"", body[:HEAD], count=1) + body[HEAD:]).digest()
+    """Digest of a tile response, ignoring the generation time in its root element and the features' row numbers."""
+    return hashlib.sha256(_ROW.sub(b"", _TIMESTAMP.sub(b"", body[:HEAD], count=1) + body[HEAD:])).digest()
+
+
+def _get(client: httpx.Client, params: dict) -> httpx.Response:
+    """Ask the server, and again after a while where it answers that it cannot just now, or not at all."""
+    for wait in (*WAITS, None):
+        try:
+            r = client.get(URL, params=params)
+            if r.status_code < 500 or wait is None:
+                r.raise_for_status()
+                return r
+        except httpx.TransportError:
+            if wait is None:
+                raise
+        time.sleep(wait)
+    raise AssertionError("the last try answers or raises")
 
 
 def _fetch_schema(client: httpx.Client, dest: Path) -> None:
-    r = client.get(URL, params={
+    r = _get(client, {
         "service": "WFS", "version": "2.0.0", "request": "DescribeFeatureType",
         "typeName": LAYER, "outputFormat": "application/gml+xml; version=3.2",
     })
-    r.raise_for_status()
     if b'name="traktorveg_sti"' not in r.content:
         raise core.ImportRejected(f"no schema for {LAYER}: {r.content[:300]!r}")
     dest.write_bytes(r.content)
@@ -111,12 +131,11 @@ def _fetch_tile(client: httpx.Client, bbox: Bbox, dest: Path) -> int | None:
     Returns None, saving nothing, when the server holds more features for the
     tile than it sends in one response.
     """
-    r = client.get(URL, params={
+    r = _get(client, {
         "service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": LAYER,
         "srsName": "EPSG:25833",
         "bbox": ",".join(map(str, bbox)) + ",urn:ogc:def:crs:EPSG::25833",
     })
-    r.raise_for_status()
     body = r.content
     head = body[:HEAD].decode("utf-8", "replace")
     if "ExceptionReport" in head:
