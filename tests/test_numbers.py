@@ -232,3 +232,9 @@ def test_the_list_says_whose_line_is_yet_to_be_confirmed_and_puts_the_most_press
     found = [r["code"] for r in numberlist.chosen(rows, look="any", order="look")]
     assert found.index("bre22") < found.index("bre17") < found.index("bre14") and "bre18" not in found
     assert [r["code"] for r in numberlist.chosen(rows, look="noted")] == ["bre17"]
+
+
+def test_routes_are_in_the_order_of_their_numbers_the_same_way_everywhere(conn):
+    right = ["jot3", "jot03", "jot9", "jot10", "jot10v", "jot10v/2", "ron12v/1", "ron34", "ron35", "ron35a", "ron35b", "ron36", "ron36v", "ron100"]
+    assert sorted(set(right), key=numbers.order) == right
+    assert [c for (c,) in conn.execute("SELECT c FROM unnest(%s::text[]) c ORDER BY core.by_number(c)", (right[::-1],))] == right

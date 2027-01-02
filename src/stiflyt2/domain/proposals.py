@@ -12,7 +12,7 @@ one line.
 from __future__ import annotations
 
 from stiflyt2 import refusals, seasons
-from stiflyt2.domain import kept, places, routes, worklist
+from stiflyt2.domain import kept, numbers, places, routes, worklist
 from stiflyt2.domain.changesets import AUTOMATIC
 from stiflyt2.say import listed, num, tx
 from stiflyt2.sql import rows as _rows
@@ -166,7 +166,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             SELECT r.id, r.label FROM source_index.route r
             JOIN source_index.route_shape s ON s.route_id = r.id
             WHERE r.area_prefix = %(a)s AND s.shape <> 'line' AND %(season)s = %(summer)s
-            ORDER BY length(r.code), r.label""",
+            ORDER BY core.by_number(r.code), r.label""",
             {"a": area, "season": season, "summer": seasons.SUMMER}):
         if routes.owner_of(conn, c["id"]):
             continue
@@ -181,7 +181,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
     mine = worklist.routes_of(conn, area, season=season)
     # Your routes that are not one line.
     for route in _rows(conn, """SELECT id::text AS id, code FROM core.route
-                                WHERE id = ANY(%(ids)s::uuid[]) ORDER BY length(code), code""",
+                                WHERE id = ANY(%(ids)s::uuid[]) ORDER BY core.by_number(code)""",
                        {"ids": mine}):
         done = _try(conn, lambda route=route: _repair(conn, route["id"], AUTOMATIC))
         if done:
@@ -230,7 +230,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             JOIN core.edge e ON e.current_revision_id = r.id AND e.status = 'active' AND e.season = t.season
             WHERE r.kind NOT IN ('connector', 'water')
               AND NOT EXISTS (SELECT 1 FROM core.route_leg l WHERE l.route_id = t.id AND l.edge_id = e.id)
-            ORDER BY length(t.code), t.code""", {"ids": mine}):
+            ORDER BY core.by_number(t.code)""", {"ids": mine}):
         action = {"kind": "reach", "route": short["route"], "edge": short["edge"]}
         if _try(conn, lambda action=action: approve(conn, AUTOMATIC, action)):
             out.append({"kind": "reach", "label": short["code"], "lon": short["lon"], "lat": short["lat"],
@@ -250,7 +250,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             ends AS (SELECT route_id, n FROM (SELECT route_id, a_node AS n FROM legs
                                                UNION ALL SELECT route_id, b_node FROM legs) q
                      GROUP BY 1, 2 HAVING count(*) = 1)
-            SELECT x.id::text AS node, string_agg(t.code, ', ' ORDER BY length(t.code), t.code) AS codes,
+            SELECT x.id::text AS node, string_agg(t.code, ', ' ORDER BY core.by_number(t.code)) AS codes,
                    ST_X(ST_Transform(x.geom, 4326)) AS lon, ST_Y(ST_Transform(x.geom, 4326)) AS lat
             FROM ends JOIN core.route t ON t.id = ends.route_id
             JOIN core.node x ON x.id = ends.n AND x.place_id IS NULL
@@ -329,7 +329,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
             SELECT p.id::text AS place, p.name, n.id::text AS node,
                    round(ST_Distance(n.geom, pn.geom))::int AS metres,
                    ST_X(ST_Transform(n.geom, 4326)) AS lon, ST_Y(ST_Transform(n.geom, 4326)) AS lat,
-                   (SELECT array_agg(t.code ORDER BY length(t.code), t.code) FROM touch x
+                   (SELECT array_agg(t.code ORDER BY core.by_number(t.code)) FROM touch x
                     JOIN core.route t ON t.id = x.route_id WHERE x.node = n.id) AS codes
             FROM core.place p JOIN core.node pn ON pn.id = p.primary_node_id
             JOIN core.node n ON n.place_id = p.id AND n.status = 'active' AND n.id <> p.primary_node_id
@@ -361,7 +361,7 @@ def proposals(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
     for stretch in _rows(conn, """
             SELECT DISTINCT e.id::text AS edge, t.attrs->>'rutefolger' AS follows,
                    r.id::text || ST_AsText(a.geom) || ST_AsText(b.geom) AS as_now,
-                   (SELECT string_agg(rt.code, ', ' ORDER BY length(rt.code), rt.code)
+                   (SELECT string_agg(rt.code, ', ' ORDER BY core.by_number(rt.code))
                     FROM core.route_leg x JOIN core.route rt ON rt.id = x.route_id AND rt.status = 'active'
                     WHERE x.edge_id = e.id) AS codes
             FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id AND e.status = 'active'
@@ -441,7 +441,7 @@ def against_mapped(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         compared, was, beside = compared + 1, was + found["was_m"], beside + found["beside_m"]
         if found["stretches"]:
             rows.append({"id": route_id, "done": route_id in done, **{k: found[k] for k in _TOLD}})
-    rows.sort(key=lambda r: (r["done"], len(r["code"]), r["code"]))
+    rows.sort(key=lambda r: (r["done"], numbers.order(r["code"])))
     return {"area": area.lower(), "compared": compared, "was_m": was, "beside_m": beside, "routes": rows}
 
 

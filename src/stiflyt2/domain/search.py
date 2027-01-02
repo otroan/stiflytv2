@@ -43,7 +43,7 @@ def routes(conn, text: str, limit: int = 10, *, season: str = seasons.SUMMER) ->
                 WHERE {SHOWN} AND p.name ILIKE '%%' || %(q)s || '%%')
             SELECT * FROM (SELECT DISTINCT ON (id) id::text, code, name, discontinued, passes, rank FROM hit
                            ORDER BY id, rank, passes) x
-            ORDER BY rank, discontinued, length(code), code LIMIT %(limit)s""", {"q": q, "limit": limit, "season": season}).fetchall()
+            ORDER BY rank, discontinued, core.by_number(code) LIMIT %(limit)s""", {"q": q, "limit": limit, "season": season}).fetchall()
     nameless = [r["id"] for r in found if not r["name"]]
     called = owned.called(conn, nameless) if nameless else {}
     return [{"id": r["id"], "code": r["code"], "area": r["code"][:3].lower(), "name": r["name"] or called.get(r["id"]),
@@ -64,7 +64,7 @@ def ours(conn, text: str, limit: int = 10) -> list[dict]:
             FROM core.route t
             WHERE t.status = 'active'
               AND (lower(t.code) LIKE lower(%(q)s) || '%%' OR t.name ILIKE '%%' || %(q)s || '%%')
-            ORDER BY lower(t.code) <> lower(%(q)s), lower(t.code) NOT LIKE lower(%(q)s) || '%%', length(t.code), t.code
+            ORDER BY lower(t.code) <> lower(%(q)s), lower(t.code) NOT LIKE lower(%(q)s) || '%%', core.by_number(t.code)
             LIMIT %(limit)s""", {"q": q, "limit": limit}).fetchall()
     nameless = [r["id"] for r in found if not r["name"]]
     called = owned.called(conn, nameless) if nameless else {}

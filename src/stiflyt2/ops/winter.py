@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 
 from stiflyt2 import features, seasons
+from stiflyt2.domain import numbers
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import anchor, events
 from stiflyt2.ops import areas as areas_of
@@ -68,7 +69,7 @@ def _winter_routes(conn, area: str) -> list[dict]:
         SELECT r.id::text AS id, r.code, r.name, r.discontinued_since IS NOT NULL AS discontinued
         FROM core.route r WHERE r.status = 'active' AND r.season = %(winter)s
           AND (lower(left(r.code, 3)) = %(area)s OR r.id = ANY(%(added)s::uuid[]))
-        ORDER BY length(r.code), r.code""", {"winter": seasons.WINTER, "area": area.lower(), "added": added})
+        ORDER BY core.by_number(r.code)""", {"winter": seasons.WINTER, "area": area.lower(), "added": added})
 
 
 def _kept(conn, winter: int) -> dict[str, dict]:
@@ -228,7 +229,7 @@ def staking_of(conn, track: str) -> dict:
         "SELECT id::text, code FROM core.route WHERE status = 'active' AND season = %s AND lower(code) = ANY(%s)",
         (seasons.WINTER, [c.lower() for c in follows])).fetchall()}
     return {"track": t["id"], "winter": winter, "on": (t["started_at"] or None) and t["started_at"].date(),
-            "routes": sorted(({"id": i, "code": codes.get(i, "")} for i in ids), key=lambda r: (len(r["code"]), r["code"])),
+            "routes": sorted(({"id": i, "code": codes.get(i, "")} for i in ids), key=lambda r: numbers.order(r["code"])),
             "follows": [{"id": ours[c.lower()][0], "code": ours[c.lower()][1]} for c in follows if c.lower() in ours]}
 
 

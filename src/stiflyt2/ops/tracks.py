@@ -1038,7 +1038,7 @@ def off_the_tracks(conn, area: str, *, season: str = seasons.SUMMER) -> list[dic
         return []
     about = {r["edge"]: r for r in _rows(conn, """
         SELECT e.id::text AS edge, round(ST_Length(v.geom))::int AS length_m,
-               (SELECT json_agg(json_build_object('id', t.id::text, 'code', t.code) ORDER BY length(t.code), t.code)
+               (SELECT json_agg(json_build_object('id', t.id::text, 'code', t.code) ORDER BY core.by_number(t.code))
                 FROM core.route_leg l JOIN core.route t ON t.id = l.route_id AND t.status = 'active' AND t.season = %(season)s
                 WHERE l.edge_id = e.id) AS routes
         FROM core.edge e JOIN core.edge_revision v ON v.id = e.current_revision_id WHERE e.id = ANY(%(e)s::uuid[])""",

@@ -28,6 +28,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from stiflyt2 import features, filestore, seasons
 from stiflyt2.config import settings
+from stiflyt2.domain import numbers
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.ops import events
 from stiflyt2.refusals import Invalid, NotFound
@@ -268,7 +269,7 @@ def days(conn, area: str, routes: list[str] | None = None, *, season: str = seas
         day["photos"].append(p)
         for rid, code in near:
             day["routes"].setdefault(rid, {"id": rid, "code": code, "photos": 0})["photos"] += 1
-    return [{**d, "routes": sorted(d["routes"].values(), key=lambda r: (-r["photos"], len(r["code"]), r["code"]))}
+    return [{**d, "routes": sorted(d["routes"].values(), key=lambda r: (-r["photos"], numbers.order(r["code"])))}
             for d in sorted(told.values(), key=lambda d: d["day"], reverse=True)]
 
 

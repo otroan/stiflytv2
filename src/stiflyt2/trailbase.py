@@ -91,7 +91,7 @@ def _abroad(conn) -> list[dict]:
         FROM core.route t JOIN core.route_leg l ON l.route_id = t.id JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision v ON v.id = e.current_revision_id
         WHERE t.status = 'active' AND t.unpublished_why IS NULL AND t.sketch IS NULL AND {routes.abroad('v.geom')}
-        GROUP BY t.id ORDER BY t.season, length(t.code), t.code""")]
+        GROUP BY t.id ORDER BY t.season, core.by_number(t.code)""")]
 
 
 def _stretches(conn) -> list[dict]:

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from stiflyt2 import seasons
-from stiflyt2.domain import corrections, kept, network, routes
+from stiflyt2.domain import corrections, kept, network, numbers, routes
 from stiflyt2.say import day, tx
 from stiflyt2.sql import rows as _rows
 
@@ -99,7 +99,7 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
         SELECT r.id, r.label, r.name, {shape[0]}, r.maintainers,
                round((r.length_m / 1000)::numeric, 1)::float8 AS length_km
         FROM source_index.{tables.route} r {shape[1]}
-        WHERE r.area_prefix = %(a)s ORDER BY length(r.code), r.label""", {"a": area})
+        WHERE r.area_prefix = %(a)s ORDER BY core.by_number(r.code), r.label""", {"a": area})
     clean, left = 0, 0
     withdrawn = routes.withdrawn_by_a_person(conn)
     said_why = routes.withdrawn_why(conn)
@@ -261,4 +261,4 @@ def worklist(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
             "your_routes": len(mine), "reviewed_routes": reviewed,
             "discontinued_routes": sum(1 for r in rows if r.get("discontinued")), "network": net, "items": items,
             "accepted": accepted, "all": rows,
-            "routes": sorted(yours, key=lambda r: (len(r["code"]), r["code"]))}
+            "routes": sorted(yours, key=lambda r: numbers.order(r["code"]))}

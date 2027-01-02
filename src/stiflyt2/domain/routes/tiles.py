@@ -23,7 +23,7 @@ _ON_THE_MAP = """
                                   'discontinued', rt.discontinued_since IS NOT NULL,
                                   'unpublished', rt.unpublished_why IS NOT NULL,
                                   'manual', rt.manual IS NOT NULL)
-                                                  ORDER BY length(rt.code), rt.code)) AS said
+                                                  ORDER BY core.by_number(rt.code))) AS said
     FROM core.route_leg l JOIN core.route rt ON rt.id = l.route_id AND rt.status = 'active' AND rt.season = %(season)s
     JOIN core.edge e ON e.id = l.edge_id
     JOIN core.edge_revision r ON r.id = e.current_revision_id
@@ -58,6 +58,9 @@ WEB_MERCATOR_WIDTH = 40075016.68557849
 
 
 OVERVIEW_BELOW = 10     # below this zoom the stretches that run the same routes are drawn as one line, simpler
+# Below this one, where the whole country shows, stretches that are no more than a dot are left out. Not further in: a
+# route has many short ones in a row, and left out they were gaps in it with only its white edge to see.
+DOTS_BELOW = 5
 
 
 WINTER_RANK = {"open": 4, "staked": 3, "coming": 2, "closed": 1}      # a stretch says the best of its routes
@@ -77,7 +80,7 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER, states: 
     overview = z < OVERVIEW_BELOW
     drawn = ("""SELECT ST_AsMVTGeom(ST_Simplify(ST_LineMerge(ST_Collect(ST_Transform(l.geom, 3857))), %(tolerance)s * 4),
                        b.tile, 4096, 64, true) AS geom, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, l.winter
-                FROM lines l, b WHERE ST_Length(l.geom) > %(pixel)s
+                FROM lines l, b WHERE %(dot)s = 0 OR ST_Length(l.geom) > %(dot)s
                 GROUP BY l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, l.winter, b.tile""" if overview else
              """SELECT ST_AsMVTGeom(ST_Simplify(ST_Transform(l.geom, 3857), %(tolerance)s), b.tile, 4096, 64, true) AS geom,
                        l.edge::text AS edge_id, l.kind, l.ids, l.codes_in_use, l.gone_ids, l.gone_codes, l.sketch_ids, l.manual_ids, l.unused, l.areas, l.winter
@@ -99,10 +102,10 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER, states: 
             WHERE r.geom && b.area),
         each AS (
             SELECT edge, geom, kind,
-                   '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS ids,
-                   '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE in_use), '') || '|' AS codes_in_use,
-                   '|' || coalesce(string_agg(route::text, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_ids,
-                   '|' || coalesce(string_agg(code, '|' ORDER BY length(code), code) FILTER (WHERE gone), '') || '|' AS gone_codes,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY core.by_number(code)) FILTER (WHERE in_use), '') || '|' AS ids,
+                   '|' || coalesce(string_agg(code, '|' ORDER BY core.by_number(code)) FILTER (WHERE in_use), '') || '|' AS codes_in_use,
+                   '|' || coalesce(string_agg(route::text, '|' ORDER BY core.by_number(code)) FILTER (WHERE gone), '') || '|' AS gone_ids,
+                   '|' || coalesce(string_agg(code, '|' ORDER BY core.by_number(code)) FILTER (WHERE gone), '') || '|' AS gone_codes,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE sketch), '') || '|' AS sketch_ids,
                    '|' || coalesce(string_agg(route::text, '|' ORDER BY route) FILTER (WHERE manual), '') || '|' AS manual_ids,
                    NOT bool_or(in_use) AS unused, array_agg(route) FILTER (WHERE in_use OR gone) AS used,
@@ -116,7 +119,7 @@ def tile(conn, z: int, x: int, y: int, *, season: str = seasons.SUMMER, states: 
         f AS ({drawn})
         SELECT ST_AsMVT(f, 'routes', 4096, 'geom') FROM f WHERE geom IS NOT NULL""",
         {"z": z, "x": x, "y": y, "season": seasons.known(season), "tolerance": width / 4096,
-         "pixel": width / 256 / 2,
+         "dot": width / 512 if z < DOTS_BELOW else 0,
          "ranks": json.dumps({r: WINTER_RANK[s] for r, s in (states or {}).items() if s in WINTER_RANK})}).fetchone()
     return bytes(row[0] or b"")
 

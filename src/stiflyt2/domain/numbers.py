@@ -47,6 +47,12 @@ def parse(code: str) -> tuple[str, int, str, bool] | None:
     return (found.group(1), int(found.group(2)), found.group(3), bool(found.group(4))) if found else None
 
 
+def order(code: str) -> tuple[str, int, str, int]:
+    """What puts routes in the order of their numbers: jot9, jot10, ron35, ron35a, ron36. As `core.by_number` does."""
+    found = re.match(r"([^0-9]*)([0-9]*)(.*)", (code or "").lower(), re.DOTALL)
+    return found.group(1), int(found.group(2) or 0), found.group(3), len(code or "")
+
+
 def _form(code: str) -> None:
     if parse(code) is None:
         raise Invalid(tx("a route number is an area's three letters and a number, with a letter after it for a real "

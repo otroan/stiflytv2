@@ -54,11 +54,11 @@ def news(conn, who: access.Person, areas: list[str], since: dt.datetime, now: dt
          "before": before, "days": ENDING_DAYS, "notices": list(issues.NOTICES), "open": list(issues.OPEN)}
     new = _rows(conn, _SAID + """
           AND e.made_at > %(since)s AND e.made_at <= %(now)s AND e.made_by <> %(who)s
-        ORDER BY e.area, length(r.code), r.code, e.made_at""", p)
+        ORDER BY e.area, core.by_number(r.code), e.made_at""", p)
     ending = _rows(conn, _SAID + """
           AND e.kind = ANY(%(notices)s) AND e.state = ANY(%(open)s) AND e.valid_until >= %(today)s
           AND e.valid_until - %(days)s <= %(today)s AND e.valid_until - %(days)s > %(before)s
-        ORDER BY e.valid_until, length(r.code), r.code""", p)
+        ORDER BY e.valid_until, core.by_number(r.code)""", p)
     return {"new": new, "ending": ending}
 
 

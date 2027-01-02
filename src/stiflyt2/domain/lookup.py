@@ -56,7 +56,7 @@ def _waiting(conn, area: str | None = None, *, season: str = seasons.SUMMER) -> 
     found = _rows(conn, f"""
         SELECT r.id, r.code, r.label, r.maintainers, r.length_m, ST_X(c.p) AS lon, ST_Y(c.p) AS lat
         FROM source_index.{candidates} r, LATERAL (SELECT ST_Transform(ST_PointOnSurface(r.geom), 4326) AS p) c
-        WHERE %(a)s::text IS NULL OR r.area_prefix = %(a)s ORDER BY length(r.code), r.label""", {"a": area})
+        WHERE %(a)s::text IS NULL OR r.area_prefix = %(a)s ORDER BY core.by_number(r.code), r.label""", {"a": area})
     return [c for c in found if c["label"] not in aside and not routes.owner_of(conn, c["id"])]
 
 
@@ -289,9 +289,9 @@ def same_line(conn, area: str, *, season: str = seasons.SUMMER) -> list[dict]:
         FROM legs x JOIN legs y ON y.edge_id = x.edge_id AND y.route_id <> x.route_id
         JOIN core.route rx ON rx.id = x.route_id JOIN core.route ry ON ry.id = y.route_id
         JOIN total tx ON tx.route_id = x.route_id JOIN total ty ON ty.route_id = y.route_id
-        WHERE (length(rx.code), rx.code, rx.id) < (length(ry.code), ry.code, ry.id)
+        WHERE (core.by_number(rx.code), rx.id) < (core.by_number(ry.code), ry.id)
         GROUP BY 1, 2, 3, 4, 5, 6 HAVING sum(x.m) >= %(same)s * greatest(tx.m, ty.m)
-        ORDER BY length(rx.code), rx.code, ry.code""", {"ids": mine, "same": SAME})]
+        ORDER BY core.by_number(rx.code), ry.code""", {"ids": mine, "same": SAME})]
     waiting = {c["id"]: c for c in _waiting(conn, area, season=season)}
     for a, la, ma, b, lb, mb, m in conn.execute(f"""
             WITH legs AS (SELECT rs.route_id, rs.segment_id, t.length_m AS m, r.label, r.length_m AS whole
@@ -366,7 +366,7 @@ def checks(conn, area: str, *, season: str = seasons.SUMMER) -> dict:
                         ->'coordinates' ORDER BY l.seq) AS legs
         FROM core.route y JOIN core.route_leg l ON l.route_id = y.id JOIN core.edge e ON e.id = l.edge_id
         JOIN core.edge_revision r ON r.id = e.current_revision_id
-        WHERE y.id = ANY(%(ids)s::uuid[]) GROUP BY y.id ORDER BY length(y.code), y.code""", {"ids": mine})
+        WHERE y.id = ANY(%(ids)s::uuid[]) GROUP BY y.id ORDER BY core.by_number(y.code)""", {"ids": mine})
 
     def lonlat(x: float, y: float) -> tuple:
         return conn.execute("SELECT ST_X(p), ST_Y(p) FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s),"

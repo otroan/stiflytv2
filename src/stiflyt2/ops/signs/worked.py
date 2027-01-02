@@ -8,6 +8,7 @@ from collections import Counter
 
 from stiflyt2 import seasons
 from stiflyt2.domain import area_names
+from stiflyt2.domain.numbers import order as by_number
 from stiflyt2.ops import anchor
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.ops.signs import made
@@ -335,7 +336,7 @@ def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
                     "direction": own.get("direction") or worked_out, "colour": own.get("colour") or COLOURS[0],
                     "way": leaves_by,
                     "turned": was if was and worked_out and was != worked_out and not own.get("direction") else None,
-                    "routes": sorted(sign["routes"], key=lambda c: (len(c), c)),
+                    "routes": sorted(sign["routes"], key=by_number),
                     "generated": {"text": generated, "direction": worked_out, "km": worked_km},
                     "by_hand": sorted(k for k in ("text", "direction", "colour", "distance_m", "post_no")
                                       if own.get(k) is not None and not (k == "text" and sign["to_type"] == "point")),
@@ -377,7 +378,7 @@ def _worked_out(conn, area: str | None, season: str) -> tuple[dict, dict, set]:
             "key": in_season(f"{site['at_type']}:{site['at_id']}", season), "name": name, "named": bool(name), "kind": site["kind"],
             "free": site["free"], "near": lies_by.get((site["at_type"], site["at_id"])),
             "no_signs": kept.get("status") == NO_SIGNS, "code": kept.get("code"),
-            "routes": sorted(site["routes"], key=lambda c: (len(c), c)), "other_areas": foreign if area else [],
+            "routes": sorted(site["routes"], key=by_number), "other_areas": foreign if area else [],
             "lon": centre["lon"], "lat": centre["lat"],
             "back_text": kept.get("back_text") or "\n".join(filter(None, (name, centre["utm"]))),
             "back_text_by_hand": bool(kept.get("back_text")), "name_by_hand": bool(kept.get("name")),

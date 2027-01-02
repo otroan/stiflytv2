@@ -31,7 +31,7 @@ def _ours(conn) -> list[dict]:
     found = _rows(conn, """
         SELECT r.id::text AS id, r.code, r.name, r.version, r.utno_id, r.description IS NOT NULL OR r.description_back IS NOT NULL AS described
         FROM core.route r WHERE r.status = 'active' AND r.season = 'summer' AND r.discontinued_since IS NULL
-          AND r.unpublished_why IS NULL AND r.sketch IS NULL ORDER BY length(r.code), r.code""")
+          AND r.unpublished_why IS NULL AND r.sketch IS NULL ORDER BY core.by_number(r.code)""")
     heights = height.of_routes(conn, [r["id"] for r in found])
     named = dict(conn.execute("""SELECT n.id::text, p.name FROM core.node n JOIN core.place p ON p.id = n.place_id
                                  AND p.status = 'confirmed'""").fetchall())

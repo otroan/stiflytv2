@@ -46,6 +46,7 @@ from dataclasses import dataclass, replace
 from psycopg.rows import dict_row
 
 from stiflyt2 import features, height, seasons
+from stiflyt2.domain import numbers
 from stiflyt2.domain import routes as owned
 from stiflyt2.ops import areas as areas_of
 from stiflyt2.refusals import Invalid, NotFound
@@ -374,7 +375,7 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
         taken = of(near)
         joined.update(n for n in piece if of(n) == taken)
         apart.discard(taken)
-    left_out = sorted({c for e, codes in cover.items() if stretches[e].a in out_of_reach for c in codes}, key=_by_code)
+    left_out = sorted({c for e, codes in cover.items() if stretches[e].a in out_of_reach for c in codes}, key=numbers.order)
     for e in [e for e in times if stretches[e].a in out_of_reach and e in cover]:
         del times[e]
     if not any(e in times for e in cover):
@@ -555,14 +556,14 @@ def plan(stretches: dict[str, Stretch], places: dict[str, dict], cover: dict[str
                                "kind": kind if kind == "route" else "road" if "road" in leg["kinds"] else "path", "again": again, "back": back, "metres": round(leg["metres"]),
                                "minutes": round(leg["minutes"]), "at": leg["at"]})
         day.update(metres=round(day["metres"]), up_m=round(day["up_m"]), down_m=round(day["down_m"]),
-                   minutes=round(day["minutes"]), new_m=round(day["new_m"]), routes=sorted(day["routes"], key=_by_code),
+                   minutes=round(day["minutes"]), new_m=round(day["new_m"]), routes=sorted(day["routes"], key=numbers.order),
                    long=day["minutes"] > limit + 1, no_hut=not beds[j], coords=[list(c) for c in day["coords"]],
                    steps=steps_said, back_m=sum(x["metres"] for x in steps_said if x["back"]),
                    off_route_m=sum(x["metres"] for x in steps_said if x["kind"] in ("path", "road")))
         days.append(day)
     total = {k: sum(d[k] for d in days) for k in ("metres", "up_m", "down_m", "minutes", "new_m", "back_m", "off_route_m")}
     total["twice_m"] = total["metres"] - total["new_m"]
-    return {"days": days, "total": total, "covered": sorted({c for e in seen for c in cover[e]}, key=_by_code),
+    return {"days": days, "total": total, "covered": sorted({c for e in seen for c in cover[e]}, key=numbers.order),
             "left_out": left_out, "hours": hours, "tent": tent, "credits": [tx(CREDITS[k]) for k in sorted(used) if k in CREDITS]}
 
 
@@ -610,7 +611,7 @@ def _labels(steps: list, stretches: dict[str, Stretch], cover: dict[str, set]) -
         if s.metres < SMALL_M or s.kind in ("hop", "link"):
             labels.append(None)
         elif s.kind == "route":
-            wanted = sorted(cover.get(e, ()), key=_by_code) or sorted(s.codes, key=_by_code)
+            wanted = sorted(cover.get(e, ()), key=numbers.order) or sorted(s.codes, key=numbers.order)
             code = code if code in s.codes else (wanted[0] if wanted else None)
             labels.append(("route", code, again, back, turns))
         else:
@@ -673,7 +674,7 @@ def _where(node: str, code: str | None, places: dict[str, dict], routes_at: dict
     if not at:
         return tx("a spot on the way")
     if code is None:                    # come to the routes from off them: which routes
-        named = ", ".join(sorted(at["codes"], key=_by_code)[:3]) or tx("the routes")
+        named = ", ".join(sorted(at["codes"], key=numbers.order)[:3]) or tx("the routes")
         return tx("the end of {0}", named) if at["stretches"] == 1 else named
     if at["stretches"] == 1:
         return tx("the end of {0}", code)
@@ -682,7 +683,7 @@ def _where(node: str, code: str | None, places: dict[str, dict], routes_at: dict
     if not here:
         here = at["codes"] - {code}
     if here:
-        return tx("the junction with {0}", ", ".join(sorted(here, key=_by_code)[:3]))
+        return tx("the junction with {0}", ", ".join(sorted(here, key=numbers.order)[:3]))
     return tx("a junction on {0}", code) if code else tx("a junction")
 
 
@@ -710,10 +711,6 @@ def _off_name(s: Stretch) -> str:
     if not s.name:
         return tx("a road")
     return s.name if s.name.lower().endswith(_STREETS) else tx("the road {0}", s.name)
-
-
-def _by_code(code: str) -> tuple:
-    return (len(code.split("/")[0]), code)
 
 
 def _named(places: dict[str, dict], node: str) -> dict:
@@ -794,7 +791,7 @@ def for_routes(conn, *, routes: list[str] | None = None, area: str | None = None
                           tx("no route that can be walked comes to {0}", at[0]["name"]))
     told = plan(stretches, places, cover, start=begin, hours=hours, tent=tent, back_to_start=back_to_start)
     told["notes"] = notes if any(d["off_route_m"] for d in told["days"]) or not mapped or limited else []
-    told["asked"] = sorted((f["code"] for f in found), key=_by_code)
+    told["asked"] = sorted((f["code"] for f in found), key=numbers.order)
     told["not_on_foot"] = [{"code": c, "what": tx("over water") if w == "water" else tx("over ice")}
-                           for c, w in sorted(not_on_foot.items(), key=lambda x: _by_code(x[0]))]
+                           for c, w in sorted(not_on_foot.items(), key=lambda x: numbers.order(x[0]))]
     return told

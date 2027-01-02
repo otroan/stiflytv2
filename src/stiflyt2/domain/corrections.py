@@ -205,7 +205,7 @@ def corrections(conn, area: str | None = None, srid: int = 4326, *, season: str 
           AND NOT EXISTS (SELECT 1 FROM core.source_reference sr WHERE sr.subject_type = 'route'
                           AND sr.subject_id = r.id AND sr.source_key = 'turrutebasen')
           AND (%(area)s = '' OR lower(r.code) ~ ('^' || %(area)s || '[0-9]'))) m
-        ORDER BY length(m.code), m.code""", params)
+        ORDER BY core.by_number(m.code)""", params)
     ids = sorted({m["id"] for m in made})
     legs = _rows(conn, f"""
         SELECT l.route_id::text AS route, e.id::text AS edge, ad.external_id AS lokalid, t.codes,

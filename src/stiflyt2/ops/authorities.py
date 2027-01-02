@@ -25,6 +25,7 @@ from __future__ import annotations
 import uuid
 
 from stiflyt2 import features, seasons
+from stiflyt2.domain import numbers
 from stiflyt2.index.query import WEB_MERCATOR_WIDTH
 from stiflyt2.ops import along as on_route
 from stiflyt2.ops import areas as areas_of
@@ -315,7 +316,7 @@ def area(conn, area: str, season: str = seasons.SUMMER) -> dict:
         SELECT r.id::text, r.code, coalesce(r.name, '') AS name FROM core.route r
         WHERE r.status = 'active' AND r.season = %(season)s AND r.discontinued_since IS NULL AND r.unpublished_why IS NULL
           AND (lower(left(r.code, 3)) = %(area)s OR r.id = ANY(%(added)s::uuid[]))
-        ORDER BY length(r.code), r.code""",
+        ORDER BY core.by_number(r.code)""",
         {"area": area.lower(), "season": season, "added": areas_of.added_to(conn, area, season=season)})
     ids = [r["id"] for r in routes]
 
@@ -351,7 +352,7 @@ def area(conn, area: str, season: str = seasons.SUMMER) -> dict:
     order = {"protected": 0, "reindeer_herding": 1, "wild_reindeer": 2, "municipalities": 3}
     listed = sorted(held.values(), key=lambda h: (order[h["about"]], -len(h["routes"]), h.get("name") or ""))
     for h in listed:
-        h["routes"] = sorted((code[r] for r in h["routes"]), key=lambda c: (len(c), c))
+        h["routes"] = sorted((code[r] for r in h["routes"]), key=numbers.order)
     return {"area": area.lower(), "season": season,
             "routes": [{**r, **of_route[r["id"]]} for r in routes], "authorities": listed,
             "not_loaded": [tx(TABLES[t]) for t in TABLES if t not in loaded]}

@@ -2113,3 +2113,25 @@ def test_what_a_list_needs_of_many_routes_is_what_each_says_by_itself(conn):
         assert short["ends"] == [{"id": e["id"], "place": e["place"]} for e in whole["ends"]]
         assert heights[str(route_id)] == whole["height"]
         assert routes._graphs(conn, [route_id])[str(route_id)]["shape"] == whole["shape"]
+
+
+def test_a_short_stretch_is_drawn_when_the_whole_area_shows(conn):
+    """Left out as a dot it was a gap in the route, with only the white edge under it to see."""
+    import math
+
+    route = routes.make(conn, candidate(conn, "bre18"), AUTHOR)
+    edge = conn.execute("INSERT INTO core.edge DEFAULT VALUES RETURNING id").fetchone()[0]
+    revision, lon, lat = conn.execute("""
+        INSERT INTO core.edge_revision (edge_id, rev_no, kind, geom, a_node, b_node, origin, changeset_id, author)
+        SELECT %s, 1, v.kind, ST_LineSubstring(v.geom, 0, least(1, 150 / ST_Length(v.geom))), v.a_node, v.b_node, v.origin, v.changeset_id, v.author
+        FROM core.route_leg l JOIN core.edge e ON e.id = l.edge_id JOIN core.edge_revision v ON v.id = e.current_revision_id
+        WHERE l.route_id = %s LIMIT 1
+        RETURNING id, ST_X(ST_Transform(ST_StartPoint(geom), 4326)), ST_Y(ST_Transform(ST_StartPoint(geom), 4326))""", (edge, route)).fetchone()
+    conn.execute("UPDATE core.edge SET current_revision_id = %s WHERE id = %s", (revision, edge))
+    conn.execute("DELETE FROM core.route_leg WHERE route_id = %s", (route,))
+    conn.execute("INSERT INTO core.route_leg (route_id, seq, edge_id) VALUES (%s, 1, %s)", (route, edge))
+    def said(z: int) -> bool:
+        x = int((lon + 180) / 360 * 2 ** z)
+        y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z)
+        return b"|bre18|" in routes.tile(conn, z, x, y)
+    assert said(9) and said(7) and not said(4)

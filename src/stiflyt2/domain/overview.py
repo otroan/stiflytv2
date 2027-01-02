@@ -87,7 +87,7 @@ def _listed(conn, which: str, a: dict, more: str = "") -> list[dict]:
                round(coalesce(sum({_LEN}) FILTER (WHERE v.kind = 'glacier'), 0))::int AS glacier_m
         FROM core.route t LEFT JOIN core.route_leg l ON l.route_id = t.id
         LEFT JOIN core.edge e ON e.id = l.edge_id LEFT JOIN core.edge_revision v ON v.id = e.current_revision_id
-        WHERE {which} GROUP BY t.id ORDER BY length(t.code), t.code""", a)
+        WHERE {which} GROUP BY t.id ORDER BY core.by_number(t.code)""", a)
 
 
 def area(conn, area: str, *, season: str = seasons.SUMMER) -> dict:

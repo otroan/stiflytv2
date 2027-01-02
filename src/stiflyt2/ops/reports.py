@@ -287,7 +287,7 @@ def _routes_of(conn, area: str | None, *, season: str = seasons.SUMMER) -> list[
         FROM core.route r JOIN core.route_leg l ON l.route_id = r.id
         WHERE r.status = 'active' AND r.season = %(season)s AND r.discontinued_since IS NULL AND r.unpublished_why IS NULL
           AND (%(area)s::text IS NULL OR lower(left(r.code, 3)) = %(area)s OR r.id = ANY(%(added)s::uuid[]))
-        GROUP BY r.id ORDER BY length(r.code), r.code""",
+        GROUP BY r.id ORDER BY core.by_number(r.code)""",
                   {"area": (area or "").lower() or None, "season": season,
                    "added": areas_of.added_to(conn, area, season=season) if area else []})
     return found
